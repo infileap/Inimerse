@@ -16,7 +16,11 @@ T3 的问题是：同一段源码过三个前端（C 前端、自举前端、将
     python3 tools/z3bounds/extract_probe_table.py --bin /tmp/z3build/inimerse
 
 退出码：0 = 读数与自证一致；1 = 自证不符（pinned baseline 或 `unexplained`）；2 = 这棵树不像工具描述的那棵（源码表或二进制缺失）。
-二进制必须**树外构建**，否则 `build/` 会进 worktree 的未跟踪清单：`cmake -S /tmp/wt-z3c -B /tmp/z3build -DCMAKE_BUILD_TYPE=Release && cmake --build /tmp/z3build -j`。
+**这条命令的在世条件**（不写下来，读者会以为换台机器也对得上）：
+
+- 机器要**空闲**。`aot_native_regression` 与 `logic_semantics_regression` 是时间敏感的两条（实测：与矩阵工具并行跑时两条都被顶到超时，单独跑 2/2 Passed）；并行度一改，这两条读数就不可比。
+- 因此 `ctest -j` 的 `-j` 不是性能参数，是**判据参数**：它可以改变读数。要拿它当判据，就把 `-j` 写进读数旁边，而不是写进命令的「优化」里。
+- 二进制必须**树外构建**，否则 `build/` 会进 worktree 的未跟踪清单：`cmake -S /tmp/wt-z3c -B /tmp/z3build -DCMAKE_BUILD_TYPE=Release && cmake --build /tmp/z3build -j`。
 
 ## 2. 表从源码来，不从名字来
 
@@ -24,10 +28,22 @@ T3 的问题是：同一段源码过三个前端（C 前端、自举前端、将
 理由不是洁癖：模块一旦被 import，它交出来的表与它文件里的表可以是两个东西；而「同一个构造」在不同树上必须是同一段程序。
 同名的 `LIBX` 一并取出，它的 sha 印在 `SOURCE` 行——探针 `import` 依赖它，漏了它就是拿两个不同的夹具比读数。
 
+**这条理由必须留在页面里，不能只留在提交信息里**：下一个读者为了「省一次 parse」把 `literal_eval` 改成 `import` 时，页面若不写明代价，他省的就是这道闸——
+一旦 `PROBES` 在模块里被任何条件分支改写（按平台、按环境变量、按语言版本加一条构造），`import` 交出的表就与文件里的表不是同一个，而 `from_source=<path>:<line>` 这句话仍然成立（它只保证「从这个文件读」，不保证「读到文件里那一段」）。
+修法必须连理由一起留在旁边——与 T2 页 §10 记的自指一族同一条纪律：判据的形状是判据的一部分。
+
 每个构造的源码正文另落盘 30 份并写 `manifest.json`，每行还带 `script_sha256`（正文 sha 前 8 位）：
 没有这个 sha，「同一个构造」只是同一个名字。
 
 ## 3. 读数（本页所有粘贴块产生于树 `13e14f9`，`src/`、`selfhost/` 与读数一致）
+
+合并后又量了一次，**读数不变**（树 `319fd35`，二进制 `ee513b79`，基与快照同 `selfhost/compiler.im` 的 `7f4ebff5`；差别只在 runner 的 `src/vm/vm.c` 两处修正，30 条探针一条都不受影响）：
+
+    BIN|path=/tmp/z3build/inimerse|sha256=ee513b79|size=899136
+    VERDICTS|same=28|differ=2|c-fails=0|sh-fails=0|skip=0
+    CASES|total=30|same=28|differ=2|from_source=tools/dec_construct_matrix.py:36
+    UNEXPLAINED|n=0|
+    EXPECT|total=30|same=28|differ=2|status=match
 
     SOURCE|tools/dec_construct_matrix.py:36|table=PROBES|libx_sha256=e64ba670
     BIN|path=/tmp/z3build/inimerse|sha256=f656c142|size=899136
@@ -60,6 +76,10 @@ T3 的问题是：同一段源码过三个前端（C 前端、自举前端、将
 差一个数退出 1 并打印 `EXPECT-FAIL|... != pinned ...`；`unexplained` 非 0 同样退出 1。
 派生数（`CASES|...`、`VERDICTS|...`）全部由本轮测量得出；两者对不上时，**先信派生数**，再改 baseline——反过来就是把工具调到符合记忆。
 
+一个具体的诱惑要写死在这里：某条构造从 `same` 变成 `differ` 时，最省事的动作是把 `EXPECT` 改成新读数，这样页面上一切照旧绿。
+正确的动作是相反的：先让 `EXPECT-FAIL` 红出来，再由「构造集合变了 / 前端行为变了」这两种原因里选一个，把原因写成提交信息，**然后**才动 `EXPECT`。
+`EXPECT` 的更新必须与「为什么变」同一次提交，否则它就是一块可以把任何回归吸收掉的橡皮。
+
 ## 6. 这张表不能代替 T3
 
 30 个构造覆盖的是语言表面的一角，且每个探针只印一个 MARK：表说明「这些探针上两端一致」，不说明「两端等价」。
@@ -67,7 +87,7 @@ T3 的问题是：同一段源码过三个前端（C 前端、自举前端、将
 
 ## 7. 树号、改动清单、没做的事
 
-- 树号：`13e14f9`，分支 `z3bounds-t1`，基 `origin/main` = `9a3e53a`；worktree `/tmp/wt-z3c`（已 `git worktree lock`）。本页所在提交号不写死，用 `git log -1 -- docs/streams/dec-formal-bounds-t3.md` 取——页内自指会随提交漂移。
+- 树号：读数树 `13e14f9`（§3 的粘贴块）；复量树 `319fd35`（`origin/main`，读数不变）；本页现位于 `319fd35` 之上。分支 `z3bounds-t1`，基 `9a3e53a` → 已合入 `319fd35`；worktree `/tmp/wt-z3c`（已 `git worktree lock`）。本页所在提交号不写死，用 `git log -1 -- docs/streams/dec-formal-bounds-t3.md` 取——页内自指会随提交漂移。
 - 新增：`tools/z3bounds/extract_probe_table.py`、本页。**未改** `src/`、`selfhost/`、`tools/dec_construct_matrix.py`、门禁脚本与 CTest 计数——表一开始就能抽，不需要改它。
 - 没做：CTest 注册（门禁处没有 z3，而且本表不是证明，注册即 SKIP，而 skip 不是 pass）；三前端等价命题本身；镜像侧的 op 覆盖对账（T2 §8 的 `MIRROR` 只给了读数）。
 - 二进制 provenance：`BIN` 行给了 sha 与大小，但**构建来源不写在二进制里**——它是从 `13e14f9` 的树外构建来的，这一点只能靠本页这句散文与上面的构建命令对上，不能靠 `strings` 验。
