@@ -3,8 +3,8 @@
 
 WHY THIS EXISTS
 
-`tools/aot_mir.test.py` carried "Measured on 3f5858c", and no ref in this
-repository resolves it: `git cat-file -e 3f5858c^{commit}` fails and no branch
+`tools/aot_mir.test.py` used to attribute a reading to `3f5858c`, and no ref
+in this repository resolves it: `git cat-file -e 3f5858c^{commit}` fails and no
 starts with it.  The other sha in the same comment resolved, so it was one
 wrong token rather than a convention -- and the claim it supported was still
 measured by a case beside it, so nothing went red.
