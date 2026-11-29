@@ -33,6 +33,24 @@ WHAT IT DELIBERATELY ALLOWS
     tree, when the same line names that document.  Those are rare enough that
     the exemption is by explicit mention, not by pattern.
 
+WHAT THIS FILE CANNOT TELL YOU (measured 2026-11-29)
+
+Four instruments were tried while auditing scope, and all four were wrong:
+
+  * "a citation is unanchored when the line names no `.md`" -- the name can be a
+    link `[TYPESET_V06.md](...)`, and `[A-Za-z_]+\.md` does not match a digit,
+    so a line WITH its document was counted as bare;
+  * "a bare `§N.M` is ambiguous when two files declare it" -- a table row that
+    STARTS with `§1.3` is the section's own title being quoted, not a citation;
+  * "`§7.1` with eight candidates is ambiguous" -- one of them is RFC 8032
+    section 7.1, a standard outside this tree;
+  * "no document named in the 30 lines above" -- a table citing `§10.140` is
+    citing THIS file, which declares it.
+
+After all four, the residual is one id (`§10.114`) that a heading declares as
+renumbered. This file reports what it can check; the four questions above are
+not among them, and each looked like a finding before it was measured.
+
 Usage:
     python3 tools/check_section_refs.py [--report] [--self-test]
 
