@@ -55,9 +55,11 @@ ROWS = (
     ("selfhost/ *.im",
      r"`selfhost/`\s*(\d+)\s*个\s*`\.im`",
      "find selfhost -name '*.im' | wc -l"),
+    # Entries that are not a temporary directory a checker made for itself: the
+    # count has to mean the same thing at rest and under a parallel gate.
     ("tools/ entries",
      r"`tools/`\s*(\d+)\s*个条目",
-     "ls tools | wc -l"),
+     "ls -1 tools | grep -cv '^tmp'"),
     ("vm_register_builtin* calls",
      r"(\d+)\s*处\s*`vm_register_builtin",
      "grep -rho 'vm_register_builtin[a-z_]*' src | wc -l"),
