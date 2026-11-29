@@ -49,7 +49,7 @@ E0 概念 · E1 文字设计 · E2 静态样例 · E3 可运行原型 · E4 自�
 | 自举编译器 | `selfhost/` 49 个 `.im`、2,686 行 | `find selfhost -name '*.im'` |
 | 脚本规模 | 仓库 642 个 `.im`（根目录 149 个为回归测试） | `find . -name '*.im' -not -path './build/*'` |
 | 测试注册 | `CMakeLists.txt` 中 `add_test(` 的个数**不写在这里**（它是 `grep -c 'add_test(' CMakeLists.txt` 的读数；**它不等于 `EXP_CTEST`** —— `EXP_CTEST` 是 `tools/gate.sh` 里那个常量，`stage_ctest` 用它断言输出里确有 `0 tests failed out of $EXP_CTEST`，量的是**跑起来的**条数；两者今天相等是巧合，不是约束。历史增量见各 §10.x）。**注册数不是任一平台的实跑数**：注册还受 `INIMERSE_NODE`（`:233` `find_program(INIMERSE_NODE node)`）、`INIMERSE_CLANG`（`:367`，条件为 `:368 if(INIMERSE_CLANG AND NOT WIN32)`）、`INIMERSE_PYTHON`（`:66`）三个**环境**条件裁剪，而它们都不是平台条件，所以平台间的差**无法只由 `CMakeLists.txt` 推出**（这四个行号已在合并树上复核）。Windows 的实测留痕是 `release/051-final` @ `c71ea00`（**导出树 `ab70a71` 与它逐字相同**，两个 sha 都要写）上 `ctest -N` 的 `Total Tests:` **131**（汇总分母 **122**、实跑 **120**；**`122 = 131 − 9`** —— `ctest -N` 印了 131 条 `Test #N:`，其中 9 条带 `(Disabled)` 不进汇总分母，2 条 `***Skipped` 仍在分母里；**`ctest -N` 不检查可执行文件是否存在**，所以它是**注册表读数**、不是实跑数；见 §10.81）。**`131` 就是 Windows 配置出的注册数** —— 它作为 **Windows 读数**的出处是 `docs/RELEASE_0.5.1.md:14`；在 `EXP_CTEST` 记账里的出处是 §10.81 的「计数 131 → 132」（`docs/STATUS.md` §10.81（@ 57ece55 → :3663）），与同一行的 CTest 序号 `#132` 同处一行（`#131` 在同日的另一节 §10.80），**同一个数字在两个语境里是两个角色**（平台注册数 / 记账增量），这正是它容易被读错的原因。**本条不要写成「零命中」**：引用它的每一行都是它的一次出现，写下结论这个动作本身就会让那个计数失效（`docs/AUDIT.md` §1.65 已按此更正） | — |
-| 工具 | `tools/` 219 个条目 | `ls tools \| wc -l` |
+| 工具 | `tools/` 220 个条目 | `ls tools \| wc -l` |
 | 性能（`sum(1..2000000)`） | 解释器 88 ms = 1.00x · AOT 打包 = 与解释器**等同**（分布中位 **0.98x**） · Wasm MVP 58 ms = 1.51x | [SELFHOST_BENCHMARK.md](archive/SELFHOST_BENCHMARK.md)（**2026-09-29** 的读数，不是本树的） |
 
 ### 2.1 复现命令

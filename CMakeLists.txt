@@ -2022,6 +2022,16 @@ set_tests_properties(gate_readings_regression PROPERTIES WORKING_DIRECTORY ${CMA
 add_test(NAME gate_readings_selfcheck_regression
          COMMAND ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/gated_run.py --shape "check_gate_readings --self-test: ok \\([0-9]+ cases\\)" --exit 0 -- ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/check_gate_readings.py --self-test)
 set_tests_properties(gate_readings_selfcheck_regression PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR} TIMEOUT 300 LABELS "docs;regression")
+# The checker has four rules, each added because it disagreed with a manual
+# read.  A rule a future edit can delete is one whose case should be watchable:
+# measured 2026-11-29, deleting the section-level anchor or the indented-block
+# rule left the self-test green, and only a hand-run audit found it.
+add_test(NAME gate_readings_mutation_audit_regression
+         COMMAND ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/gate_readings_mutation_audit.py --report)
+set_tests_properties(gate_readings_mutation_audit_regression PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR} TIMEOUT 300 LABELS "docs;regression")
+add_test(NAME gate_readings_mutation_audit_selfcheck
+         COMMAND ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/gated_run.py --shape "gate_readings_mutation_audit --self-test: ok \\([0-9]+ cases\\)" --exit 0 -- ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/gate_readings_mutation_audit.py --self-test)
+set_tests_properties(gate_readings_mutation_audit_selfcheck PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR} TIMEOUT 300 LABELS "docs;regression")
 # The ledger arithmetic and the two parsers, on inputs whose answer is known --
 # including the ones the ledger has to reject.  No build output, no corpus.
 add_test(NAME aot_mir_cover_selfcheck_regression

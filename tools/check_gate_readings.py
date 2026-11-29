@@ -133,6 +133,14 @@ def selftest() -> int:
         ("the rule quoting a reading", "读数必须连 head sha；缺 head sha 视为无效，19/19 stages 分不出来是谁的", 0),
         ("a reading that admits the tree was not recorded", "ctest 103/103（这一格的读数没有记下树号）", 0),
         ("a digit-only token is not a tree", "ctest 120/120 at 9007199254740993", 1),
+        # The four fixes this file learned by disagreeing with a manual read.
+        # Two of them had no case, and a mutation audit said so: deleting the
+        # section-level anchor or the indented-block rule left the self-test
+        # green.
+        ("a reading anchored only by its section heading",
+         "## §1.7 the fix (cef77f5)\n\nctest 93/93 passes", 0),
+        ("a reading inside an indented block is a transcript",
+         "    full gate -> 20/20 stages PASS, 0 leftovers", 0),
     ]
     failures = 0
     for label, line, want in cases:
