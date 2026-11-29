@@ -121,6 +121,17 @@ def measure(repo_root: str) -> tuple[int, list[str], dict]:
     if not os.path.isfile(tool):
         raise RuntimeError("no %s -- configure and build first" % tool)
 
+    if not MISFIRE_SHAPES and not WITNESS_SHAPES:
+        # Both shape tables empty means every loop below runs zero times and
+        # `measure` returns 0 findings -- a green produced by a deletion.
+        # Measured 2026-11-28: emptying them left the run clean, and the
+        # self-test never touches these tables, so the guard belongs here.
+        raise RuntimeError(
+            "both shape tables are empty, so nothing would be measured; a "
+            "reading of 0 findings would mean 'no shapes', not 'no misfires' "
+            "(docs/STATUS.md 10.294)"
+        )
+
     work = tempfile.mkdtemp(prefix="check_try_enters_")
     out_c = os.path.join(work, "out.c")
     stats = {"misfire": 0, "witness": 0, "legal_and_ok": 0, "witness_missing": 0}

@@ -42,7 +42,9 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 TOOLS = REPO_ROOT / "tools"
 
 CASE_LIST = re.compile(
-    r"^(\s*)(\w*[Cc][Aa][Ss][Ee][Ss]\w*)\s*=\s*\[(.*?)^\1\]", re.S | re.M
+    r"^(\s*)(\w*(?:[Cc][Aa][Ss][Ee][Ss]|[Tt][Ee][Ss][Tt][Ss]|"
+    r"[Ss][Uu][Ii][Tt][Ee]|[Cc][Hh][Ee][Cc][Kk][Ss])\w*)\s*=\s*\[(.*?)^\1\]",
+    re.S | re.M,
 )
 
 

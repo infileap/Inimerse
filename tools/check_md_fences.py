@@ -166,6 +166,10 @@ def self_test():
             ok = False
         print('NEGCTL|case=%s|expected=%d/%d/%d|got=%d/%d/%d|verdict=%s' %
               (name, want[0], want[1], want[2], got[0], got[1], got[2], verdict))
+    if not SELF_TESTS:
+        print('NEGCTL-SELFTEST: the case table is empty, so a suite that runs '
+              'none reports success by arithmetic (docs/STATUS.md 10.294)')
+        return False
     print('NEGCTL-DIRECTION|clean must read 0/0/0; each of the other four must move exactly one counter')
     return ok
 
