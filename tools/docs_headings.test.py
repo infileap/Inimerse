@@ -42,7 +42,7 @@ HEADINGS = re.compile(
     re.M,
 )
 STALE = re.compile(
-    r"^HEADINGS\|stale\|pin-tree=([0-9a-f]{7}|<unpinned>)\|head=([0-9a-f]{7}|<no tree>)\|net=(-?\d+)"
+    r"^HEADINGS\|stale\|pin-tree=([0-9a-f]{7,40}|<unpinned>)\|head=([0-9a-f]{7,40}|<no tree>)\|net=(-?\d+)"
     r"\|pin-format=v1\|identity=([a-z-]+)\|identity-domain=([a-z,-]+)$",
     re.M,
 )
