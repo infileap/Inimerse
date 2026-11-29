@@ -48,19 +48,41 @@ READING = re.compile(r"\bctest\s+\d+/\d+|\b\d+/\d+\s+stages?\b")
 # measured 2026-11-29, that exempted a row whose reading had no tree at all.
 TREE_REF = re.compile(r"\b(?=[0-9a-f]*[a-f])[0-9a-f]{7,40}\b|head=[0-9a-f]+")
 FENCE = re.compile(r"^\s*(```|~~~)")
+# Four spaces or a tab is a code block in Markdown, and a transcript in one is
+# not a claim about this tree.
+INDENTED = re.compile(r"^(?:\t| {4,})\S")
 # The vocabulary of the rule itself.  A line using it is explaining the rule,
 # not reporting a reading that breaks it.
 RULE_WORDS = ("必须连", "缺 head sha", "视为无效", "分不出来是谁的",
-              "用旧二进制验收新代码")
+              "用旧二进制验收新代码", "不得再被本设计", "旧数字只出现在注解")
 # An explicit admission that the tree was not recorded, or a pointer to where
 # the tree is recorded.  Both are checkable claims about the row; a silent
 # reading stays red.
-DECLARED = re.compile(r"没有记下树号|补记需重跑|读数见 §\d+\.\d+|带 \d+ 个 ref")
-DOCS = ("docs/BOARD.md",)
+DECLARED = re.compile(
+    r"没有记下树号|树号未记录|补记需重跑|读数见 §\d+\.\d+|带 \d+ 个 ref"
+)
+EXCLUDED = ("docs/AUDIT.md",)   # board §13: the ledger is read, never chased
+
+
+def docs_files() -> list[str]:
+    out = subprocess.run(
+        ["git", "-C", str(REPO_ROOT), "ls-files", "-z", "--",
+         "docs/*.md", "docs/**/*.md"],
+        capture_output=True, encoding="utf-8", check=False,
+    )
+    if out.returncode != 0:
+        print(
+            "check_gate_readings: ENVIRONMENT -- git ls-files failed; the file "
+            "set is the input, so nothing was measured",
+            file=sys.stderr,
+        )
+        raise SystemExit(4)
+    return sorted(p for p in out.stdout.split("\0")
+                  if p and p not in EXCLUDED)
 
 
 def scan(files=None) -> dict:
-    files = files if files is not None else list(DOCS)
+    files = files if files is not None else docs_files()
     violations, readings, fenced = [], 0, 0
     for rel in files:
         path = REPO_ROOT / rel
@@ -69,11 +91,12 @@ def scan(files=None) -> dict:
         except (OSError, UnicodeDecodeError):
             continue
         in_fence = False
-        for lineno, line in enumerate(text.splitlines(), 1):
+        text_lines = text.splitlines()
+        for lineno, line in enumerate(text_lines, 1):
             if FENCE.match(line):
                 in_fence = not in_fence
                 continue
-            if in_fence:
+            if in_fence or INDENTED.match(line):
                 fenced += 1
                 continue
             if not READING.search(line):
@@ -83,10 +106,21 @@ def scan(files=None) -> dict:
             readings += 1
             if TREE_REF.search(line) or DECLARED.search(line):
                 continue
+            # ... or the section this line lives in names one.
+            if TREE_REF.search(_enclosing_heading(text_lines, lineno - 1)):
+                continue
             violations.append({"file": rel, "line": lineno,
                                "text": line.strip()[:140]})
     return {"violations": violations, "readings": readings,
             "fenced_lines": fenced, "files": len(files)}
+
+
+def _enclosing_heading(lines: list[str], index: int) -> str:
+    """The nearest heading at or above `index`, walking outward one level."""
+    for i in range(index, -1, -1):
+        if re.match(r"^#+\s", lines[i]):
+            return lines[i]
+    return ""
 
 
 def selftest() -> int:

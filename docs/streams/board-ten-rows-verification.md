@@ -4,7 +4,7 @@
 - **分支**：`stream/board-status-refresh`（base `main`）
 - **工作树**：`.worktrees/board-status-refresh`
 - **测量 ref**：**`069c316`**（下文所有行号一律读于该树；带 `[obs: 069c316]` 的引用是**记录**，不是指向 HEAD 的指针）
-- **共同凭据**：`NODE_PATH=$HOME/.local/inimerse-jsdom/node_modules bash tools/gate.sh --jobs 6` → `gate: OK — every stage passed (16/16 stages ran).`、exit 0、16 个 `✔`、0 个 `✘`；同一棵树 `ctest --test-dir build -j8` → `100% tests passed, 0 tests failed out of 157`
+- **共同凭据**（**本作业单写于 2026-10，没有记录那次运行的树号**；`16/16` 是当时的阶段数，今天是 33。补记需重跑，`docs/BOARD.md` §14 要求读数连 `GATE|start|head=` 一起报）：`NODE_PATH=$HOME/.local/inimerse-jsdom/node_modules bash tools/gate.sh --jobs 6` → `gate: OK — every stage passed (16/16 stages ran).`、exit 0、16 个 `✔`、0 个 `✘`；同一棵树 `ctest --test-dir build -j8` → `100% tests passed, 0 tests failed out of 157`
 
 ## 0. 这次核的是「判据是否成立」，不是「交付物在不在」
 

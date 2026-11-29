@@ -2017,7 +2017,7 @@ UI（`Infiverse_standard/src/ui/app.js`）：
 | `tools/gate.sh` 计数断言 | 三处同步到 `55 passed`（注释、`grep -qE`、`run_stage` 标签） |
 | 面板套件 | 新增 3 条：secret 字段存在且为 `password`；填入的 secret 必须被持久化；持久化必须在 `oauth_authorize` **之前**（58 IPC calls） |
 | 双向验证 | ①注释掉 `oauth_set_secret` 调用 ⇒ 套件红；②从交换 body 去掉 secret ⇒ 套件红。均还原后复绿 |
-| 完整八阶段门禁 | `rm -rf build` 后 `GATE_RC=0`，`oauth_loop crate (expect 55/55)` **PASS**，其余七阶段全 PASS（ctest 103/103、economy 39/39、node 12/12、plugin 55/55 live、links、doc-paths） |
+| 完整八阶段门禁 | `rm -rf build` 后 `GATE_RC=0`，`oauth_loop crate (expect 55/55)` **PASS**，其余七阶段全 PASS（ctest 103/103 —— **这一格是当时的读数，树号未记录**；补记需重跑，economy 39/39、node 12/12、plugin 55/55 live、links、doc-paths） |
 
 #### ⑦ 诚实边界与残留
 
@@ -13630,7 +13630,7 @@ have fired as two separate `say`s, which is what `case_array_v04.im` is about.
 
 Verified with Python's `re` against the real outputs (not `grep -c`, which counts
 lines and cannot answer a multi-line match question).  Full gate after the change:
-20/20 stages PASS, and the three hardened tests pass inside it.
+20/20 stages PASS, and the three hardened tests pass inside it.（**那次运行的树号未记录**；20 是当时的阶段数，今天是 33。）
 
 ### 5. Boundary
 
