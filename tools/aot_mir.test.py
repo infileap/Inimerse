@@ -1775,7 +1775,11 @@ say list(b)
     # A declaration whose limit cannot bind.  The interpreter gates every
     # ceiling on a POSITIVE value (`vm->limit_mem > 0.0 ...`), so a zero
     # declares nothing, and `vram` is only ever enforced by gui_mod.c -- a
-    # mod the emitted binary never loads.  Measured on 3f5858c: `declare
+    # mod the emitted binary never loads.  Measured on a branch that is NOT in
+    # this repository (the comment used to name 3f5858c, which no ref here
+    # resolves: `git cat-file -e 3f5858c^{commit}` fails and no branch starts
+    # with it -- so the tree cannot be consulted and only the case below is
+    # evidence): `declare
     # { vram 1 }` and `declare { mem 0 }` leave a program's output byte for
     # byte unchanged, which is why this route can emit them as no-ops while
     # the binding kinds stay refused (mir_declare_binding_kind_is_refused).
