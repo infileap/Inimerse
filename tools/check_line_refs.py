@@ -491,7 +491,7 @@ EXP_LINE_REFS_DELTA = int(os.environ.get("EXP_LINE_REFS_DELTA", "12"))
 # commit that pays a reference.  A ceiling that stays where it was after a
 # repayment is not a ceiling, it is headroom -- measured on this very branch:
 # five references paid took the delta from +9 to +4 (the +9 reading is
-# a8f257f's: `unanchored delta +9 (ceiling +12)`), and the old ceiling of
+# `4edee278`'s, three commits back -- a8f257f prints `+4 (ceiling +4)`), and
 # +12 said nothing about it, so putting all five back would also have said
 # nothing (`rc=0` with `unanchored delta +9 (ceiling +12)`).  Raising this
 # number again needs its own commit and the same kind of argument that raised

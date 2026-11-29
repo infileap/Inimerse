@@ -65,7 +65,7 @@ ROWS = (
      "grep -rho 'vm_register_builtin[a-z_]*' src | wc -l"),
     (".im scripts in the repo",
      r"仓库\s*(\d+)\s*个\s*`\.im`",
-     "find . -name '*.im' -not -path './build/*' | wc -l"),
+     "git ls-files '*.im' | wc -l"),
     (".im scripts in the repo root",
      r"根目录\s*(\d+)\s*个为回归测试",
      "find . -maxdepth 1 -name '*.im' | wc -l"),
