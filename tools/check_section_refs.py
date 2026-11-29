@@ -56,6 +56,13 @@ FENCE = re.compile(r"^\s*(```|~~~)")
 # A number deliberately chosen to be impossible, written in the `##` form on a
 # line that is describing the act of adding such a section.
 FIXTURE = re.compile(r"##\s*§(\d+\.999)\b")
+# A heading that says a number landed here under another name.  The two forms
+# this tree uses, written as phrases rather than as a "contains a §N.M" test.
+RENUMBER_PHRASES = (
+    re.compile(r"分支上的号是\s*§(\d+\.\d+)"),
+    re.compile(r"原来的号是\s*§(\d+\.\d+)"),
+    re.compile(r"renumbered from\s*§(\d+\.\d+)"),
+)
 
 
 def markdown_files() -> list[str]:
@@ -95,12 +102,16 @@ def scan(files: list[str] | None = None) -> dict:
             m = DECL_SECTION.match(line)
             if m:
                 declared.setdefault(m.group(1), []).append(f"{rel}:{lineno}")
-                # Renumbered-here: any `§N.M` the heading itself mentions is
-                # declared by this heading, because the heading is telling the
-                # reader where that number went.
-                for c in CITE.finditer(line):
-                    if c.group(1) != m.group(1):
-                        declared.setdefault(c.group(1), []).append(
+                # Renumbered-here, and ONLY that: the heading must say the
+                # other number was this one under a different name.  A heading
+                # that merely mentions a number declares nothing -- measured:
+                # `### 2.3 顺带提到 §99.7` made §99.7 resolve with no section
+                # behind it, which is a hole wide enough to hide every citation
+                # this file exists to catch.
+                for phrase in RENUMBER_PHRASES:
+                    pm = phrase.search(line)
+                    if pm:
+                        declared.setdefault(pm.group(1), []).append(
                             f"{rel}:{lineno} (renumbered here)")
             for c in CITE.finditer(line):
                 cited.setdefault(c.group(1), []).append((rel, lineno))
@@ -132,7 +143,10 @@ def selftest() -> int:
         ("a BOLD heading declares it (docs/AUDIT.md's ledger form)",
          {"a.md": "# A\n\n**§1.102 增补**\n\nsee §1.102\n"}, 0),
         ("a heading declares the number it was renumbered FROM",
-         {"a.md": "# A\n\n## §1.116 (old §1.114)\n\nsee §1.114\n"}, 0),
+         {"a.md": "# A\n\n## §1.116（分支上的号是 §1.114，故顺延）\n\nsee §1.114\n"},
+         0),
+        ("a heading that merely MENTIONS a number declares nothing",
+         {"a.md": "# A\n\n## §1.116 顺带提到 §987.6 而已\n\nsee §987.6\n"}, 1),
         ("a heading in ANOTHER file declares it",
          {"a.md": "see §1.7\n", "b.md": "## §1.7 elsewhere\n"}, 0),
     ]
