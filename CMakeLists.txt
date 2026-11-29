@@ -2032,6 +2032,16 @@ set_tests_properties(gate_readings_mutation_audit_regression PROPERTIES WORKING_
 add_test(NAME gate_readings_mutation_audit_selfcheck
          COMMAND ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/gated_run.py --shape "gate_readings_mutation_audit --self-test: ok \\([0-9]+ cases\\)" --exit 0 -- ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/gate_readings_mutation_audit.py --self-test)
 set_tests_properties(gate_readings_mutation_audit_selfcheck PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR} TIMEOUT 300 LABELS "docs;regression")
+# A reading that says "measured on <sha>" must name a commit this repo has:
+# measured 2026-11-29, 105 such references in tools/*.py and one named a tree no
+# ref resolves (`3f5858c`), while its sibling sha in the same comment did
+# resolve -- a wrong token, not a convention, and nothing noticed it.
+add_test(NAME measured_refs_regression
+         COMMAND ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/check_measured_refs.py --report)
+set_tests_properties(measured_refs_regression PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR} TIMEOUT 300 LABELS "docs;regression")
+add_test(NAME measured_refs_selfcheck_regression
+         COMMAND ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/gated_run.py --shape "check_measured_refs --self-test: ok \\([0-9]+ cases\\)" --exit 0 -- ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/check_measured_refs.py --self-test)
+set_tests_properties(measured_refs_selfcheck_regression PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR} TIMEOUT 300 LABELS "docs;regression")
 # The ledger arithmetic and the two parsers, on inputs whose answer is known --
 # including the ones the ledger has to reject.  No build output, no corpus.
 add_test(NAME aot_mir_cover_selfcheck_regression
