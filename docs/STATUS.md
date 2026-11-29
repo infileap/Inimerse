@@ -22082,8 +22082,9 @@ that tool's zero is genuinely unreachable, because one case lives after
 the loop. So `NOT-REACHABLE` is now its own outcome — a weaker
 guarantee, stated as such, rather than a pass or a failure.
 
-**5. The final census.** §10.296 corrected this twice more, so the line
-is quoted from the run rather than from memory:
+**5. The final census.** This count was corrected twice more after this
+section was written, so the line is quoted from the run rather than from
+memory:
 `check_empty_suites` prints its own totals, and the value it prints is
 the only copy. At the time of writing: 12 guarded, 1 with a case
 outside its table (zero not reachable), 6 without a case table, 0
@@ -22111,8 +22112,8 @@ all four pins unmoved, `ctest 237`, `recon` `PASS`, `stage-count` clean,
 **7. What this round does not settle.**
 
 **Six suites have no case table, and this checker does not judge
-them** (§10.296 found two more behind names the pattern could not spell,
-which is why this number has now been wrong three times). They run a
+them** (two more were found later behind names the pattern could not
+spell, which is why this number has now been wrong three times). They run a
 hand-written sequence of assertions
 (`check_builtin_allowlist`, `check_shape_assertions`, `check_md_fences`,
 …) where "zero cases" is not a reachable state: the assertions execute
