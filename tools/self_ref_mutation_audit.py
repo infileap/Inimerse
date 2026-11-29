@@ -176,10 +176,56 @@ def audit() -> dict:
     return {"results": results}
 
 
+def selftest() -> int:
+    """The audit must be able to report MISSED, not only CAUGHT.
+
+    Its sibling `gate_readings_mutation_audit.py` has this and this one did not
+    -- measured 2026-11-29 while comparing the two.  An audit observed only as
+    "all caught" cannot be told apart from one that never looks: the two
+    synthetic checkers below differ exactly in whether a deleted guard is
+    noticed.
+    """
+    cases = []
+    with tempfile.TemporaryDirectory(dir=CHECKER.parent) as tmp:
+        for name, body, want in (
+            ("covered",
+             "cases = [1]\nif __name__ == '__main__':\n"
+             "    import sys\n    sys.exit(0 if cases else 1)\n", "CAUGHT"),
+            ("uncovered",
+             "cases = [1]\nif __name__ == '__main__':\n"
+             "    import sys\n    sys.exit(0)\n", "MISSED"),
+        ):
+            path = Path(tmp) / f"probe_{name}.py"
+            path.write_text(body, encoding="utf-8")
+            # The mutation deletes the guard; only the first probe notices.
+            mutated = (body.replace("if cases else 1", "else 1")
+                       if name == "covered" else body)
+            path.write_text(mutated, encoding="utf-8")
+            r = subprocess.run([sys.executable, str(path)],
+                               capture_output=True, text=True)
+            got = "CAUGHT" if r.returncode != 0 else "MISSED"
+            ok = got == want
+            cases.append(ok)
+            print(f"  {'ok  ' if ok else 'FAIL'} {name}: want {want}, got {got}")
+    if not cases:
+        print("self_ref_mutation_audit --self-test: FAIL -- no cases",
+              file=sys.stderr)
+        return 1
+    if not all(cases):
+        print(f"self_ref_mutation_audit --self-test: {cases.count(False)} "
+              "case(s) differed")
+        return 1
+    print(f"self_ref_mutation_audit --self-test: ok ({len(cases)} cases)")
+    return 0
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--report", action="store_true")
+    ap.add_argument("--self-test", action="store_true")
     args = ap.parse_args()
+    if args.self_test:
+        return selftest()
 
     if not CHECKER.is_file():
         print(

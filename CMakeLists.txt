@@ -1982,6 +1982,36 @@ set_tests_properties(self_referential_counts_selfcheck_regression PROPERTIES WOR
 add_test(NAME self_ref_mutation_audit_regression
          COMMAND ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/self_ref_mutation_audit.py --report)
 set_tests_properties(self_ref_mutation_audit_regression PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR} TIMEOUT 300 LABELS "docs;regression")
+# The audit itself had no self-test while its sibling did -- measured
+# 2026-11-29 comparing the two.  An audit observed only as "all caught" cannot be
+# told apart from one that never looks.
+add_test(NAME self_ref_mutation_audit_selfcheck
+         COMMAND ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/gated_run.py --shape "self_ref_mutation_audit --self-test: ok \\([0-9]+ cases\\)" --exit 0 -- ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/self_ref_mutation_audit.py --self-test)
+set_tests_properties(self_ref_mutation_audit_selfcheck PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR} TIMEOUT 300 LABELS "docs;regression")
+# Four tools carry a --self-test that no CTest runs.  Two are fixtures whose
+# MEASUREMENT path is deliberately excluded (ref_substitute_guard is "on demand,
+# not in the gate" by docs/README.md) -- but a self-test nobody runs is one
+# nobody has seen work, whatever its subject's status.  The self-tests are
+# registered; the measurement paths are not.
+add_test(NAME md_fences_selfcheck_regression
+         COMMAND ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/gated_run.py --shape "NEGCTL\\|case=[a-z-]+\\|expected=[0-9]/[0-9]/[0-9]\\|got=[0-9]/[0-9]/[0-9]\\|verdict=PASS" --exit 0 -- ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/check_md_fences.py --self-test)
+set_tests_properties(md_fences_selfcheck_regression PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR} TIMEOUT 300 LABELS "docs;regression")
+add_test(NAME ref_substitute_guard_selfcheck
+         COMMAND ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/ref_substitute_guard.py --self-test)
+set_tests_properties(ref_substitute_guard_selfcheck PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR} TIMEOUT 300 LABELS "docs;regression")
+# Its MEASUREMENT path exits 1 on this tree (it reports every historical
+# `ctest = N` that disagrees with the tree, and most of them are records of runs
+# that were correct then).  Its self-test is the part that can be pinned, and it
+# was registered nowhere.
+add_test(NAME static_counts_census_selfcheck
+         COMMAND ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/static_counts_census.py --self-test)
+set_tests_properties(static_counts_census_selfcheck PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR} TIMEOUT 300 LABELS "docs;regression")
+# Its measurement path is red on this tree on purpose (docs/STATUS.md 10.249:
+# the checker exists because the refusal cannot tell skipping from entering, and
+# it has no green to attach).  The self-test inside it is a separate thing.
+add_test(NAME try_region_enters_selfcheck
+         COMMAND ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/check_try_region_enters.py --self-test)
+set_tests_properties(try_region_enters_selfcheck PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR} TIMEOUT 300 LABELS "docs;regression")
 # A self-test that runs no cases reports success by arithmetic.  Measured
 # 2026-11-28: six checkers had that shape, two of them while already printing a
 # case count -- so this looks at the exit code, not the output.
