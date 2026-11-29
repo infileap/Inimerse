@@ -983,7 +983,10 @@ def self_test():
         "  ok   derived=%d: %d must-equal location reddens, %d record does not"
         % (led1["derived"], led1["reds"], led1["records"])
     )
-    print("check_stage_count: self-test OK")
+    if not total_cases:
+        print("check_stage_count: self-test FAILED -- no cases", file=sys.stderr)
+        return 1
+    print("check_stage_count: self-test OK (%d cases)" % len(total_cases))
     return 0
 
 

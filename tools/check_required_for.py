@@ -387,7 +387,10 @@ def self_test() -> int:
         print("check_required_for: self-test FAILED (%d)" % len(failures))
         return 1
     print("  ok   a missing anchor is reported, not counted as a firing check")
-    print("check_required_for: self-test OK")
+    if not CASES:
+        print("check_required_for: self-test FAILED -- no cases", file=sys.stderr)
+        return 1
+    print("check_required_for: self-test OK (%d cases)" % len(CASES))
     return 0
 
 
