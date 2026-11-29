@@ -1997,20 +1997,20 @@ add_test(NAME md_fences_selfcheck_regression
          COMMAND ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/gated_run.py --shape "NEGCTL\\|case=[a-z-]+\\|expected=[0-9]/[0-9]/[0-9]\\|got=[0-9]/[0-9]/[0-9]\\|verdict=PASS" --exit 0 -- ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/check_md_fences.py --self-test)
 set_tests_properties(md_fences_selfcheck_regression PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR} TIMEOUT 300 LABELS "docs;regression")
 add_test(NAME ref_substitute_guard_selfcheck
-         COMMAND ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/ref_substitute_guard.py --self-test)
+         COMMAND ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/gated_run.py --shape "all [1-9][0-9]* red\\(s\\) over [1-9][0-9]* declaring control\\(s\\) carry the reason their control declares" --exit 0 -- ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/ref_substitute_guard.py --self-test)
 set_tests_properties(ref_substitute_guard_selfcheck PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR} TIMEOUT 300 LABELS "docs;regression")
 # Its MEASUREMENT path exits 1 on this tree (it reports every historical
 # `ctest = N` that disagrees with the tree, and most of them are records of runs
 # that were correct then).  Its self-test is the part that can be pinned, and it
 # was registered nowhere.
 add_test(NAME static_counts_census_selfcheck
-         COMMAND ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/static_counts_census.py --self-test)
+         COMMAND ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/gated_run.py --shape "static_counts_census: self-test ok -- the two agreeing sites are counted" --exit 0 -- ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/static_counts_census.py --self-test)
 set_tests_properties(static_counts_census_selfcheck PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR} TIMEOUT 300 LABELS "docs;regression")
 # Its measurement path is red on this tree on purpose (docs/STATUS.md 10.249:
 # the checker exists because the refusal cannot tell skipping from entering, and
 # it has no green to attach).  The self-test inside it is a separate thing.
 add_test(NAME try_region_enters_selfcheck
-         COMMAND ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/check_try_region_enters.py --self-test)
+         COMMAND ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/gated_run.py --shape "check_try_region_enters: self-test OK \\([1-9][0-9]* checks\\)" --exit 0 -- ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/check_try_region_enters.py --self-test)
 set_tests_properties(try_region_enters_selfcheck PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR} TIMEOUT 300 LABELS "docs;regression")
 # A self-test that runs no cases reports success by arithmetic.  Measured
 # 2026-11-28: six checkers had that shape, two of them while already printing a

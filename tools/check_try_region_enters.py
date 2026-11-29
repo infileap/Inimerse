@@ -246,16 +246,20 @@ def self_test() -> int:
     match.
     """
     failures = []
+    ran = 0
     real = (
         "IR-MIR-REFUSED|why=try-enters|detail=container=0 insn=6 jumps INTO the "
         "try region [12,15] at 12, whose frame was never opened"
     )
     got = region_of(real)
+    ran += 1
     if got != (6, 12, 15, 12):
         failures.append("the refusal line did not parse: %r" % (got,))
     near = real.replace("try-enters", "try-escapes")
+    ran += 1
     if region_of(near) is not None:
         failures.append("a try-escapes line must not be counted as try-enters")
+    ran += 1
     if region_of("IR-MIR-REFUSED|why=threads|detail=x") is not None:
         failures.append("an unrelated refusal must not parse")
 
@@ -267,7 +271,12 @@ def self_test() -> int:
         return 1
     print("  ok   a real refusal line parses to (src, region_start, region_end, target)")
     print("  ok   try-escapes and unrelated refusals do not parse as try-enters")
-    print("check_try_region_enters: self-test OK")
+    checks = ran
+    if checks == 0:
+        print("check_try_region_enters: self-test FAILED -- no check ran",
+              file=sys.stderr)
+        return 1
+    print("check_try_region_enters: self-test OK (%d checks)" % checks)
     return 0
 
 
