@@ -22082,11 +22082,19 @@ that tool's zero is genuinely unreachable, because one case lives after
 the loop. So `NOT-REACHABLE` is now its own outcome — a weaker
 guarantee, stated as such, rather than a pass or a failure.
 
-**5. The final census.** `19 suite(s) with --self-test; 10 guarded, 1
-with a case outside its table (zero not reachable), 8 without a case
+**5. The final census.** `19 suite(s) with --self-test; 11 guarded, 1
+with a case outside its table (zero not reachable), 7 without a case
 table, 0 unguarded`. Three outcomes and a skip, because "has no case
 table" and "has one that cannot be emptied" are different facts and
 neither is a pass — the distinction §10.287 cost a round to learn.
+
+**The first version of this paragraph said 10 and 8, and both numbers
+were wrong.** The probe's own three defects were still in it when the
+census was taken, so the figures belonged to the faulty instrument;
+after the fixes it reads 11 and 7. That is the same mistake §10.289
+spent a round describing — a reading correctly reproduced from a tree
+that is not the one the paragraph lands in — except here the thing that
+changed was the instrument rather than the tree.
 
 The checker has its own two-case self-test: a synthetic tool that
 ignores an empty table must be called `UNGUARDED`, and one that refuses
@@ -22099,21 +22107,26 @@ all four pins unmoved, `ctest 237`, `recon` `PASS`, `stage-count` clean,
 
 **7. What this round does not settle.**
 
-**Eight suites have no case table, and this checker does not judge
-them.** All eight run a hand-written sequence of assertions
-(`check_required_for`, `check_shape_assertions`, `check_shared_tmp`'s
-siblings) where "zero cases" is not a reachable state: the assertions
-execute unconditionally, so there is no list a deletion could empty and
-no `cases=0` to print. That was checked rather than assumed — a search
-for `CASE`-shaped names inside the eight found only the word "cases" in
-prose ("403 accepted cases", "Three cases, and all three must behave as
-stated"), never a table. So the skip is honest here.
+**Seven suites have no case table, and this checker does not judge
+them.** They run a hand-written sequence of assertions
+(`check_builtin_allowlist`, `check_shape_assertions`, `check_md_fences`,
+…) where "zero cases" is not a reachable state: the assertions execute
+unconditionally, so there is no list a deletion could empty and no
+`cases=0` to print.
 
-It is still a skip, and the probe cannot tell the two apart from the
-outside: a suite whose table is spelled in a shape the pattern does not
-recognise would also report `NO-TABLE`, which is *unchecked* wearing
-the same word as *out of scope*. That is the failure mode this round
-spent its time on, and it is not closed.
+**And one of the seven was misdiagnosed in this paragraph's first
+version.** It named `check_required_for` as having no table; that file
+has `CASES = [` at line 78, upper case, and the search that produced
+the claim was lower-case and matched nothing. The probe finds it — it
+is one of the eleven `GUARDED` rows above. A pattern that cannot see a
+table is not a search that found none: the same lesson this section
+spends its length on, committed inside it.
+
+The remaining skip is still a skip, and the probe cannot tell the two
+apart from the outside: a suite whose table is spelled in a shape the
+pattern does not recognise would also report `NO-TABLE`, which is
+*unchecked* wearing the same word as *out of scope*. That is not
+closed.
 
 **The probe still works by emptying, not by understanding.** A suite
 that builds cases conditionally on the tree (rather than from a list)
