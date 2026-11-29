@@ -58,10 +58,31 @@ ROWS = (
     ("tools/ entries",
      r"`tools/`\s*(\d+)\s*个条目",
      "ls tools | wc -l"),
+    ("vm_register_builtin* calls",
+     r"(\d+)\s*处\s*`vm_register_builtin",
+     "grep -rho 'vm_register_builtin[a-z_]*' src | wc -l"),
+    (".im scripts in the repo",
+     r"仓库\s*(\d+)\s*个\s*`\.im`",
+     "find . -name '*.im' -not -path './build/*' | wc -l"),
+    (".im scripts in the repo root",
+     r"根目录\s*(\d+)\s*个为回归测试",
+     "find . -maxdepth 1 -name '*.im' | wc -l"),
+)
+
+# Rows whose command is expensive.  Measured 2026-11-29: a `cmake --build` of
+# this tree emits no `warning:` line at all, while the baseline table claimed
+# 35 -- and had claimed it in three places.  That is worth checking, but not on
+# every run: a checker that costs minutes is one people learn to skip, so these
+# are opt-in behind --slow.
+SLOW_ROWS = (
+    ("compiler warnings on a clean build",
+     r"\*\*(\d+) warnings / 0 error\*\*",
+     "rm -rf build; cmake -S . -B build -DCMAKE_BUILD_TYPE=Release >/dev/null && "
+     "cmake --build build -j\"$(nproc)\" 2>&1 | grep -c 'warning:'"),
 )
 
 
-def check() -> dict:
+def check(rows=None) -> dict:
     try:
         text = STATUS.read_text(encoding="utf-8")
     except (OSError, UnicodeDecodeError) as exc:
@@ -72,7 +93,7 @@ def check() -> dict:
         )
         raise SystemExit(4)
     results = []
-    for label, pattern, command in ROWS:
+    for label, pattern, command in (rows if rows is not None else ROWS):
         m = re.search(pattern, text)
         if m is None:
             results.append({"label": label, "claimed": None, "actual": None,
@@ -144,11 +165,13 @@ def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--report", action="store_true")
     ap.add_argument("--self-test", action="store_true")
+    ap.add_argument("--slow", action="store_true",
+                    help="also check rows whose command rebuilds the tree")
     args = ap.parse_args()
     if args.self_test:
         return selftest()
 
-    r = check()
+    r = check(list(ROWS) + (list(SLOW_ROWS) if args.slow else []))
     bad = [x for x in r["results"] if x["outcome"] != "OK"]
     if args.report:
         for x in r["results"]:
