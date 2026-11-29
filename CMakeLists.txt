@@ -2002,6 +2002,16 @@ set_tests_properties(section_refs_regression PROPERTIES WORKING_DIRECTORY ${CMAK
 add_test(NAME section_refs_selfcheck_regression
          COMMAND ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/gated_run.py --shape "check_section_refs --self-test: ok \\([0-9]+ cases\\)" --exit 0 -- ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/check_section_refs.py --self-test)
 set_tests_properties(section_refs_selfcheck_regression PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR} TIMEOUT 300 LABELS "docs;regression")
+# docs/STATUS.md §2 is headed 实测值 and gives a command beside most rows.
+# Nothing read those values back.  Measured 2026-11-29: four of four checked
+# rows were stale (114/51/48/98 against 118/53/49/218).  A command written next
+# to a number is not a reader of it.
+add_test(NAME baseline_counts_regression
+         COMMAND ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/check_baseline_counts.py --report)
+set_tests_properties(baseline_counts_regression PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR} TIMEOUT 300 LABELS "docs;regression")
+add_test(NAME baseline_counts_selfcheck_regression
+         COMMAND ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/gated_run.py --shape "check_baseline_counts --self-test: ok \\([0-9]+ cases\\)" --exit 0 -- ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/check_baseline_counts.py --self-test)
+set_tests_properties(baseline_counts_selfcheck_regression PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR} TIMEOUT 300 LABELS "docs;regression")
 # The ledger arithmetic and the two parsers, on inputs whose answer is known --
 # including the ones the ledger has to reject.  No build output, no corpus.
 add_test(NAME aot_mir_cover_selfcheck_regression
