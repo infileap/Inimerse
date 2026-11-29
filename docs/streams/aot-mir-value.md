@@ -1,6 +1,22 @@
 # 作业单：`aot-mir-value` —— 把 `aot_mir` 的值表示从 `NV` 换成 `Value`
 
-**状态**：草案（等协调层过目，未写代码）
+**状态**：**已交付，作业单的「现场」整段已过期**（2026-11-29 核实）
+
+> **核实记录。** 本作业单的 §1 说「未写代码」，且用三个三行程序把「卡在哪」钉死。
+> 2026-11-29 实测，三条全部通过翻译，值表示也已经是作业单要求的那个形状：
+>
+> | 作业单的判断 | 实测 |
+> | --- | --- |
+> | `a=[10,20,30]; say a[1]` 报 `asp` 不平衡 | `IR-AOT-MIR-OK`，13 条指令全发 |
+> | `d={"k":1}; say d["k"]` 报 `asp` 不平衡 | `IR-AOT-MIR-OK`，11 条全发 |
+> | `s="hi"; say s` 报 `unsupported-opcode` | `IR-AOT-MIR-OK`，5 条全发 |
+> | 寄存器是 `NV v[N]`（三 tag） | 生成的 C 里是 `MirVal`：`int type` + 匿名 union + `char *sval` + `void *ptr`，32 字节，与 `Value` 同构 |
+> | `aot-mir subset` 报 `emits=30` | `emits=60` |
+> | `aot_mir.c` 里 250 处 `MirVal`，文件头注释写明「MirVal is the interpreter's Value layout by name, not a second value runtime」 |
+>
+> ⇒ 本表的 §1 作为**立项时的现场快照**保留（那是对的），但不代表今天的状态。
+> 判断这条流做没做，以本段与 `docs/STATUS.md` 为准。
+
 **流**：`stream/aot-mir-value`，base `main @ 37aa24e`
 **母题**：`docs/DECFY_DESIGN.md` §3.5 裁定 **A′** 后果 1「不许造第三套值表示」、§3.7 裁定 **B″**（`var` 动态、其余静态）
 
