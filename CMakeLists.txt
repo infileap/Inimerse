@@ -2012,6 +2012,16 @@ set_tests_properties(baseline_counts_regression PROPERTIES WORKING_DIRECTORY ${C
 add_test(NAME baseline_counts_selfcheck_regression
          COMMAND ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/gated_run.py --shape "check_baseline_counts --self-test: ok \\([0-9]+ cases\\)" --exit 0 -- ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/check_baseline_counts.py --self-test)
 set_tests_properties(baseline_counts_selfcheck_regression PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR} TIMEOUT 300 LABELS "docs;regression")
+# docs/BOARD.md §14 states that a gate reading must be reported with the
+# GATE|start|head=<sha> line, because two `19/19 stages ran` lines cannot be
+# told apart from behind.  Nothing read that rule: measured 2026-11-29, two
+# delivery rows print ctest counts with no tree at all.
+add_test(NAME gate_readings_regression
+         COMMAND ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/check_gate_readings.py --report)
+set_tests_properties(gate_readings_regression PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR} TIMEOUT 300 LABELS "docs;regression")
+add_test(NAME gate_readings_selfcheck_regression
+         COMMAND ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/gated_run.py --shape "check_gate_readings --self-test: ok \\([0-9]+ cases\\)" --exit 0 -- ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/check_gate_readings.py --self-test)
+set_tests_properties(gate_readings_selfcheck_regression PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR} TIMEOUT 300 LABELS "docs;regression")
 # The ledger arithmetic and the two parsers, on inputs whose answer is known --
 # including the ones the ledger has to reject.  No build output, no corpus.
 add_test(NAME aot_mir_cover_selfcheck_regression
