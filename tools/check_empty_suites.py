@@ -48,9 +48,23 @@ CASE_LIST = re.compile(
 )
 
 
+SELF = Path(__file__).resolve()
+
+
 def candidates() -> list[Path]:
-    return sorted(p for p in TOOLS.glob("check_*.py")
-                  if "--self-test" in p.read_text(encoding="utf-8", errors="replace"))
+    """Every other `tools/check_*.py` with a --self-test.
+
+    Excluded: this file.  It is a checker with a --self-test, so a census that
+    included it would probe it, which runs its self-test, which writes
+    synthetic tools and probes those -- measured: that produced
+    `tools/tools/check_probe_a.py` and a FileNotFoundError.  A checker cannot
+    census itself, and that is a property of the shape rather than a name.
+    """
+    return sorted(
+        p for p in TOOLS.glob("check_*.py")
+        if p.resolve() != SELF
+        and "--self-test" in p.read_text(encoding="utf-8", errors="replace")
+    )
 
 
 def probe(path: Path) -> dict:
@@ -92,7 +106,7 @@ def probe(path: Path) -> dict:
         empty = empty.replace(
             f"{indent}{name} = [{body}{indent}]", f"{indent}{name} = []", 1
         )
-    with tempfile.TemporaryDirectory(dir=TOOLS) as tmp:
+    with tempfile.TemporaryDirectory(dir=path.parent) as tmp:
         copy = Path(tmp) / path.name
         copy.write_text(empty, encoding="utf-8")
         r = subprocess.run(

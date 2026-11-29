@@ -154,6 +154,14 @@ def selftest() -> int:
             print(f"  FAIL {label}: want {want} missing, got {got}")
         else:
             print(f"  ok   {label}")
+    if not cases:
+        print(
+            "check_section_refs --self-test: FAIL -- no cases. A self-test that "
+            "runs none reports success by arithmetic alone "
+            "(docs/STATUS.md 10.294)",
+            file=sys.stderr,
+        )
+        return 1
     if failures:
         print(f"check_section_refs --self-test: {failures} case(s) differed")
         return 1
