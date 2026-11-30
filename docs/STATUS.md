@@ -22143,3 +22143,35 @@ nothing would notice if one appeared.
 guarded.** If that single case were deleted, the suite would be back to
 reporting zero as success — and this checker would then see it, which
 is the right behaviour, but only on the next run.
+### 10.289 自检注册的普查：从 18 条无断言到 0 条
+
+普查 `CMakeLists.txt` 里所有跑自检的 CTest（37 条），看每条**钉住了什么**：
+
+| 读数 | 含义 |
+| --- | --- |
+| 37 | 跑自检的 CTest 总数 |
+| 18 → 0 | 只查 `--exit 0`、不钉任何断言的条数 |
+| 0 | 现在只查退出码的条数 |
+
+「只查退出码」的意思是：这个测试**无法区分**「断言跑了并成立」与「函数被替换成 `return 0`」。
+
+做法是变异测试——在自检函数开头插入 `return 0`，看测试是否红。
+
+**已钉住（工具本来就报计数）**：`rewrite_asserts`（`cases=10`）、`aot_mir_fuzz`（`checks=12`）、
+`verse_upp_transport`（`6 checks, 0 failures`）、`encoding_damage`（3）、`doc_examples`（4）、`scope_claims`（7）。
+
+**补了计算计数才钉的**：`shape_assertions`（3）、`mir_vtest_parity`（4）、`preset_tables`（6）、
+`builtin_registries`（5）、`builtin_allowlist`（3）。计数一律**在断言运行处累加**，零条即失败。
+
+两处错误，都是当场发现并记下的：
+
+- 计数器最初放在 `if` **体**内，于是数的是**失败次数**：通过的��检报 0 条并判定自己失败。
+  计数必须在分支**之前**取；`failures` 列表不能代替它——消息列表说明「错了几个」，不说明「跑了几个」。
+- `check_builtin_allowlist` **没有用例表**，`len(CASES)` 是个不存在的名字（上一轮已因此撤回一次）。
+  这一轮从实际运行的三条断言数，计数是 3。
+
+**shape 仍然有边界，已写进 `tools/gated_run.py`**：把工具内部的 verdict 改成硬编码 `"PASS"`、
+`return 0`，而计数照旧计算，三个问题照样全过。shape 问的是「这个进程说了什么、怎么退的」，
+**问不到那些字是不是挣来的**。能看见这一层的是变异审计，不是 shape。
+
+计数来源：本轮在 `68041eb4` 之后的树上测得；变异结果为当场读数。
