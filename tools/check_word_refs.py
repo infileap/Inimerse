@@ -201,19 +201,33 @@ def refuse(why):
 
 
 SELFTEST_CASES = [
-    # (name, line, want_offender)
+    # (name, line, want_offender, in_fence)
+    #
+    # The fourth column is why the fence direction is a ROW and not a
+    # separate assertion.  It used to be one line of code after the loop,
+    # which meant that emptying this table still ran one check -- so the
+    # suite's zero could not be reached, and tools/check_empty_suites.py
+    # reported it as "a case outside its table (zero not reachable)".  The
+    # guarantee was weaker than it looked, for a reason that had nothing to
+    # do with what was being tested.  As a row it is the same shape as every
+    # other case, and emptying the table reaches zero.
     ("file-and-line-no-tree",
-     "- `tools/mir_roundtrip.test.py` 第 313 行 印 MIR-UNCOMPARED", True),
+     "- `tools/mir_roundtrip.test.py` 第 313 行 印 MIR-UNCOMPARED", True, False),
     ("file-and-line-with-obs",
-     "- `tools/mir_roundtrip.test.py` 第 333 行 印 MIR-UNCOMPARED [obs: 9ecf88c]", False),
+     "- `tools/mir_roundtrip.test.py` 第 333 行 印 MIR-UNCOMPARED [obs: 9ecf88c]", False, False),
     ("file-and-line-with-bare-sha",
-     "- `tools/mir_roundtrip.test.py` 第 333 行（在 ab562e9 上读到）", False),
+     "- `tools/mir_roundtrip.test.py` 第 333 行（在 ab562e9 上读到）", False, False),
     ("line-no-file-at-all",
-     "- 第 12 行改为返回 0", False),
+     "- 第 12 行改为返回 0", False, False),
     ("word-form-inside-backticks",
-     "写成 `` `第 12 行` `` 这种形状时不算断言", False),
+     "写成 `` `第 12 行` `` 这种形状时不算断言", False, False),
     ("two-occurrences-one-line",
-     "`a.py` 第 12 行与 第 40 行都提到", True),
+     "`a.py` 第 12 行与 第 40 行都提到", True, False),
+    # The fence direction: the same offending line inside a fence is not
+    # counted, because a fenced block is quoted text, not a claim about the
+    # tree.
+    ("offender-inside-a-fence",
+     "`tools/x.py` 第 12 行", False, True),
 ]
 
 
@@ -221,30 +235,29 @@ def self_test():
     """The classifier on fixtures whose answer is known, both directions."""
     bad = []
     cases = []
-    for name, line, want in SELFTEST_CASES:
+    for name, line, want, in_fence in SELFTEST_CASES:
         got = False
-        if WORD_FORM.search(line) and not _names_tree(line) and _names_file(line):
-            got = not _in_code(line, False)
+        if (in_fence
+                or (WORD_FORM.search(line)
+                    and not _names_tree(line) and _names_file(line))):
+            got = not _in_code(line, in_fence)
         red = got != want
         cases.append(name)
         print("WORD-REF-SELFTEST|case=%s|want=%s|got=%s|red=%s"
               % (name, want, got, "yes" if red else "no"))
         if red:
             bad.append(name)
-    # The fence direction: the same offending line inside a fence is not counted.
-    fenced = "```\n`tools/x.py` 第 12 行\n```"
-    got_fenced = _in_code("`tools/x.py` 第 12 行", True)
-    print("WORD-REF-SELFTEST|case=offender-inside-a-fence|want=True|got=%s|red=%s"
-          % (got_fenced, "no" if got_fenced else "yes"))
-    cases.append("offender-inside-a-fence")
-    if not got_fenced:
-        bad.append("offender-inside-a-fence")
     ok = not bad and len(cases) > 0
     if not cases:
         print("WORD-REF-SELFTEST: the case list is empty, so a suite that runs "
               "none reports success by arithmetic (docs/STATUS.md 10.294)")
+    # The VERDICT says FAIL when nothing ran, not only when something ran and
+    # was wrong.  The exit code already refused the empty run; the line the
+    # shape matches said PASS.  A verdict line that says PASS about a run
+    # that asserted nothing is the thing this whole series is about, and it
+    # was in the tool that counts word references.
     print("WORD-REF-SELFTEST-VERDICT|cases=%d|red=%d|verdict=%s"
-          % (len(cases), len(bad), "FAIL" if bad else "PASS"))
+          % (len(cases), len(bad), "PASS" if ok else "FAIL"))
     return 0 if ok else 1
 
 
