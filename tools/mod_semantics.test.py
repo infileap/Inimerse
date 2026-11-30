@@ -115,6 +115,7 @@ def judge(expr, want, got):
 
 def self_check():
     """Tamper with one expectation and require the judge to notice."""
+    ran = 0
     expr, want = TABLE[1]
     tampered = REFUSED if want is not REFUSED else '12345'
     printed = '' if want is REFUSED else want
@@ -122,8 +123,16 @@ def self_check():
     if not bad:
         print('MODCHECK|case=tampered-expectation|red=no|why=judge accepted a wrong expectation')
         raise SystemExit('self-check failed: the judge cannot fail')
+    ran += 1
     print('MODCHECK|case=tampered-expectation|red=yes|expectation=%r|outcome=%d line(s)'
           % (tampered, len(bad)))
+    # The count is printed because a self-check that says only "red=yes"
+    # says nothing about HOW MUCH was checked -- one case or one hundred
+    # look the same.  The number is the count of checks that RAN, so it
+    # cannot drift away from the checks that ran; and a run that checked
+    # nothing prints 0, which the shape below will not accept.
+    print('MODCHECK-VERDICT|cases=%d|verdict=%s'
+          % (ran, 'PASS' if ran else 'FAIL'))
 
 
 def main():

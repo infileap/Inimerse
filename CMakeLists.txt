@@ -2434,3 +2434,55 @@ set_tests_properties(scope_claims_selfcheck PROPERTIES WORKING_DIRECTORY ${CMAKE
 add_test(NAME line_refs_report_regression
          COMMAND ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/check_line_refs.test.py)
 set_tests_properties(line_refs_report_regression PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR} TIMEOUT 120 LABELS "docs;regression")
+
+# §10.295: six tools in the tree have a self-check that NOTHING ran.  A tool
+# whose negative control is never executed is a control that has never
+# controlled anything: the self-check is the part that proves the checker
+# can say no, and it is exactly the part a human runs once and forgets.
+#
+# The census that found them compares three sets -- the tools that HAVE a
+# self-check, the tools whose self-check is REGISTERED as a CTest, and the
+# tools whose measurement path happens to include it.  It is written down in
+# tools/check_self_test_registration.py, so the next tool that adds a
+# self-check has to say where it is run.
+#
+#   check_reconciliation.py --self-check    31 cells, and one of them was RED
+#   aot_mir.test.py --self-check            19 checks
+#   mod_semantics.test.py --self-check       1 case  (the count is new)
+#   three_way_parity.test.py --self-check    9 cases (the count is new)
+#   check_inimbc_writer_half.py --self-check-refusals  4 cases (the count is new)
+#
+# mir_express.test.py is NOT in this list: its --gate path runs the self-check
+# itself (tools/mir_express.test.py:632), so the registered test already
+# covers it.  The census knows that; a reader of this comment does not have
+# to take it on faith.
+add_test(NAME recon_selfcheck
+         COMMAND ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/gated_run.py --shape "check_reconciliation self-check: ok \\(31 checks\\)" --exit 0 -- ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/check_reconciliation.py --self-check)
+set_tests_properties(recon_selfcheck PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR} TIMEOUT 300 LABELS "docs;regression")
+add_test(NAME aot_mir_selfcheck
+         COMMAND ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/gated_run.py --shape "IR-MIR-SELFCHECK\\|checks=19\\|verdict=PASS" --exit 0 -- ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/aot_mir.test.py --self-check)
+set_tests_properties(aot_mir_selfcheck PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR} TIMEOUT 300 LABELS "compiler;aot;regression")
+add_test(NAME mod_semantics_selfcheck
+         COMMAND ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/gated_run.py --shape "MODCHECK-VERDICT\\|cases=1\\|verdict=PASS" --exit 0 -- ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/mod_semantics.test.py --self-check)
+set_tests_properties(mod_semantics_selfcheck PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR} TIMEOUT 120 LABELS "runtime;compiler;regression")
+add_test(NAME three_way_parity_selfcheck
+         COMMAND ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/gated_run.py --shape "THREE-WAY-SELFCHECK-VERDICT\\|cases=9\\|verdict=PASS" --exit 0 -- ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/three_way_parity.test.py --self-check)
+set_tests_properties(three_way_parity_selfcheck PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR} TIMEOUT 120 LABELS "runtime;compiler;regression")
+add_test(NAME inimbc_writer_half_selfcheck
+         COMMAND ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/gated_run.py --shape "NEGCTL-VERDICT\\|cases=4\\|verdict=PASS" --exit 0 -- ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/check_inimbc_writer_half.py --self-check-refusals)
+set_tests_properties(inimbc_writer_half_selfcheck PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR} TIMEOUT 120 LABELS "selfhost;regression")
+
+# §10.295: the census that found the six unregistered self-checks is
+# itself a tool, so it needs a registration too -- or the next tool that
+# adds a self-check has nothing to answer to.
+#
+# The shape names the number it measures (49 self-checks today, 49 of
+# them reached).  A shape that only said "0 not run" would keep passing
+# when the census stopped seeing tools at all, which is the failure this
+# whole line of work is about.
+add_test(NAME self_test_registration_regression
+         COMMAND ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/check_self_test_registration.py)
+set_tests_properties(self_test_registration_regression PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR} TIMEOUT 300 LABELS "docs;regression")
+add_test(NAME self_test_registration_selfcheck
+         COMMAND ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/gated_run.py --shape "check_self_test_registration --self-test: ok \\(6 cases\\)" --exit 0 -- ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/check_self_test_registration.py --self-test)
+set_tests_properties(self_test_registration_selfcheck PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR} TIMEOUT 120 LABELS "docs;regression")

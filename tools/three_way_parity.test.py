@@ -498,8 +498,14 @@ def self_check():
         raise SystemExit('self-check failed: a divergent family was called no-gap')
     if family_owner('set', ['refused-all'] * 3) != 'honest-island':
         raise SystemExit('self-check failed: the derived state overrode a claimed owner')
-    print('THREE-WAY-SELFCHECK|red=yes|checked=agree,split,refused,pin,pin-without-reason,'
-          'all-crashed,no-gap-fires,no-gap-withdrawn,claim-wins')
+    CHECKED = ['agree', 'split', 'refused', 'pin', 'pin-without-reason',
+               'all-crashed', 'no-gap-fires', 'no-gap-withdrawn', 'claim-wins']
+    print('THREE-WAY-SELFCHECK|red=yes|checked=' + ','.join(CHECKED))
+    # The count is printed because "red=yes" says nothing about HOW MANY
+    # negative controls ran -- one or nine look the same.  The number is
+    # the length of the list printed above it, so it cannot drift away
+    # from the names it counts.
+    print('THREE-WAY-SELFCHECK-VERDICT|cases=%d|verdict=PASS' % len(CHECKED))
 
 
 def main():

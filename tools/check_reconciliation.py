@@ -126,7 +126,7 @@ POSITIONAL_READS = {
     "book[text]": 1, # positional_reads' accumulator: book.get writes the key on the same line
     "r[3]": 1,       # judge() appends 5-tuples; [3] is the verdict slot (arity is a cell)
     "a[3]": 1,       # the same 5-tuples in main(), indexed inside a comprehension
-    "key_ctest_count()[1]": 3,  # returns (agree, count, text); [1] is the count (arity is a cell)
+    "key_ctest_count()[1]": 4,  # returns (agree, count, text); [1] is the count (arity is a cell)
 
 }
 
@@ -312,10 +312,24 @@ def self_check():
            "has no resolver in this tool" in one(p)
            and "the resolver it names does not exist" not in one(p), True)
     t_unknown = one(p)
+    # The two values must be built from the tree's OWN value, so that this
+    # cell asks the question it means to ask -- "two different values for
+    # one key are two problems" -- and not a second question, "is 193 still
+    # the number this tree has".  It was written with the literal 193 and
+    # 194, back when 193 WAS the tree's count; the tree moved to 256 and the
+    # cell started failing for a reason that had nothing to do with what it
+    # was testing.  A self-test that goes red when the tree changes, for a
+    # reason outside its question, is a self-test that will be deleted
+    # instead of read.
+    _now = key_ctest_count()[1]
     toks = scan_tokens(
-        "| `recon.ctest-count=193` |\n| `recon.ctest-count=194` |\n"
+        "| `recon.ctest-count=%d` |\n| `recon.ctest-count=%d` |\n"
+        % (_now, _now + 1)
     )
     a, p, _, _ = judge(toks)
+    # One is the tree's own value and agrees; the other differs from it.
+    # So: one mismatch against the tree, one duplicate that names the two
+    # values.  Two problems, whichever number the tree happens to hold.
     expect("two values for one key is two problems (duplicate, mismatch)", len(p), 2)
     toks = scan_tokens("| `recon.ctest-count=%d` |" % key_ctest_count()[1])
     a, p, _, _ = judge(toks)

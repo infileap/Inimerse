@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Every `§N.M` a document cites must be a heading somewhere it can reach.
+r"""Every `§N.M` a document cites must be a heading somewhere it can reach.
 
 WHY THIS EXISTS
 

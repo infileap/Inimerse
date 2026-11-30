@@ -218,6 +218,11 @@ def self_check_refusals(args):
         print('NEGCTL|case=%s|rc=%d|named_line=%s|verdict=%s' %
               (name, out.returncode, 'yes' if named else 'no', verdict))
     print('NEGCTL-DIRECTION|cannot-measure cases must exit 2 AND print the named line; a merely wrong image must be measured and exit 1 -- a green without either is a silent skip')
+    # The count is printed because the four NEGCTL lines above it say which
+    # cases ran, but not how many were EXPECTED to run: a run that quietly
+    # skipped two of them would still print four lines if the table grew.
+    # The number is the length of the case list, so it cannot drift.
+    print('NEGCTL-VERDICT|cases=%d|verdict=%s' % (len(cases), 'PASS' if ok else 'FAIL'))
     return 0 if ok else 1
 
 

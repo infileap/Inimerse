@@ -49,7 +49,7 @@ E0 概念 · E1 文字设计 · E2 静态样例 · E3 可运行原型 · E4 自�
 | 自举编译器 | `selfhost/` 49 个 `.im`、2,686 行 | `find selfhost -name '*.im'` |
 | 脚本规模 | 仓库 399 个 `.im`（根目录 149 个为回归测试；两条都数**被跟踪**的文件，因为在工作区里走文件系统会把 `website/scratch/.build/` 里的生成物也数进去——2026-11-29 实测那个数在 642 与 406 之间摆动） | `git ls-files '*.im'`（**被跟踪**的，不是工作区里走文件系统——后者会把 `website/scratch/.build/` 的生成物数进去） |
 | 测试注册 | `CMakeLists.txt` 中 `add_test(` 的个数**不写在这里**（它是 `grep -c 'add_test(' CMakeLists.txt` 的读数；**它不等于 `EXP_CTEST`** —— `EXP_CTEST` 是 `tools/gate.sh` 里那个常量，`stage_ctest` 用它断言输出里确有 `0 tests failed out of $EXP_CTEST`，量的是**跑起来的**条数；两者今天相等是巧合，不是约束。历史增量见各 §10.x）。**注册数不是任一平台的实跑数**：注册还受 `INIMERSE_NODE`（`:233` `find_program(INIMERSE_NODE node)`）、`INIMERSE_CLANG`（`:367`，条件为 `:368 if(INIMERSE_CLANG AND NOT WIN32)`）、`INIMERSE_PYTHON`（`:66`）三个**环境**条件裁剪，而它们都不是平台条件，所以平台间的差**无法只由 `CMakeLists.txt` 推出**（这四个行号已在合并树上复核）。Windows 的实测留痕是 `release/051-final` @ `c71ea00`（**导出树 `ab70a71` 与它逐字相同**，两个 sha 都要写）上 `ctest -N` 的 `Total Tests:` **131**（汇总分母 **122**、实跑 **120**；**`122 = 131 − 9`** —— `ctest -N` 印了 131 条 `Test #N:`，其中 9 条带 `(Disabled)` 不进汇总分母，2 条 `***Skipped` 仍在分母里；**`ctest -N` 不检查可执行文件是否存在**，所以它是**注册表读数**、不是实跑数；见 §10.81）。**`131` 就是 Windows 配置出的注册数** —— 它作为 **Windows 读数**的出处是 `docs/RELEASE_0.5.1.md:14`；在 `EXP_CTEST` 记账里的出处是 §10.81 的「计数 131 → 132」（`docs/STATUS.md` §10.81（@ 57ece55 → :3663）），与同一行的 CTest 序号 `#132` 同处一行（`#131` 在同日的另一节 §10.80），**同一个数字在两个语境里是两个角色**（平台注册数 / 记账增量），这正是它容易被读错的原因。**本条不要写成「零命中」**：引用它的每一行都是它的一次出现，写下结论这个动作本身就会让那个计数失效（`docs/AUDIT.md` §1.65 已按此更正） | — |
-| 工具 | `tools/` 223 个条目 | `ls -1 tools \| grep -cv '^tmp'`（**不是** `ls tools \| wc -l`：四个检查器在 `tools/` 里建临时目录，那个读数在两个值之间摆动） |
+| 工具 | `tools/` 224 个条目 | `ls -1 tools \| grep -cv '^tmp'`（**不是** `ls tools \| wc -l`：四个检查器在 `tools/` 里建临时目录，那个读数在两个值之间摆动） |
 | 性能（`sum(1..2000000)`） | 解释器 88 ms = 1.00x · AOT 打包 = 与解释器**等同**（分布中位 **0.98x**） · Wasm MVP 58 ms = 1.51x | [SELFHOST_BENCHMARK.md](archive/SELFHOST_BENCHMARK.md)（**2026-09-29** 的读数，不是本树的） |
 
 ### 2.1 复现命令
@@ -22354,3 +22354,99 @@ NEGCTL|case=[a-z-]+|expected=[0-9]/[0-9]/[0-9]|got=...|verdict=PASS
 - 门禁 **33/33**，`ctest` **256/256**
 
 计数来源：本轮在 `bf5108f4` 之后的树上测得。
+
+### 10.295 有自检，但没人跑的自检
+
+一个检查器的自检是它证明**自己会说「不」**的那部分：把坏的输入喂给它，要求它变红。
+一个自检从没被执行过，就和没有自检一模一样——只是文件里多了一段看起来很认真的代码。
+
+普查 `tools/` 里每个工具（`has_self_test`）与每个**被注册进 CTest 的**工具（`add_test` 的 COMMAND 里跑的那个），
+两个集合一减，差集就是「有自检但没人跑」。差集有六个：
+
+| 工具 | 自检 | 状况 |
+| --- | --- | --- |
+| `tools/check_reconciliation.py` | `--self-check` | **自检当时是红的**（rc=1） |
+| `tools/aot_mir.test.py` | `--self-check` | 19 checks，没人跑 |
+| `tools/mod_semantics.test.py` | `--self-check` | 没有人跑，且**没有计数** |
+| `tools/three_way_parity.test.py` | `--self-check` | 没有人跑，且**没有计数** |
+| `tools/check_inimbc_writer_half.py` | `--self-check-refusals` | 没有人跑，且**没有计数** |
+
+（第六个 `mir_express.test.py` **不在此列**：它的 `--gate` 路径自己先跑自检
+（`tools/mir_express.test.py:632`），已被 `mir_express_regression` 覆盖。）
+
+**先修红的那个。** `tools/check_reconciliation.py` 的自检里有一格：
+`expect("two values for one key is two problems (duplicate, mismatch)", len(p), 2)`。
+它喂进去的 fixture 是**字面量** `193` 和 `194`。当年 `ctest-count=193` **就是**树真值，
+所以只有 194 那个 token 报「tree says」，加上一个 duplicate，一共 2 个问题。树走到 256 之后，
+193 和 194 **都不等于** 256，于是 2 个「tree says」加 1 个 duplicate = **3** 个问题 ⇒ 那一格红了。
+
+红的原因跟它要问的问题**无关**——它问的是「同一个键两个值算几个问题」，
+它实际问出来的是「193 还是不是这棵树的数」。一个因为树变了而变红、而红的原因不在它问题里的自检，
+最后是被人**删掉**，不是被人读懂。
+
+改成用树自己的值造 fixture（`_now = key_ctest_count()[1]`，两个 token 取 `_now` 与 `_now + 1`）：
+问题数仍然是 2（一个与树不符，一个重复），与树今天是多少无关。
+连带地，`POSITIONAL_READS` 簿子里 `"key_ctest_count()[1]"` 的计数从 3 改成 **4**——
+那个簿子存在的意义就是「新加的位置读必须登记」。
+
+**再补计数。** §10.291 定的规矩是：自检必须报**算出来的**计数，0 条即失败。
+三个工具原本连计数都没有，于是它们连「我查了几个」都没说：
+
+- `tools/mod_semantics.test.py`：`ran` 计数器，1 case。
+- `tools/three_way_parity.test.py`：名字列表提成 `CHECKED = [...]`（9 项），报 `len(CHECKED)`。
+- `tools/check_inimbc_writer_half.py`：报 `len(cases)`（4）。
+
+**然后注册。** 五条 `add_test` 追加在 `CMakeLists.txt` 末尾，每条都用 `gated_run.py --shape ... --exit 0`，
+形状里写明它量的数：`ok \(31 checks\)`、`checks=19`、`cases=1`、`cases=9`、`cases=4`。
+
+首跑 `recon_selfcheck` 是红的，报
+`clause 1 of 1: 'check_reconciliation self-check: ok \(31 checks\)' .......... no match`。
+根因不是形状写错，是**树自相矛盾**：新加 5 条 CTest 后 `add_test` 数变成 261，
+而 `tools/gate.sh:155` 的 `EXP_CTEST` 还是 256、`docs/BOARD.md:470` 的 `recon.ctest-count` 还是 256。
+那格「树自己的值通过吗」于是红了。把两个读数同步到 261，它就绿了。
+
+**最后把普查留下来。** 新工具 `tools/check_self_test_registration.py`：
+`tools/` 里有自检的工具，和这些自检**被跑到**的工具，两个集合一减，差集就是缺口。
+今天的读数：**49 self-check(s); 49 reached, 0 not run**。
+
+写这个工具比写它要查的东西难，因为「被跑到」有五种走法，少认一种就报假缺口：
+
+1. 注册直接带 flag（`--self-test` / `--self-check` / `--self-check-refusals`）；
+2. 工具的**测量路径**自己跑自检（`tools/mir_express.test.py:632`）；
+3. 工具**从测量路径调用**自检函数（`tools/check_shared_tmp.py` 的 `run_selftest`）；
+4. 工具**以自检 flag 跑另一个工具**（`tools/ir_spec.test.py` 跑 `tools/ir_spec.py --self-check`）——
+   这条要**传播**：载体被注册 ⇒ 被跑的工具也算被跑到；
+5. 工具**用自检 flag 跑自己**（`tools/ir_spec.test.py` 的 `main()` 第一件事）。
+
+而**误认**一种就是假绿：`if '--self-check' in sys.argv:` 里的那个调用是**分派**，
+不是测量路径——把分派当成「被跑到」，普查会对一个没人跑的自检说 REACHED。
+所以判据用 `ast` 找 `sys.argv` 那个 `if` 的子树，把里面的调用**排除**。
+
+这五种走法，每一种踩过一次才认对：
+
+- 只读 `CMakeLists.txt` ⇒ 漏掉 `tools/gate.sh` 顶层跑的 `tools/gate_attr_readings.py`；
+- `add_test` 的正则要求 name 与 COMMAND 之间换行 ⇒ 漏掉单行写法（`CMakeLists.txt:1673` 的
+  `dec_mirror_behavior_probe.py`）；
+- 把 argv 分派当测量路径调用 ⇒ 假绿；
+- 用「所有以 `.py` 结尾的字符串常量」当 spawn 目标 ⇒ 把 `ir_spec.py` 反过来当成 spawner，
+  `ir_spec.test.py` 变 NOT-RUN；
+- 传播时忘了「载体本身必须被注册」。
+
+普查**跳过自己**（`path.name == Path(__file__).name`）：它不可能先被注册、再报告自己被注册。
+这跟 §10.283 的 `check_empty_suites` 是同一个坑。
+
+**顺带修的**：`tools/check_section_refs.py` 的 docstring 不是 raw string，里面的 `[A-Za-z_]+\.md`
+让 Python 在每次 `ast.parse` 它的时候发 SyntaxWarning。普查的 stdout 被别人的警告插了一行，
+读数就不干净了——把那个 docstring 改成 raw string。
+
+读数（本轮实测）：
+
+- `check_self_test_registration`：**49 self-check(s); 49 reached, 0 not run**
+- `check_reconciliation self-check`：**ok (31 checks)**；测量路径 `RECON|tokens=5|...|closed=yes|VERDICT|PASS`
+- `check_empty_suites`：**24 suite(s) with --self-test; 24 guarded, 0 with a case outside its table**
+- `check_shape_counts`：**56/56**
+- `self_test_verdict_audit`：**90/90**
+- `check_baseline_counts`：**11 row(s) read back; 11 match, 0 do not**
+- 门禁 **33/33**，`ctest` **263/263**
+
+计数来源：本轮在 `f4b579db` 之后的树上测得。
