@@ -159,6 +159,7 @@ def self_test() -> int:
     reports an orphan for a name that is registered.
     """
     failures = []
+    ran = 0
 
     def compiler_fixture(names):
         return "".join(
@@ -170,25 +171,30 @@ def self_test() -> int:
 
     # The compiler table parses, per name, in order.
     got = COMPILER_TABLE.findall(compiler_fixture(["alpha", "beta"]))
+    ran += 1
     if got != ["alpha", "beta"]:
         failures.append("compiler table: want ['alpha','beta'] got %r" % (got,))
 
     # A registration parses.
     got = REGISTRATION.findall(vm_fixture(["alpha"]))
+    ran += 1
     if got != ["alpha"]:
         failures.append("registration: want ['alpha'] got %r" % (got,))
 
     # The set difference this checker computes, on a planted orphan.
     comp = set(COMPILER_TABLE.findall(compiler_fixture(["alpha", "ghost"])))
     reg = set(REGISTRATION.findall(vm_fixture(["alpha"])))
+    ran += 1
     if comp - reg != {"ghost"}:
         failures.append("a planted orphan must be found: got %r" % (sorted(comp - reg),))
     # And a registered name must not be reported.
+    ran += 1
     if "alpha" in (comp - reg):
         failures.append("a registered name must not be an orphan")
 
     # The reader that finds nothing must REFUSE, not report a clean tree: a
     # table that moved is not a table that is empty.
+    ran += 1
     try:
         registered_names("/nonexistent-root")
         failures.append("a root with no files must raise, not return an empty set")
@@ -208,7 +214,11 @@ def self_test() -> int:
         "a root with no registration files raises instead of reporting clean",
     ):
         print("  ok   %s" % line)
-    print("check_builtin_registries: self-test OK")
+    if ran == 0:
+        print("check_builtin_registries: self-test FAILED -- no check ran",
+              file=sys.stderr)
+        return 1
+    print("check_builtin_registries: self-test OK (%d checks)" % ran)
     return 0
 
 

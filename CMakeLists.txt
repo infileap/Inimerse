@@ -2146,7 +2146,9 @@ add_test(NAME verse_upp_transport
           $<TARGET_FILE:inim-client>)
 set_tests_properties(verse_upp_transport PROPERTIES TIMEOUT 90 LABELS "protocol;upp;verse")
 add_test(NAME verse_upp_transport_selfcheck
-  COMMAND ${INIMERSE_TEST_PYTHON} ${CMAKE_CURRENT_SOURCE_DIR}/tools/verse_upp_transport.test.py
+  COMMAND ${INIMERSE_TEST_PYTHON} ${CMAKE_CURRENT_SOURCE_DIR}/tools/gated_run.py
+          --shape "verse_upp_transport self-check: [1-9][0-9]* checks, 0 failures"
+          --exit 0 -- ${INIMERSE_TEST_PYTHON} ${CMAKE_CURRENT_SOURCE_DIR}/tools/verse_upp_transport.test.py
           --self-check)
 set_tests_properties(verse_upp_transport_selfcheck PROPERTIES TIMEOUT 30 LABELS "protocol;upp;verse")
 # The MIR route's BOUNDARY.  tools/aot_mir_cover.test.py reports how many of the
@@ -2195,7 +2197,7 @@ add_test(NAME aot_mir_fuzz_regression_seed17
          COMMAND ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/aot_mir_fuzz.py --count 20 --seed 17 --engine $<TARGET_FILE:inimerse> --mir-tool $<TARGET_FILE:aot-mir>)
 set_tests_properties(aot_mir_fuzz_regression_seed17 PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR} TIMEOUT 300 LABELS "tools;aot-mir;regression")
 add_test(NAME aot_mir_fuzz_selfcheck
-         COMMAND ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/aot_mir_fuzz.py --self-check)
+         COMMAND ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/gated_run.py --shape "IR-AOT-MIR-FUZZ-SELFCHECK\\|checks=[1-9][0-9]*\\|verdict=PASS" --exit 0 -- ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/aot_mir_fuzz.py --self-check)
 set_tests_properties(aot_mir_fuzz_selfcheck PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR} TIMEOUT 60 LABELS "tools;aot-mir;regression")
 
 # The handoff's citations are CONTENT ANCHORS, not line numbers: a backticked path
@@ -2224,7 +2226,7 @@ add_test(NAME shape_assertions_regression
          COMMAND ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/check_shape_assertions.py)
 set_tests_properties(shape_assertions_regression PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR} TIMEOUT 300 LABELS "tools;tests;regression")
 add_test(NAME shape_assertions_selfcheck
-         COMMAND ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/check_shape_assertions.py --self-test)
+         COMMAND ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/gated_run.py --shape "self-test ok: weak clauses are detected, a clause on a real computation is not \\([1-9][0-9]* checks\\)" --exit 0 -- ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/check_shape_assertions.py --self-test)
 set_tests_properties(shape_assertions_selfcheck PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR} TIMEOUT 120 LABELS "tools;tests;regression")
 
 # Give every probe target -UNDEBUG, discovered rather than listed.
@@ -2303,7 +2305,7 @@ set_tests_properties(python_asserts_selfcheck PROPERTIES WORKING_DIRECTORY ${CMA
 # does not exist at all.  Its own self-test is that claim, run in a
 # subprocess with -O, so the claim is measured rather than argued.
 add_test(NAME rewrite_asserts_selfcheck
-         COMMAND ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/rewrite_asserts.py --self-test)
+         COMMAND ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/gated_run.py --shape "REWRITE_ASSERTS-SELFTEST-VERDICT\\|cases=[1-9][0-9]*\\|shapes=[1-9][0-9]*\\|untouched=[0-9]+\\|under_o=[0-9]+\\|red=0\\|verdict=PASS" --exit 0 -- ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/rewrite_asserts.py --self-test)
 set_tests_properties(rewrite_asserts_selfcheck PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR} TIMEOUT 120 LABELS "tools;tests;regression")
 
 # §10.242: the gate's stage count is derived from STAGE_SPECS, and six documents
@@ -2338,7 +2340,7 @@ add_test(NAME mir_vtest_parity_regression
          COMMAND ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/check_mir_vtest_parity.py)
 set_tests_properties(mir_vtest_parity_regression PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR} TIMEOUT 900 LABELS "aot;compiler;regression")
 add_test(NAME mir_vtest_parity_selfcheck
-         COMMAND ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/check_mir_vtest_parity.py --self-test)
+         COMMAND ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/gated_run.py --shape "check_mir_vtest_parity: self-test OK \\([1-9][0-9]* checks\\)" --exit 0 -- ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/check_mir_vtest_parity.py --self-test)
 set_tests_properties(mir_vtest_parity_selfcheck PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR} TIMEOUT 120 LABELS "aot;compiler;regression")
 
 # §10.254: the refusal message is the only evidence a reader has for what this
@@ -2348,7 +2350,7 @@ add_test(NAME builtin_allowlist_regression
          COMMAND ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/check_builtin_allowlist.py)
 set_tests_properties(builtin_allowlist_regression PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR} TIMEOUT 120 LABELS "aot;compiler;regression")
 add_test(NAME builtin_allowlist_selfcheck
-         COMMAND ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/check_builtin_allowlist.py --self-test)
+         COMMAND ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/gated_run.py --shape "check_builtin_allowlist: self-test OK \\([1-9][0-9]* checks\\)" --exit 0 -- ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/check_builtin_allowlist.py --self-test)
 set_tests_properties(builtin_allowlist_selfcheck PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR} TIMEOUT 120 LABELS "aot;compiler;regression")
 
 # §10.255: three files hold the preset global list and one says in a comment they
@@ -2358,7 +2360,7 @@ add_test(NAME preset_tables_regression
          COMMAND ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/check_preset_tables.py)
 set_tests_properties(preset_tables_regression PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR} TIMEOUT 120 LABELS "aot;compiler;regression")
 add_test(NAME preset_tables_selfcheck
-         COMMAND ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/check_preset_tables.py --self-test)
+         COMMAND ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/gated_run.py --shape "check_preset_tables: self-test OK \\([1-9][0-9]* checks\\)" --exit 0 -- ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/check_preset_tables.py --self-test)
 set_tests_properties(preset_tables_selfcheck PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR} TIMEOUT 120 LABELS "aot;compiler;regression")
 
 # §10.258: a name in the compiler's builtin table and in no registry anywhere --
@@ -2367,7 +2369,7 @@ add_test(NAME builtin_registries_regression
          COMMAND ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/check_builtin_registries.py)
 set_tests_properties(builtin_registries_regression PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR} TIMEOUT 120 LABELS "compiler;regression")
 add_test(NAME builtin_registries_selfcheck
-         COMMAND ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/check_builtin_registries.py --self-test)
+         COMMAND ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/gated_run.py --shape "check_builtin_registries: self-test OK \\([1-9][0-9]* checks\\)" --exit 0 -- ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/check_builtin_registries.py --self-test)
 set_tests_properties(builtin_registries_selfcheck PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR} TIMEOUT 120 LABELS "compiler;regression")
 
 # §10.258: U+FFFD is a legal character, so every instrument in this tree passes a
@@ -2377,7 +2379,7 @@ add_test(NAME encoding_damage_regression
          COMMAND ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/check_encoding_damage.py)
 set_tests_properties(encoding_damage_regression PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR} TIMEOUT 300 LABELS "docs;regression")
 add_test(NAME encoding_damage_selfcheck
-         COMMAND ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/check_encoding_damage.py --self-test)
+         COMMAND ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/gated_run.py --shape "check_encoding_damage: self-test OK \\([1-9][0-9]* cases\\)" --exit 0 -- ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/check_encoding_damage.py --self-test)
 set_tests_properties(encoding_damage_selfcheck PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR} TIMEOUT 120 LABELS "docs;regression")
 
 # §10.261: a fenced `<call> # <value>` in docs/SYNTAX.md is what a reader copies.
@@ -2387,7 +2389,7 @@ add_test(NAME doc_examples_regression
          COMMAND ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/check_doc_examples.py)
 set_tests_properties(doc_examples_regression PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR} TIMEOUT 300 LABELS "docs;regression")
 add_test(NAME doc_examples_selfcheck
-         COMMAND ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/check_doc_examples.py --self-test)
+         COMMAND ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/gated_run.py --shape "check_doc_examples: self-test OK \\([1-9][0-9]* cases\\)" --exit 0 -- ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/check_doc_examples.py --self-test)
 set_tests_properties(doc_examples_selfcheck PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR} TIMEOUT 120 LABELS "docs;regression")
 
 # §10.270: each REQUIRED_SCOPES row carries a comment saying what it does, and one
@@ -2398,7 +2400,7 @@ add_test(NAME scope_claims_regression
          COMMAND ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/check_scope_claims.py)
 set_tests_properties(scope_claims_regression PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR} TIMEOUT 300 LABELS "docs;regression")
 add_test(NAME scope_claims_selfcheck
-         COMMAND ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/check_scope_claims.py --self-test)
+         COMMAND ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/gated_run.py --shape "check_scope_claims: self-test OK \\([1-9][0-9]* cases\\)" --exit 0 -- ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/check_scope_claims.py --self-test)
 set_tests_properties(scope_claims_selfcheck PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR} TIMEOUT 120 LABELS "docs;regression")
 
 # §10.271: the line-refs report has three fields a reader takes as one piece of

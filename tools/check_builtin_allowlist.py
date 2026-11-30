@@ -148,6 +148,7 @@ def self_test() -> int:
     and the real message wrongly.
     """
     failures = []
+    ran = 0
 
     def fixture(extra_in_message="", extra_arm=""):
         return (
@@ -160,6 +161,7 @@ def self_test() -> int:
         )
 
     clean = fixture()
+    ran += 1
     if message_names(clean) != {"len", "type"}:
         failures.append("a clean fixture must parse to {len,type}: got %r" % (message_names(clean),))
 
@@ -168,6 +170,7 @@ def self_test() -> int:
     handled = ({m.group(1) for m in ADMIT.finditer(promised)}
                | {m.group(1) for m in EMIT.finditer(promised)})
     listed = message_names(promised) or set()
+    ran += 1
     if not (listed - handled):
         failures.append("a promised name with no handler must be visible")
 
@@ -176,6 +179,7 @@ def self_test() -> int:
     listed = message_names(hidden) or set()
     handled = ({m.group(1) for m in ADMIT.finditer(hidden)}
                | {m.group(1) for m in EMIT.finditer(hidden)})
+    ran += 1
     if not (handled - listed):
         failures.append("a handler missing from the message must be visible")
 
@@ -191,7 +195,11 @@ def self_test() -> int:
         "a handler with no name in the message is visible",
     ):
         print("  ok   %s" % line)
-    print("check_builtin_allowlist: self-test OK")
+    if ran == 0:
+        print("check_builtin_allowlist: self-test FAILED -- no check ran",
+              file=sys.stderr)
+        return 1
+    print("check_builtin_allowlist: self-test OK (%d checks)" % ran)
     return 0
 
 

@@ -703,8 +703,12 @@ def self_test(binary: str) -> int:
     """
     workdir = tempfile.mkdtemp(prefix="shape-selftest-")
     failures = []
+    # How many cases actually reached their assertion.  A body replaced by
+    # `return 0` reports zero, and zero is itself a failure.
+    ran = 0
     try:
         # --- case 1: nothing is computed -------------------------------
+        ran += 1
         src = SELFTEST_SRC
         free = marker_only_says(src)
         if not free:
@@ -713,6 +717,7 @@ def self_test(binary: str) -> int:
             failures.append("case 1: the marker was not extracted from the program")
 
         # --- case 2: the computation is replaced by a constant --------
+        ran += 1
         src2 = SELFTEST_DEADCODE_SRC
         mutated, changed = mutate_program(src2)
         if not changed:
@@ -726,6 +731,7 @@ def self_test(binary: str) -> int:
                 failures.append("case 2: the clause still matched after the computation was destroyed")
 
         # --- case 3: a real computation must stay strong ----------------
+        ran += 1
         # The marker survives the mutation by design — that is the point of
         # the mutation, it destroys the *computation* and leaves the marker
         # alone.  So the marker alone cannot tell a strong clause from a weak
@@ -751,8 +757,11 @@ def self_test(binary: str) -> int:
             for f in failures:
                 print("self-test FAILED: " + f)
             return 1
+        if ran == 0:
+            print("self-test FAILED: no check ran", file=sys.stderr)
+            return 1
         print("self-test ok: weak clauses are detected, a clause on a real "
-              "computation is not")
+              "computation is not (%d checks)" % ran)
         return 0
     finally:
         shutil.rmtree(workdir, ignore_errors=True)

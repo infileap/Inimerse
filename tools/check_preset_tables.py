@@ -217,6 +217,7 @@ def self_test() -> int:
     padding, and padding is exactly what this file found.
     """
     failures = []
+    ran = 0
 
     padded = (
         'static const char *bn[6] = { "A", "B", "C", "", "" };\n'
@@ -224,11 +225,14 @@ def self_test() -> int:
     )
     names, declared, bound = effective_names(padded, "static const char *bn[", "};",
                                              r"for \(int i = 0; i < (\d+)")
+    ran += 1
     if names != ["A", "B", "C"]:
         failures.append("padding must not be counted: got %r" % (names,))
+    ran += 1
     if declared != 6 or bound != 3:
         failures.append("declared=%r bound=%r, want 6 and 3" % (declared, bound))
     # The distinction the checker lives on: array size and effective size differ.
+    ran += 1
     if len(names) == declared:
         failures.append("this fixture must have declared != effective or it controls nothing")
 
@@ -245,14 +249,17 @@ def self_test() -> int:
     )
     names_post, _d, _b = effective_names(post, "static const char *bn[", "};",
                                          r"for \(int i = 0; i < (\d+)")
+    ran += 1
     if names_post != ["A", "B", "C"]:
         failures.append("a post-loop registration must be counted: got %r" % (names_post,))
 
     # A byte-escaped name survives as one name, not as two or as escape text.
     esc = 'static const char *const kPresetGlobals[2] = { "N", "\\xBF\\xD5" };'
     names, declared, _ = effective_names(esc, "static const char *const kPresetGlobals[", "};", None)
+    ran += 1
     if len(names) != 2:
         failures.append("a byte-escaped name must be one entry: got %r" % (names,))
+    ran += 1
     if names and names[-1] == "\\xBF\\xD5":
         failures.append("the escape must be decoded, not left as text")
 
@@ -269,7 +276,11 @@ def self_test() -> int:
         "a name registered after the loop is counted",
     ):
         print("  ok   %s" % line)
-    print("check_preset_tables: self-test OK")
+    if ran == 0:
+        print("check_preset_tables: self-test FAILED -- no check ran",
+              file=sys.stderr)
+        return 1
+    print("check_preset_tables: self-test OK (%d checks)" % ran)
     return 0
 
 

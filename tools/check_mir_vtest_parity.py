@@ -167,15 +167,20 @@ def self_test() -> int:
     cheap to get wrong and impossible to notice from a green run.
     """
     failures = []
+    ran = 0
     a = "[mod] utils loaded\n[verse_dist mod] x\n1\n2\n"
     b = "[mod] utils loaded\n1\n2\n"
+    ran += 1
     if payload(a) != payload(b):
         failures.append("two programs with different notices must compare equal")
+    ran += 1
     if payload(a) != ["1", "2"]:
         failures.append("the notices must be stripped: %r" % (payload(a),))
     c = "[mod] utils loaded\n1\n3\n"
+    ran += 1
     if payload(a) == payload(c):
         failures.append("a real difference must survive the filter")
+    ran += 1
     if payload("") != []:
         failures.append("empty output must be empty")
 
@@ -186,7 +191,11 @@ def self_test() -> int:
         print("check_mir_vtest_parity: self-test FAILED (%d)" % len(failures))
         return 1
     print("  ok   load notices are stripped and a real difference survives")
-    print("check_mir_vtest_parity: self-test OK")
+    if ran == 0:
+        print("check_mir_vtest_parity: self-test FAILED -- no check ran",
+              file=sys.stderr)
+        return 1
+    print("check_mir_vtest_parity: self-test OK (%d checks)" % ran)
     return 0
 
 
