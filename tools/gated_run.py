@@ -60,6 +60,14 @@ answer it are `tools/self_test_verdict_audit.py` (does the printed count come
 from the counter the assertions increment, and does a gutted body change it?)
 and the CTest shape itself.
 
+§10.292 widened that audit from a hand-written list of five tools to every
+self-check CTest in CMakeLists.txt -- 39 of them -- and measured the
+consequence: with the list, a tool that added a self-test was invisible to
+the audit until somebody remembered to add it, and with it, the tool is
+covered the moment it is registered.  The audit's own coverage is now
+measured by `tools/check_shape_counts.py`, which asks the same question of
+the shapes: does a shape that names a count name the number it measures?
+
 The child's output is passed through unchanged, so a `PASS_REGULAR_EXPRESSION`
 on the calling test still matches the real shape line and not this report.  The
 clauses are echoed through repr(), which escapes regex metacharacters -- but a

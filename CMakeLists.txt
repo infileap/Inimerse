@@ -1996,7 +1996,7 @@ add_test(NAME self_test_verdict_audit_regression
          COMMAND ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/self_test_verdict_audit.py --report)
 set_tests_properties(self_test_verdict_audit_regression PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR} TIMEOUT 600 LABELS "docs;regression")
 add_test(NAME self_test_verdict_audit_selfcheck
-         COMMAND ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/gated_run.py --shape "self_test_verdict_audit --self-test: ok \\(5 cases\\)" --exit 0 -- ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/self_test_verdict_audit.py --self-test)
+         COMMAND ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/gated_run.py --shape "self_test_verdict_audit --self-test: ok \\(7 cases\\)" --exit 0 -- ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/self_test_verdict_audit.py --self-test)
 set_tests_properties(self_test_verdict_audit_selfcheck PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR} TIMEOUT 300 LABELS "docs;regression")
 # A shape that pins a count with a range pins nothing about how many there
 # are.  Measured 2026-11-30: deleting one case from check_doc_examples (4 -> 3)
@@ -2024,7 +2024,7 @@ set_tests_properties(ref_substitute_guard_selfcheck PROPERTIES WORKING_DIRECTORY
 # that were correct then).  Its self-test is the part that can be pinned, and it
 # was registered nowhere.
 add_test(NAME static_counts_census_selfcheck
-         COMMAND ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/gated_run.py --shape "static_counts_census: self-test ok -- the two agreeing sites are counted" --exit 0 -- ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/static_counts_census.py --self-test)
+         COMMAND ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/gated_run.py --shape "static_counts_census: self-test ok \\(12 checks\\) -- the two agreeing sites are counted" --exit 0 -- ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/static_counts_census.py --self-test)
 set_tests_properties(static_counts_census_selfcheck PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR} TIMEOUT 300 LABELS "docs;regression")
 # Its measurement path is red on this tree on purpose (docs/STATUS.md 10.249:
 # the checker exists because the refusal cannot tell skipping from entering, and

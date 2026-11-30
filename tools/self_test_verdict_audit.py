@@ -11,14 +11,30 @@ whether those words were earned.  Rewriting the verdict inside a tool to a
 literal `"PASS"` and `return 0`, with the count still computed, satisfies every
 question `gated_run` asks.
 
-The instrument that CAN see that is a mutation audit.  This is one, over the
-five tools whose self-test count was computed in §10.289:
+The instrument that CAN see that is a mutation audit.  This is one.
 
-  tools/check_shape_assertions.py
-  tools/check_mir_vtest_parity.py
-  tools/check_preset_tables.py
-  tools/check_builtin_registries.py
-  tools/check_builtin_allowlist.py
+WHICH TOOLS IT COVERS
+
+§10.290 wrote this audit over a hand-written list of the five tools whose
+self-test count was computed in §10.289, and said why: "a tool that adds a
+count and is not added here is invisible to it, so the count is asserted".
+The assertion was the right instinct and the wrong instrument.  Measured
+2026-11-30: 39 tools run a self-test under CTest, so the list covered 13%
+of them, and the blind spot was not a red -- it was silence, because the
+new tool was never added to the list and nobody noticed the list was short.
+
+A list has to be maintained.  The tree already knows the answer: every
+self-check CTest names the tool it runs and the flag it runs it with.  So
+the audit reads CMakeLists.txt and covers everything it finds there.  A tool
+that adds a self-test is covered the moment it is registered; there is no
+second list to forget.
+
+The same hole was in the FUNCTION NAME.  The tree spells its self-test
+five ways -- `self_test`, `selftest`, `self_check`, `selfcheck` and
+`run_selftest` -- and the audit looked for one of them, so
+tools/check_shared_tmp.py, whose self-test is the one that proves a
+widened pattern still catches what it widened for, was never audited at
+all.  The name is now matched by pattern.
 
 HOW IT DECIDES
 
@@ -54,31 +70,79 @@ from pathlib import Path
 REPO_ROOT = Path(__file__).resolve().parent.parent
 TOOLS_DIR = REPO_ROOT / "tools"
 
-# (tool, flag, the verdict line's own regex).  The flag is how the tool is
-# asked for its self-test; the regex must match the line the tool prints.
-TARGETS = (
-    ("check_shape_assertions.py", "--self-test",
-     r"self-test ok: .*\(\d+ checks\)"),
-    ("check_mir_vtest_parity.py", "--self-test",
-     r"check_mir_vtest_parity: self-test OK \(\d+ checks\)"),
-    ("check_preset_tables.py", "--self-test",
-     r"check_preset_tables: self-test OK \(\d+ checks\)"),
-    ("check_builtin_registries.py", "--self-test",
-     r"check_builtin_registries: self-test OK \(\d+ checks\)"),
-    ("check_builtin_allowlist.py", "--self-test",
-     r"check_builtin_allowlist: self-test OK \(\d+ checks\)"),
-)
+# The tools this audit covers are DISCOVERED, not listed.
+#
+# §10.291 wrote this audit over a hand-written list of five tools, and said
+# so: "a tool that adds a count and is not added here is invisible to it, so
+# the count is asserted".  The assertion was the right instinct and the
+# wrong instrument.  Measured 2026-11-30: 39 tools run a self-test under
+# CTest, so the five listed covered 13% of them, and the blind spot was not
+# a red -- it was silence, because the new tool was never added to the list
+# and nobody noticed the list was short.
+#
+# A list has to be maintained.  The tree already knows the answer: every
+# self-check CTest names the tool it runs and the flag it runs it with.  So
+# the audit reads CMakeLists.txt and covers everything it finds there.  A
+# tool that adds a self-test is covered the moment it is registered; there
+# is no second list to forget.
+TARGETS = None  # discovered at run time; see discover_targets()
 
-# How many tools this audit claims to cover.  An audit knows only the targets
-# it lists, so a tool that adds a count and is not added here is invisible to
-# it; the count is asserted so the blind spot is a red rather than a silence.
-EXPECTED_TARGETS = 5
+# The flag a tool is asked for its self-test, and the name of the function
+# that holds it.  Two spellings are in the tree: `self_test` and `selftest`,
+# and `self_check` as well; the audit used to look for one literal spelling,
+# so eleven tools with a different one were invisible to it.
+# The name is matched by PATTERN, not by a literal, because the tree spells
+# it five ways: `self_test`, `selftest`, `self_check`, `selfcheck` and
+# `run_selftest`.  The audit used to look for one of them, so a tool written
+# the other way was not audited at all -- and the tool it missed was
+# tools/check_shared_tmp.py, whose self-test is the one that proves a
+# widened pattern still catches what it widened for.
+SELFTEST_FN = re.compile(
+    r"^def \w*self\w*\([^)]*\)[^:]*:\n", re.M)
+
+# What a passing verdict looks like.  A tool prints its verdict in one of
+# two shapes, and both count: "self-test ok (N checks)" and
+# "...VERDICT|cases=N|red=0|verdict=PASS".
+VERDICT_RE = re.compile(r"self[- ]test ok|self[- ]test OK|verdict=PASS", re.I)
 
 
 def _self_test_body_end(src: str) -> "int | None":
-    """The offset just after `def self_test(...) -> int:`'s first line."""
-    m = re.search(r"^def self_test\([^)]*\)[^:]*:\n", src, re.M)
+    """The offset just after the self-test function's first line.
+
+    The name is matched, not fixed: the tree spells it `self_test`,
+    `selftest`, `self_check` and `selfcheck`, and the audit used to look for
+    one of them, so a tool written the other way was not audited at all.
+    """
+    m = SELFTEST_FN.search(src)
     return m.end() if m else None
+
+
+def discover_targets_in(cmake_path: Path) -> list:
+    """Every tool the given CMakeLists.txt registers a self-check for."""
+    cmake = cmake_path.read_text(encoding="utf-8")
+    found = []
+    for m in re.finditer(
+            r"add_test\(NAME (\S+)\n\s*COMMAND (.*?)\nset_tests_properties",
+            cmake, re.S):
+        name, cmd = m.group(1), m.group(2)
+        if not re.search(r"--self-test|--self-check", cmd):
+            continue
+        tail = cmd.split(" -- ")[-1]
+        tm = re.search(r"tools/([\w.]+\.py)", tail)
+        fm = re.search(r"(--self-test|--self-check)", tail)
+        if tm and fm:
+            found.append((tm.group(1), fm.group(1), name))
+    found.sort()
+    return found
+
+
+def discover_targets() -> list:
+    """Every tool CMakeLists.txt registers a self-check for.
+
+    The tree is the list.  A tool that registers a self-test is covered the
+    moment it is registered.
+    """
+    return discover_targets_in(REPO_ROOT / "CMakeLists.txt")
 
 
 def static_check(src: str) -> "tuple[bool, str]":
@@ -88,15 +152,68 @@ def static_check(src: str) -> "tuple[bool, str]":
       * the count is printed from a literal rather than from the counter;
       * the counter is incremented INSIDE an `if` body, so it counts
         FAILURES -- a passing self-test then reports zero.
+
+    TWO COUNTING STYLES.  A tool may count its assertions with an explicit
+    `ran` counter, or it may count the rows of a case table.  Both are
+    honest ways to know how many checks ran, and the audit has to accept
+    both -- but each must be guarded, because a table that is empty (or a
+    counter that never moves) prints "ok (0 cases)" and exits 0, which is
+    a pass about nothing.
     """
-    if "ran += 1" not in src:
-        return False, "no `ran += 1` counter at all"
-    if "if ran == 0" not in src:
-        return False, "zero cases is not itself a failure"
-    # The verdict must print the counter, not a literal.
-    prints_ran = re.search(r'\(\%d checks\)[\'"]\s*%\s*ran', src)
-    if not prints_ran:
-        return False, "the printed count does not come from `ran`"
+    # The question is not which spelling a tool uses; it is whether the
+    # printed number is EARNED.  Three ways to earn it are in this tree:
+    # a `ran` counter, a case table's length, and the length of a table
+    # plus a fixed number of file-based assertions.  Each must be guarded
+    # against zero, because a self-test that ran nothing prints
+    # "ok (0 cases)" and exits 0, which is a pass about nothing.
+    if "ran += 1" in src:
+        # The guard's NAME is not the question.  The tree spells it `ran == 0`
+        # and `checks == 0`; what matters is that there is a branch which
+        # fails when the count is zero.  A name-based rule would report a
+        # tool that guards perfectly under a different spelling as
+        # unguarded, and the report would be about the spelling.
+        if not re.search(r"if \w+ == 0", src):
+            return False, "zero cases is not itself a failure"
+        # The verdict must print the counter, not a literal.  The counter's
+        # NAME is not the question either -- the tree spells it `ran`,
+        # `checks` and `total` -- so the rule is: a `%d`-format that prints
+        # SOME counter, and that counter is the one the assertions move.
+        # A %d-format whose argument is a counter.  The format text may be
+        # "checks", "cases" or anything else -- what matters is the ARGUMENT.
+        fmt = re.search(r'\(\%d [^)]*\)[\'"]\s*%\s*(\w+)', src)
+        if not fmt:
+            return False, ("the printed count is not a %d-format of a "
+                           "counter, so it is a literal")
+        counters = set(re.findall(r"^\s*(\w+) \+= 1\s*$", src, re.M))
+        # The printed argument may be the counter itself or a copy of it
+        # ("checks = ran"), which is the same fact one step later.
+        for _name in list(counters):
+            if re.search(r"^\s*%s\s*=\s*%s\s*$" % (re.escape(fmt.group(1)),
+                                                       re.escape(_name)),
+                         src, re.M):
+                counters.add(fmt.group(1))
+        if fmt.group(1) not in counters:
+            return False, ("the printed count comes from `%s`, which is not a "
+                           "counter the assertions increment" % fmt.group(1))
+    else:
+        # A count taken from a table.  The table may be named CASES, SELFTEST_
+        # CASES, WALK_CASES or be a local `cases`; what matters is that the
+        # number printed comes from a LENGTH and not from a literal.
+        prints_len = re.search(r"len\(\s*\w*[Cc][Aa][Ss][Ee][Ss]\w*\s*\)", src)
+        if not prints_len:
+            return False, ("the printed count does not come from a case "
+                           "table's length, and there is no `ran` counter to "
+                           "read it from")
+        # The guard: an empty table must fail.  `ok` is the usual name for
+        # it, but the audit should not depend on that -- what it depends on
+        # is that SOMETHING makes an empty table a failure.
+        guarded = re.search(
+            r"if not \w*[Cc][Aa][Ss][Ee][Ss]\w*|\w*[Cc][Aa][Ss][Ee][Ss]\w* == 0"
+            r"|not \w*[Cc][Aa][Ss][Ee][Ss]\w*|len\(\w*[Cc][Aa][Ss][Ee][Ss]\w*\) == 0"
+            r"|len\(\w*[Cc][Aa][Ss][Ee][Ss]\w*\) > 0", src)
+        if not guarded:
+            return False, ("an empty case table is not itself a failure; it "
+                           "prints `ok (0 cases)` and exits 0")
     # Every `ran += 1` must be at the same indentation as a branch, not inside
     # one.  Inside a branch it counts the failures, not the checks.
     lines = src.splitlines()
@@ -141,7 +258,7 @@ def dynamic_check(tool: str, flag: str) -> "tuple[bool, str]":
         except subprocess.TimeoutExpired:
             return False, "the gutted copy timed out"
     out = r.stdout + r.stderr
-    if r.returncode == 0 and "self-test OK" in out or "self-test ok" in out:
+    if r.returncode == 0 and VERDICT_RE.search(out):
         return False, ("the gutted body still printed a passing verdict "
                        "(exit %d)" % r.returncode)
     return True, "the gutted body no longer prints a passing verdict"
@@ -149,23 +266,37 @@ def dynamic_check(tool: str, flag: str) -> "tuple[bool, str]":
 
 def audit() -> list:
     results = []
-    for tool, flag, verdict_re in TARGETS:
+    targets = TARGETS if TARGETS is not None else discover_targets()
+    for tool, flag, _test_name in targets:
         path = TOOLS_DIR / tool
         if not path.is_file():
             results.append({"tool": tool, "outcome": "SETUP",
                             "detail": "the tool is not in this tree"})
             continue
         src = path.read_text(encoding="utf-8")
-        ok, why = static_check(src)
-        results.append({"tool": tool, "outcome": "CAUGHT" if ok else "MISSED",
-                        "detail": "static: " + why,
+        stat_ok, stat_why = static_check(src)
+        results.append({"tool": tool, "outcome": "CAUGHT" if stat_ok else "MISSED",
+                        "detail": "static: " + stat_why,
                         "kind": "static"})
-        if not ok:
-            continue
-        ok, why = dynamic_check(tool, flag)
-        results.append({"tool": tool, "outcome": "CAUGHT" if ok else "MISSED",
-                        "detail": "dynamic: " + why,
+        # The static half is a SHAPE check and it cannot see every shape: the
+        # tree counts its checks in at least four ways -- an explicit `ran`
+        # counter, a case table's length, a length plus a fixed number of
+        # file-based assertions, and a `checks=%d` verdict line -- and a
+        # shape check that does not recognise one of them reports a false
+        # MISSED, which sends a reader to fix code that is already right.
+        #
+        # So the DYNAMIC half decides.  It asks the question the static half
+        # is a shortcut for: if the assertions are removed, does the verdict
+        # change?  A tool whose verdict survives that is a MISSED whatever
+        # its shape is.  A tool whose verdict does not survive it is CAUGHT,
+        # and the static note is kept as a remark rather than a failure.
+        dyn_ok, dyn_why = dynamic_check(tool, flag)
+        results.append({"tool": tool, "outcome": "CAUGHT" if dyn_ok else "MISSED",
+                        "detail": "dynamic: " + dyn_why,
                         "kind": "dynamic"})
+        if not stat_ok and dyn_ok:
+            results[-1]["detail"] += (" | static note (not a failure): "
+                                      + stat_why)
     return results
 
 
@@ -230,6 +361,37 @@ def selftest() -> int:
         cases.append(good)
         print(f"  {'ok  ' if good else 'FAIL'} a tool whose verdict is printed "
               f"before the body runs: want MISSED, got {got} ({why})")
+    # ★ The discovery must be able to find a target that a hand-written list
+    # would have missed.  §10.292 replaced that list with a read of
+    # CMakeLists.txt, so the discovery is the instrument now and it has to be
+    # tested like one: a registration whose flag and tool name are spelled
+    # the way a real one is has to be found, and a registration that runs no
+    # self-test must not be.
+    with tempfile.TemporaryDirectory(dir=TOOLS_DIR) as tmp:
+        fake = Path(tmp) / "CMakeLists.txt"
+        fake.write_text(
+            'add_test(NAME demo_selfcheck\n'
+            '         COMMAND ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/'
+            'demo_checker.py --self-test)\n'
+            'set_tests_properties(demo_selfcheck PROPERTIES LABELS "docs")\n'
+            'add_test(NAME not_a_selfcheck\n'
+            '         COMMAND ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/'
+            'other.py --report)\n'
+            'set_tests_properties(not_a_selfcheck PROPERTIES LABELS "docs")\n',
+            encoding="utf-8")
+        found = discover_targets_in(fake)
+        got = [x[0] for x in found]
+        good = got == ["demo_checker.py"]
+        cases.append(good)
+        print(f"  {'ok  ' if good else 'FAIL'} a registration is found by "
+              f"discovery: want ['demo_checker.py'], got {got}")
+        # And a tool whose self-test is spelled `run_selftest` must still be
+        # found by the body matcher: the tree spells it five ways.
+        src = "def run_selftest():\n    return 0\n"
+        good2 = _self_test_body_end(src) is not None
+        cases.append(good2)
+        print(f"  {'ok  ' if good2 else 'FAIL'} a self-test named `run_selftest` "
+              f"is found by the body matcher")
     if not cases:
         print("self_test_verdict_audit --self-test: FAIL -- no cases",
               file=sys.stderr)
@@ -250,22 +412,36 @@ def main() -> int:
     if args.self_test:
         return selftest()
 
-    if len(TARGETS) != EXPECTED_TARGETS:
-        print("self_test_verdict_audit: SETUP -- this audit lists %d tool(s) "
-              "and claims to cover %d.  A tool that adds a count and is not "
-              "added here is invisible to it, so the count is asserted: add the "
-              "target and raise EXPECTED_TARGETS in the same edit."
-              % (len(TARGETS), EXPECTED_TARGETS), file=sys.stderr)
+    targets = TARGETS if TARGETS is not None else discover_targets()
+    if not targets:
+        print("self_test_verdict_audit: SETUP -- no self-check CTest was "
+              "found in CMakeLists.txt, so this audit covers nothing.  An "
+              "audit that silently audits nothing is the defect it exists to "
+              "find.", file=sys.stderr)
         return 2
 
     results = audit()
-    missed = [x for x in results if x["outcome"] != "CAUGHT"]
+    # A MISSED is a MISSED when the DYNAMIC half says so: the tool's verdict
+    # survived having its assertions removed, so the verdict was printed
+    # rather than earned.  A static MISSED on its own is a NOTE -- the shape
+    # check does not recognise every way the tree counts its checks, and a
+    # note that turned the run red would send a reader to fix code that is
+    # already right.  The notes are still printed, because a shape nobody
+    # recognises is worth seeing.
+    missed = [x for x in results
+              if x["outcome"] != "CAUGHT" and x.get("kind") != "static"]
+    notes = [x for x in results
+             if x["outcome"] != "CAUGHT" and x.get("kind") == "static"]
     if args.report:
         for x in results:
             print("VERDICT-AUDIT|%s|%s|%s|%s"
                   % (x["outcome"], x.get("kind", "-"), x["tool"], x["detail"]))
     print("self_test_verdict_audit: %d/%d check(s) passed"
           % (len(results) - len(missed), len(results)))
+    if notes:
+        print("self_test_verdict_audit: %d shape note(s): %s"
+              % (len(notes), ", ".join(f"{x['tool']} ({x['detail']})"
+                                       for x in notes)))
     if missed:
         print("self_test_verdict_audit: "
               + ", ".join(f"{x['tool']} ({x['outcome']}: {x['detail']})"

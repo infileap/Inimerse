@@ -584,8 +584,16 @@ def self_test() -> int:
     """Assert each class by name, so the labels are not decoration."""
     bad = 0
 
+    ran = 0
+
     def want(cond, msg):
         nonlocal bad
+        # The count of assertions RUN, not the count of failures: a self-test
+        # that asserts nothing must not print a success.  `bad` cannot stand
+        # in for it -- a passing self-test has `bad == 0`, which is also what
+        # a self-test that never ran would report.
+        nonlocal ran
+        ran += 1
         if not cond:
             bad = 1
             print(f"static_counts_census: self-test FAILED -- {msg}",
@@ -700,10 +708,14 @@ def self_test() -> int:
          f"and is not reported leaves the declaration changing the answer on "
          f"paper only")
 
-    print("static_counts_census: self-test ok -- the two agreeing sites are "
-          "counted, the stale one is counted AND reddens the run, and deleting "
-          "the tree's own copy of the quantity moves every site to "
-          "no-counterpart instead of leaving the labels where they were")
+    if ran == 0:
+        print("static_counts_census: self-test FAILED -- no assertion ran; a "
+              "self-test that asserts nothing is not a pass", file=sys.stderr)
+        return 1
+    print("static_counts_census: self-test ok (%d checks) -- the two agreeing "
+          "sites are counted, the stale one is counted AND reddens the run, and "
+          "deleting the tree's own copy of the quantity moves every site to "
+          "no-counterpart instead of leaving the labels where they were" % ran)
     return bad
 
 
