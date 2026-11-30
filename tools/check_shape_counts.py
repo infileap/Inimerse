@@ -73,6 +73,17 @@ RANGE = re.compile(r"\[\d+-\d+\]\*|\[0-9\]\+|\[\d\]\*|\\d\+|\[0-9\]\{\d")
 # A number a clause names.
 NUMBER = re.compile(r"\d+")
 
+# The number a count word carries: `cases=5`, `ok (26 checks)`, `cases=7`.
+# Listing every digit in a clause made the report read "names 0, 0, 0, 5"
+# for a clause that pins five cases -- the zeros belong to another field
+# entirely.  A clause that names a count but not ITS number is a different
+# failure, and this pattern is what tells the two apart.
+COUNTED_NUMBER = re.compile(
+    r"\b(?:checks?|cases?|opcodes?|failures?|passed|accepted|runs|freed|"
+    r"items|dropped)\b\s*[=:]\s*(\d+)"
+    r"|\(\s*(\d+)\s+(?:checks?|cases?)\b",
+    re.I)
+
 
 def shape_clauses() -> list:
     """Every `--shape` clause in CMakeLists.txt, with its test name."""
@@ -87,7 +98,51 @@ def shape_clauses() -> list:
 
 
 def is_count_clause(clause: str) -> bool:
-    return any(w in clause for w in COUNT_WORDS)
+    """Does this clause pin a count?
+
+    Two ways to pin one: it says how MANY (a count word), or it says a
+    value that VARIES (a range).  The old test looked only for the count
+    word, so a clause like
+
+        NEGCTL|case=[a-z-]+|expected=[0-9]/[0-9]/[0-9]|got=...
+
+    was invisible to this checker -- it has ranges and no count word.  It
+    happened to be covered by a second shape in the same test that pinned
+    the case count, but that was luck: the checker was not looking, so it
+    could not have said so.
+
+    The second way is spelled PER_CASE_RANGE, not by the general RANGE:
+    a general range is what the count word is for, and widening RANGE
+    would sweep in every shape that merely mentions a digit class.
+    """
+    return (any(w in clause for w in COUNT_WORDS)
+            or bool(PER_CASE_RANGE.search(clause)))
+
+
+# A range that VARIES PER CASE: the expected triple of one fixture, the
+# counts one control produces.  There is no single number such a clause
+# could name -- but the number of cases it ranges over must be pinned by
+# another clause of the same test.
+PER_CASE_RANGE = re.compile(r"\[0-9\]/\[0-9\]|\[0-9\]\]\\\\")
+
+
+def per_case_pinned(test: str, clauses: list) -> bool:
+    """Does another clause of this test pin how many cases there are?
+
+    The clause that pins the count must name a COUNT -- `cases=5`, `ok
+    (26 checks)` -- and it must name a NUMBER, not a range.  A range in the
+    other clause does not pin the population.
+    """
+    for _name, clause in clauses:
+        if _name != test:
+            continue
+        if not any(w in clause for w in COUNT_WORDS):
+            continue
+        if RANGE.search(clause) or PER_CASE_RANGE.search(clause):
+            continue
+        if re.search(r"=\d+", clause) or re.search(r"\(\d+ ", clause):
+            return True
+    return False
 
 
 def machine_reason(clause: str) -> "str | None":
@@ -100,20 +155,48 @@ def machine_reason(clause: str) -> "str | None":
 
 def audit() -> list:
     results = []
-    for name, clause in shape_clauses():
+    clauses = shape_clauses()
+    for name, clause in clauses:
         if not is_count_clause(clause):
             continue
-        if RANGE.search(clause):
+        if RANGE.search(clause) or PER_CASE_RANGE.search(clause):
             why = machine_reason(clause)
             if why:
                 results.append({"test": name, "outcome": "CAUGHT",
                                 "detail": "MACHINE: " + why})
-            else:
-                results.append({"test": name, "outcome": "MISSED",
-                                "detail": "the clause pins a RANGE and says "
-                                          "nothing about why: %r" % clause[:80]})
+                continue
+            if PER_CASE_RANGE.search(clause):
+                # A range whose value VARIES PER CASE is not a count of
+                # cases.  It is a count of something else, one value per
+                # case: the expected triple of each fixture, the reds each
+                # control produces.  Such a clause cannot name one number,
+                # because there is no one number -- but the NUMBER OF
+                # CASES it describes must be pinned by another clause of
+                # the same test, or the range floats over an unknown
+                # population.
+                if per_case_pinned(name, clauses):
+                    results.append({"test": name, "outcome": "CAUGHT",
+                                    "detail": "PER-CASE: the clause ranges "
+                                              "over per-case values, and "
+                                              "another clause of the same "
+                                              "test pins how many cases "
+                                              "there are"})
+                else:
+                    results.append({"test": name, "outcome": "MISSED",
+                                    "detail": "the clause ranges over "
+                                              "per-case values and no other "
+                                              "clause of the same test pins "
+                                              "the number of cases it "
+                                              "ranges over: %r" % clause[:80]})
+                continue
+            results.append({"test": name, "outcome": "MISSED",
+                            "detail": "the clause pins a RANGE and says "
+                                      "nothing about why: %r" % clause[:80]})
             continue
-        nums = NUMBER.findall(clause)
+        nums = [g for m in COUNTED_NUMBER.finditer(clause)
+                for g in m.groups() if g]
+        if not nums:
+            nums = NUMBER.findall(clause)
         if not nums:
             results.append({"test": name, "outcome": "MISSED",
                             "detail": "the clause mentions a count but names "
@@ -124,34 +207,59 @@ def audit() -> list:
     return results
 
 
+def judge(clause: str, clauses: list, test: str = "probe") -> str:
+    """The verdict for ONE clause, by the same path audit() takes.
+
+    The self-test used to re-implement the judgement in three lines.  That
+    is a shadow of the checker, not the checker: when the judgement grew a
+    branch -- PER-CASE -- the self-test kept testing the old one and would
+    have passed against a checker that no longer existed.  So the self-test
+    calls the same functions the checker calls, and `audit()` is what
+    really runs the whole thing.
+    """
+    if not is_count_clause(clause):
+        return "MISSED"
+    if RANGE.search(clause) or PER_CASE_RANGE.search(clause):
+        if machine_reason(clause):
+            return "CAUGHT"
+        if PER_CASE_RANGE.search(clause):
+            return "CAUGHT" if per_case_pinned(test, clauses) else "MISSED"
+        return "MISSED"
+    if not NUMBER.findall(clause):
+        return "MISSED"
+    return "CAUGHT"
+
+
 def selftest() -> int:
     """The checker must be able to report MISSED, not only CAUGHT."""
     cases = []
+    # A test whose clauses pin a case count, so the PER-CASE direction has
+    # something to be right about.
+    pinned = [("probe", "cases=5"),
+              ("probe", 'NEGCTL\\|case=[a-z-]+\\|expected=[0-9]/[0-9]/[0-9]')]
+    unpinned = [("probe", 'NEGCTL\\|case=[a-z-]+\\|expected=[0-9]/[0-9]/[0-9]')]
     probes = (
         ("a clause that names the number",
-         'OK \\(5 cases\\)', "CAUGHT"),
+         'OK \\(5 cases\\)', "CAUGHT", pinned),
         ("a clause that pins a range without saying why",
-         'OK \\([1-9][0-9]* cases\\)', "MISSED"),
+         'OK \\([1-9][0-9]* cases\\)', "MISSED", pinned),
         ("a clause that mentions a count and names none",
-         'cases: several', "MISSED"),
+         'cases: several', "MISSED", pinned),
         ("a clause that names two counts",
-         'checks=4 over cases=3', "CAUGHT"),
+         'checks=4 over cases=3', "CAUGHT", pinned),
         ("a machine reading that says why",
-         'gc-ran\\n[{]runs: [0-9]+, freed: [0-9]+, enabled: 1,', "CAUGHT"),
+         'gc-ran\\n[{]runs: [0-9]+, freed: [0-9]+, enabled: 1,', "CAUGHT", pinned),
         ("a range that the checker does not know about",
-         'widgets: [0-9]+ things', "MISSED"),
+         'widgets: [0-9]+ things', "MISSED", pinned),
         ("a count word the list had missed",
-         'gc-ran\\n[{]runs: [0-9]+, freed: [0-9]+, enabled: 1,', "CAUGHT"),
+         'gc-ran\\n[{]runs: [0-9]+, freed: [0-9]+, enabled: 1,', "CAUGHT", pinned),
+        ("a per-case range whose population another clause pins",
+         'NEGCTL\\|case=[a-z-]+\\|expected=[0-9]/[0-9]/[0-9]', "CAUGHT", pinned),
+        ("a per-case range with nothing pinning its population",
+         'NEGCTL\\|case=[a-z-]+\\|expected=[0-9]/[0-9]/[0-9]', "MISSED", unpinned),
     )
-    for label, clause, want in probes:
-        if not is_count_clause(clause):
-            got = "MISSED"
-        elif RANGE.search(clause):
-            got = "CAUGHT" if machine_reason(clause) else "MISSED"
-        elif not NUMBER.findall(clause):
-            got = "MISSED"
-        else:
-            got = "CAUGHT"
+    for label, clause, want, siblings in probes:
+        got = judge(clause, siblings)
         good = got == want
         cases.append(good)
         print(f"  {'ok  ' if good else 'FAIL'} {label}: want {want}, got {got}")
