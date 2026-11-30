@@ -1988,6 +1988,16 @@ set_tests_properties(self_ref_mutation_audit_regression PROPERTIES WORKING_DIREC
 add_test(NAME self_ref_mutation_audit_selfcheck
          COMMAND ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/gated_run.py --shape "self_ref_mutation_audit --self-test: ok \\([0-9]+ cases\\)" --exit 0 -- ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/self_ref_mutation_audit.py --self-test)
 set_tests_properties(self_ref_mutation_audit_selfcheck PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR} TIMEOUT 300 LABELS "docs;regression")
+# The boundary `gated_run` states: a shape asks whether the process said the
+# required words and exited as required, and NOT whether those words were
+# earned.  This audit is the instrument that can ask the second question, over
+# the five tools whose self-test count was computed in 10.289.
+add_test(NAME self_test_verdict_audit_regression
+         COMMAND ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/self_test_verdict_audit.py --report)
+set_tests_properties(self_test_verdict_audit_regression PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR} TIMEOUT 600 LABELS "docs;regression")
+add_test(NAME self_test_verdict_audit_selfcheck
+         COMMAND ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/gated_run.py --shape "self_test_verdict_audit --self-test: ok \\([1-9][0-9]* cases\\)" --exit 0 -- ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/self_test_verdict_audit.py --self-test)
+set_tests_properties(self_test_verdict_audit_selfcheck PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR} TIMEOUT 300 LABELS "docs;regression")
 # Four tools carry a --self-test that no CTest runs.  Two are fixtures whose
 # MEASUREMENT path is deliberately excluded (ref_substitute_guard is "on demand,
 # not in the gate" by docs/README.md) -- but a self-test nobody runs is one

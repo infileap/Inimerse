@@ -46,14 +46,19 @@ measured, not assumed: a clause is a violation when this report satisfies it
 clause.  The verdict of question 3 is left out of the text being checked, so
 that verdict cannot be what satisfies a clause.
 
-WHAT THESE THREE DO NOT ESTABLISH, measured 2026-11-29.  They ask whether the
-program exited as required and printed the required words.  They cannot ask
-whether those words were earned: rewriting the verdict inside the tool under
-test to `"PASS"` and `return 0`, with the check count still computed, satisfies
-all three questions.  That is not a defect in this wrapper -- it is the
-difference between "the process said PASS" and "the assertions ran and held",
-and only a mutation audit of the tool can see the second.  `tools/check_measured_refs.py`
-and the per-tool `*_mutation_audit.py` are where that is watched.
+WHAT THESE THREE DO NOT ESTABLISH, measured 2026-11-29 and again 2026-11-30.
+They ask whether the program exited as required and printed the required words.
+They cannot ask whether those words were earned: rewriting the verdict inside
+the tool under test to `"PASS"` and `return 0`, with the check count still
+computed, satisfies all three questions.  That is not a defect in this wrapper
+-- it is the difference between "the process said PASS" and "the assertions ran
+and held", and only a mutation audit of the tool can see the second.
+
+`tools/check_measured_refs.py` and the per-tool `*_mutation_audit.py` are where
+that is watched.  For the self-tests pinned in 10.289 the two instruments that
+answer it are `tools/self_test_verdict_audit.py` (does the printed count come
+from the counter the assertions increment, and does a gutted body change it?)
+and the CTest shape itself.
 
 The child's output is passed through unchanged, so a `PASS_REGULAR_EXPRESSION`
 on the calling test still matches the real shape line and not this report.  The
