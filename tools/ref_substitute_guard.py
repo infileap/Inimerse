@@ -694,6 +694,7 @@ def self_test() -> int:
                              ones.
     """
     bad = 0
+    ran = 0
     with tempfile.TemporaryDirectory() as tmp:
         os.makedirs(os.path.join(tmp, "tools"))
 
@@ -753,6 +754,11 @@ def self_test() -> int:
 
         def want(cond: bool, msg: str) -> None:
             nonlocal bad
+            # The count of assertions RUN, not the count of failures.  `bad`
+            # cannot stand in for it: a passing self-test has `bad == 0`,
+            # which is also what a self-test that never ran would report.
+            nonlocal ran
+            ran += 1
             if not cond:
                 bad = 1
                 print(f"ref_substitute_guard: self-test FAILED -- {msg}",
@@ -902,15 +908,21 @@ def self_test() -> int:
              f"to carry that control's declared reason, and only a run that "
              f"asserts the reason asserts anything")
 
+        if ran == 0:
+            print("ref_substitute_guard: self-test FAILED -- no assertion ran; "
+                  "a self-test that asserts nothing is not a pass",
+                  file=sys.stderr)
+            return 1
         if bad == 0:
-            print("ref_substitute_guard: self-test ok -- the argv-list worktree "
+            print("ref_substitute_guard: self-test ok (%d checks) -- the "
+                  "argv-list worktree "
                   "offender is red BY THE WORKTREE REASON, the unrelated "
                   "far-away `git init` does not launder it, the command-table "
                   "row whose substitute lives in a helper is UNRESOLVED (rc=2) "
                   "rather than safe, the plain clone is green, removing every "
                   f"offender restores green, and all {len(right)} red(s) over "
                   f"{len(declared)} declaring control(s) carry the reason their "
-                  "control declares")
+                  "control declares" % ran)
     return bad
 
 

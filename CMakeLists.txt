@@ -2014,10 +2014,10 @@ set_tests_properties(shape_counts_selfcheck PROPERTIES WORKING_DIRECTORY ${CMAKE
 # nobody has seen work, whatever its subject's status.  The self-tests are
 # registered; the measurement paths are not.
 add_test(NAME md_fences_selfcheck_regression
-         COMMAND ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/gated_run.py --shape "NEGCTL\\|case=[a-z-]+\\|expected=[0-9]/[0-9]/[0-9]\\|got=[0-9]/[0-9]/[0-9]\\|verdict=PASS" --exit 0 -- ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/check_md_fences.py --self-test)
+         COMMAND ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/gated_run.py --shape "NEGCTL\\|case=[a-z-]+\\|expected=[0-9]/[0-9]/[0-9]\\|got=[0-9]/[0-9]/[0-9]\\|verdict=PASS" --shape "NEGCTL-DIRECTION\\|clean must read 0/0/0; each of the other four must move exactly one counter\\|cases=5" --exit 0 -- ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/check_md_fences.py --self-test)
 set_tests_properties(md_fences_selfcheck_regression PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR} TIMEOUT 300 LABELS "docs;regression")
 add_test(NAME ref_substitute_guard_selfcheck
-         COMMAND ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/gated_run.py --shape "all 4 red\\(s\\) over 3 declaring control\\(s\\) carry the reason their control declares" --exit 0 -- ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/ref_substitute_guard.py --self-test)
+         COMMAND ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/gated_run.py --shape "all 4 red\\(s\\) over 3 declaring control\\(s\\) carry the reason their control declares" --shape "ref_substitute_guard: self-test ok \\(13 checks\\)" --exit 0 -- ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/ref_substitute_guard.py --self-test)
 set_tests_properties(ref_substitute_guard_selfcheck PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR} TIMEOUT 300 LABELS "docs;regression")
 # Its MEASUREMENT path exits 1 on this tree (it reports every historical
 # `ctest = N` that disagrees with the tree, and most of them are records of runs
@@ -2039,7 +2039,7 @@ add_test(NAME empty_suites_regression
          COMMAND ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/check_empty_suites.py --report)
 set_tests_properties(empty_suites_regression PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR} TIMEOUT 300 LABELS "docs;regression")
 add_test(NAME empty_suites_selfcheck_regression
-         COMMAND ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/gated_run.py --shape "check_empty_suites --self-test: ok \\(2 cases\\)" --exit 0 -- ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/check_empty_suites.py --self-test)
+         COMMAND ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/gated_run.py --shape "check_empty_suites --self-test: ok \\(4 cases\\)" --exit 0 -- ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/check_empty_suites.py --self-test)
 set_tests_properties(empty_suites_selfcheck_regression PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR} TIMEOUT 300 LABELS "docs;regression")
 # Three commit subjects in a row named a section that was never added, and one
 # of those numbers reached the text, where a reader following it finds nothing.

@@ -170,7 +170,12 @@ def self_test():
         print('NEGCTL-SELFTEST: the case table is empty, so a suite that runs '
               'none reports success by arithmetic (docs/STATUS.md 10.294)')
         return False
-    print('NEGCTL-DIRECTION|clean must read 0/0/0; each of the other four must move exactly one counter')
+    # The count of cases that RAN, not the count of failures.  The table has
+    # five rows and every one of them is a control, but "five" printed by
+    # hand is a reading nobody re-takes; `len(SELF_TESTS)` is read back
+    # from the table itself, so deleting a row changes the number.
+    print('NEGCTL-DIRECTION|clean must read 0/0/0; each of the other four '
+          'must move exactly one counter|cases=%d' % len(SELF_TESTS))
     return ok
 
 

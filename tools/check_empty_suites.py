@@ -77,8 +77,46 @@ def probe(path: Path) -> dict:
         found = CASE_LIST.findall(src)
     appends = re.findall(r"^\s*cases\.append\(.*?\)\s*$", src, re.M)
     if not found and not appends:
-        return {"tool": path.name, "outcome": "NO-TABLE",
-                "detail": "--self-test has no case table to empty"}
+        # A self-test that counts with an explicit counter has no table to
+        # empty -- the zero it must catch is "no assertion ran", not "an
+        # empty table".  So the probe empties the OTHER way: it stops the
+        # counter from moving.  `ran += 1` becomes `ran += 0`, which is
+        # exactly what a self-test whose assertions were all skipped looks
+        # like from the outside.
+        # Only the ASSERTION counter, not every `+= 1` in the file: a loop
+        # index is also a `+= 1`, and freezing one makes the loop run
+        # forever.  Measured: tools/check_preset_tables.py has both, and
+        # freezing its `index` hangs the probe rather than testing it.
+        counters = [(i, n) for i, n in re.findall(r"^(\s*)(\w+) \+= 1\s*$",
+                                                 src, re.M)
+                    if n.lower() not in ("index", "i", "j", "k", "n",
+                                         "idx", "count", "depth", "pos")]
+        if not counters:
+            return {"tool": path.name, "outcome": "NO-TABLE",
+                    "detail": "--self-test has no case table to empty"}
+        frozen = src
+        for indent, name in counters:
+            frozen = frozen.replace(f"{indent}{name} += 1",
+                                    f"{indent}{name} += 0", 1)
+        with tempfile.TemporaryDirectory(dir=path.parent) as tmp:
+            copy = Path(tmp) / path.name
+            copy.write_text(frozen, encoding="utf-8")
+            try:
+                r = subprocess.run(
+                    [sys.executable, str(copy), "--self-test"],
+                    capture_output=True, text=True, cwd=str(REPO_ROOT),
+                    timeout=120,
+                )
+            except subprocess.TimeoutExpired:
+                return {"tool": path.name, "outcome": "TIMEOUT",
+                        "detail": "the frozen-counter copy did not finish; "
+                                  "the probe hung, not the tool"}
+        return {
+            "tool": path.name,
+            "outcome": "GUARDED" if r.returncode != 0 else "UNGUARDED",
+            "detail": (r.stdout + r.stderr).strip().splitlines()[-1][:110]
+                      if (r.stdout or r.stderr) else "",
+        }
     if not found and appends:
         # The list is built by appending, so emptying it means removing the
         # appends; the list literal is already empty.
@@ -179,6 +217,34 @@ def selftest() -> int:
                     sys.exit(1)
                 sys.exit(0 if fails == 0 else 1)
             """), "GUARDED"),
+        # A self-test that counts with an explicit counter has NO table to
+        # empty, so the old probe called it "NO-TABLE" and never measured it.
+        # Six tools in this tree are shaped that way, and their zero guard
+        # went untested until §10.293 froze the counter instead.
+        ("check_probe_c.py", textwrap.dedent(
+            """\
+            def selftest():
+                ran = 0
+                ran += 1
+                if ran == 0:
+                    sys.exit(1)
+                print('ok (%d checks)' % ran)
+                sys.exit(0)
+            if __name__ == '__main__':
+                import sys
+                selftest()
+            """), "GUARDED"),
+        ("check_probe_d.py", textwrap.dedent(
+            """\
+            def selftest():
+                ran = 0
+                ran += 1
+                print('ok (%d checks)' % ran)
+                sys.exit(0)
+            if __name__ == '__main__':
+                import sys
+                selftest()
+            """), "UNGUARDED"),
     ):
         path = TOOLS / name
         try:
