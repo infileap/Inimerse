@@ -22451,3 +22451,49 @@ NEGCTL|case=[a-z-]+|expected=[0-9]/[0-9]/[0-9]|got=...|verdict=PASS
 - 门禁 **33/33**，`ctest` **263/263**
 
 计数来源：本轮在 `f4b579db` 之后的树上测得。
+
+### 10.296 pin 的脏判据，比它的输入面宽
+
+`--write-citations-pin` 在这棵树上**写不了**。它拒绝的原文是
+`REFUSED|the worktree is dirty; a pin taken here would name a tree that no
+commit contains. Commit first.`——可工作树的已跟踪文件**全都提交过了**
+（`git status --porcelain -uno` 为空）。挡住它的是根目录下的 `qoder-retry-fix/`，
+另一个会话留下的未跟踪目录，不能删。
+
+**根因是判据比输入面宽，不是树脏。** 这个 pin 记的数只来自 `git ls-files` 列出的
+**已跟踪**路径（`TREE._tracked()` 就是这么取的），未跟踪路径根本不是它的输入，
+不可能改变引用条数。判据却用 `git status --porcelain`，把未跟踪文件也算成「脏」——
+于是它拒绝在一个「这个数从来没读过」的文件上。
+
+**修法**：判据改 `--porcelain -uno`，只问已跟踪文件是否与 HEAD 有差；
+拒绝语改成 `REFUSED|a tracked file differs from HEAD; ...`，说的是它真正在问的事。
+**两个方向都实测**：① 只有那个未跟踪目录时，它不再拒绝，写下的数是
+`CITATIONS|pin|tree=20eb2ac|citations=1200|docs=21`；② 给 `docs/BOARD.md`
+追加一个换行（已跟踪改动）后，它仍然拒绝，随后 `git checkout --` 还原。
+
+**另一处刻意不改。** 同一个文件里报 `dirty-digest` 的那处保留含未跟踪的形态：
+那是**报告字段**，职责是标识「这次测量在工作树的哪个状态上取的」，未跟踪文件
+正是这个状态的一部分；而 pin 的判据职责是「这个数能不能挪到某个提交上」。
+两处的差别是有意的——判据要窄到输入面，指纹要宽到状态面。
+
+**顺带付清上一轮留下的两个读数。** 注册那五条没人跑的自检时，那一节正文同时点了
+`tools/gate.sh` 的 `EXP_CTEST` 和 `docs/BOARD.md` 的 `recon.ctest-count`，
+一次留下两笔账，都是**真引用**、不是漂移：
+
+1. `explicit 12 -> 14`。这两条前缀形态引用来自那一笔提交自己的新增行
+   （`git show 7a660d7c -- docs/STATUS.md | grep '^+' | grep -oE
+   '(tools/gate\.sh|CMakeLists\.txt):[0-9]+'` 正好两条）。写成前缀形态是**故意**的：
+   裸数字被不止一个文件持有，前缀是唯一**按构造**决定归属的写法。上限**在同一笔提交里
+   连论证一起**抬到 14，`docs/BOARD.md` §14 的 `recon.explicit-delta` 同步；
+   `check_reconciliation` 当场抓到它还是 12（`RECON-PROBLEM|§14 line 39:
+   'recon.explicit-delta=12' but the tree says 14`），这就是那格存在的用处。
+2. `ambiguous +1`。同一句话里同时点了 `tools/gate.sh` 与 `docs/BOARD.md`，
+   于是那个编号有两个候选持有者。把这句拆成两行之后，`ambiguous delta +0 (172)`。
+
+**读数**（`20eb2ac` + 本次 pin）：
+
+- `check_line_refs: pins -- explicit delta +14 (expect +14), unanchored delta -2
+  (ceiling +0), coincidental delta -5 (ceiling +0), ambiguous delta +0 (ceiling +0)`；
+  `VERDICT|assertions=0|causes=0|consequential=0|measured_cells=21|cause=none`
+- `CITATIONS|base=1200|now=1200|removed=0|added=0|tree=20eb2ac`
+- `check_reconciliation`：`VERDICT|PASS|measured=5`
