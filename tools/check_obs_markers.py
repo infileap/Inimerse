@@ -122,36 +122,36 @@ EXP_OBS_BASE = os.environ.get("EXP_OBS_BASE", "e3e97c71e51ba491cf28d4b7a064ecbec
 #
 # The number is not a constant of this repository, and it must not be copied
 # from anywhere else: it read 156 at e8bddcd, 154 after 83a3829 turned two
-# pointers into records, 162 at 60f0572, and 211 at d36f1ba -- four readings,
-# four ordinary docs/ edits.  Taking it and writing it have to be the same
-# commit, or the number on the page describes a tree that no longer exists.
-# (Only docs/ moves it: this file walks `docs/**/*.md`, so the tools/ and CI
-# edits in the same commit are invisible to it.)
+# pointers into records, 162 at 60f0572, 211 at d36f1ba, 223 at 73c7f0e5, and
+# 231 here -- six readings, six ordinary docs/ edits.  Taking it and writing it
+# must be the same commit, or the number on the page describes a tree that no
+# longer exists.  Only docs/ moves it (this file walks `docs/**/*.md`), so the
+# tools/ and CI edits in the same commit are invisible to it.
 #
-# The fourth reading is the one worth keeping.  The stage was written on a
-# branch based at 60f0572, and the value 162 was taken there, correctly, in the
-# commit that registered it.  It then failed on the merge result at +211, and
-# nothing was wrong with either measurement: the base is a fixed sha, so the
-# delta is measured from that sha to HEAD, and HEAD is not the branch's tree.
-# main had moved three commits while the branch was being written, and those
-# three commits added 49 pointers of their own.  A ceiling taken on a branch is
-# a ceiling taken on a tree that is not the merge tree -- so the value has to be
-# re-taken after the merge, in the merge commit, and the re-taking costs
-# nothing: this file is not under docs/, so writing the new number here does not
-# move the number it measures.
+# The fourth reading is the one worth keeping.  The stage was written on a branch
+# based at 60f0572, and 162 was taken there, correctly, in the commit that
+# registered it.  It then failed on the merge result at +211, and nothing was
+# wrong with either measurement: the base is a fixed sha, so the delta is
+# measured from that sha to HEAD, and HEAD is not the branch's tree.  main moved
+# three commits while the branch was written, and those three added 49 pointers.
+# A ceiling taken on a branch is a ceiling taken on a tree that is not the merge
+# tree, so the value is re-taken after the merge, in the merge commit; the
+# re-taking costs nothing, because this file is not under docs/.
 #
-# The fifth reading is the one that shows the ceiling doing its job.  The z3
-# formal-bounds merge added two proof pages whose citations were all read on
-# 1042aed, and this stage refused the merge -- +237 against 211 -- while every
-# other stage was green.  Fourteen of those citations are the rows of that
-# page's axiom table, and each of those rows now names its tree; the number
-# below is the delta measured after that, in the merge commit.  The other 32
-# stay pointers on purpose: they are prose and fenced excerpts, and a marker
-# written inside a fence is indistinguishable from the source line it quotes.
-# Those pages state their tree once, in their own 树号 section; the ceiling
-# carries the rest, and paying it down means turning them into records and
-# lowering this number in the same commit.
-EXP_OBS_POINTERS_DELTA_MAX = int(os.environ.get("EXP_OBS_POINTERS_DELTA_MAX", "223"))
+# The sixth reading is this one.  The value was 223 at 73c7f0e5.  The two STATUS
+# sections written after it -- the self-check registration and the pin's dirty
+# test -- added five pointers naming no tree, 2457 -> 2462; and the section that
+# records this reading adds three of its own, 2462 -> 2465.  A pointer is what a
+# reference to a moving line is, and the ceiling counts it; taking the reading
+# and writing it down is the same commit.
+#
+# The fifth reading shows the ceiling doing its job: the z3 formal-bounds merge
+# added two proof pages read on 1042aed, and this stage refused the merge at
+# +237 against 211; fourteen of those citations are that page's axiom rows and
+# now name their tree.  Those pages state their tree once, in their own 树号 section;
+# the other 32 stay pointers on purpose, and paying it down means turning them
+# into records and lowering this number in the same commit.
+EXP_OBS_POINTERS_DELTA_MAX = int(os.environ.get("EXP_OBS_POINTERS_DELTA_MAX", "231"))
 
 # Which classes may exempt a citation from the HEAD check.  A record is the
 # only one: it names its own tree.

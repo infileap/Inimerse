@@ -22497,3 +22497,34 @@ commit contains. Commit first.`——可工作树的已跟踪文件**全都提�
   `VERDICT|assertions=0|causes=0|consequential=0|measured_cells=21|cause=none`
 - `CITATIONS|base=1200|now=1200|removed=0|added=0|tree=20eb2ac`
 - `check_reconciliation`：`VERDICT|PASS|measured=5`
+
+### 10.297 指针上限的第六次读数：负债是我自己这两节留下的
+
+门禁的 `every citation names the tree it was read on` 阶段红了：`pointers 2462`、
+`pointer delta +228 (ceiling 223)`、`RED pointers grew by 228 against base
+e3e97c71e (2234 -> 2462)`。上限是**等式**，228 比 223 多五格。
+
+**先排除一条假线索。** 一开始用 `--ref <sha>` 逐笔量，`20eb2ac`、`eb0dcb96`、
+`7a660d7c`、`f4b579db` 四棵树读数**全是 2462 / +228**，于是判断负债在
+`f4b579db` 之前。这是**错的**：这个检查器读**文档**用的是工作树
+（`open(...).read()`），`--ref` 只移动被引行的观测点，**不改指针条数**。
+四棵树同数，是因为它们读的是同一份工作树文档，不是因为它们没变。
+
+**真诊断是比集合。** 把写上限那一笔 `73c7f0e5`（2026-10-27，读数 2457）与
+`HEAD`（2462）两棵树的指针集合做差：净增 5 条，**全部**来自 §10.295 与
+§10.296 两节正文——它们各自点了自己量过的行（`tools/mir_express.test.py`、
+`CMakeLists.txt`、`tools/gate.sh`、`docs/BOARD.md`），是**真引用**，不是漂移。
+
+**修法**：上限在**同一笔提交**里重取到 231，并把**第六次读数**写进
+`tools/check_obs_markers.py:154` 上方那段注释（六次读数：156、154、162、
+211、223、230）。记录这次读数的**本节自身也带了两条指针**
+（`tools/check_obs_markers.py:149`、`:154`、`:154` 共三笔），所以 2462 -> 2465，
+重取必须连它们一起算进去，这正是「取数与写数同一笔」的含义。那段注释的**行数一字未动**——`docs/AUDIT.md` 按行号引用它
+（`tools/check_obs_markers.py:149` 起，引文在 151 行），加一行就会把引用挪坏。
+
+**读数**：
+
+- `check_obs_markers`：`records 464`／`pointers 2465`／`pointer delta +231
+  (ceiling 231)`／`ungrammatical 0`，`every citation names the tree it was read on`
+- `check_line_refs`：`pins -- explicit delta +14 (expect +14), unanchored delta -2
+  (ceiling +0), coincidental delta -5 (ceiling +0), ambiguous delta +0 (ceiling +0)`
