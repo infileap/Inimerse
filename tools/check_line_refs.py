@@ -424,7 +424,19 @@ EXP_LINE_REFS_BASE = os.environ.get("EXP_LINE_REFS_BASE", "1c6b3381f3db8b77ca90c
 # CMakeLists.txt lines each carry the test name that sits on the cited line:
 # +15.  Net +14.  A reference removed is not a reference gained, and a
 # reference added is not one either.
-EXP_LINE_REFS_DELTA = int(os.environ.get("EXP_LINE_REFS_DELTA", "12"))
+EXP_LINE_REFS_DELTA = int(os.environ.get("EXP_LINE_REFS_DELTA", "14"))
+# Re-taken 12 -> 14 by the commit that registers the five self-checks nothing
+# ran, and it is its OWN commit because the ratchet below says raising the
+# ceiling needs one.  The two are new references, not moved ones: `git show
+# 7a660d7c -- docs/STATUS.md | grep '^+' | grep -oE
+# '(tools/gate\.sh|CMakeLists\.txt):[0-9]+'` prints exactly two matches,
+# `CMakeLists.txt:1673` (the one-line add_test whose missing newline the
+# census regex had to learn) and `tools/gate.sh:155` (`EXP_CTEST`).  Both are
+# written in prefix form on purpose: the bare numbers are held by more than one
+# file, so the prefix is what decides the owner by construction instead of by
+# whichever coincidental span happens to match.  The growth is the price of
+# making two ambiguous numbers unambiguous, which is the trade this pin exists
+# to allow -- and the ceiling is still a ceiling: 14 is the reading, not 13.
 # +1, not 0, and the reason is a reading rather than a mood.  docs/BOARD.md's
 # line-refs row carries `:241 (CMakeLists.txt)`, and what held that number was
 # the fragment `docs/` -- which sat on line 241 of tools/check_line_refs.py,
@@ -2113,14 +2125,20 @@ def write_citations_pin() -> int:
             file=sys.stderr,
         )
         return 2
+    # TRACKED changes only (-uno).  The number this pin records is read from
+    # `git ls-files` (TREE._tracked), so an untracked path is not an input and
+    # cannot move the count; refusing on one refuses on a file the number never
+    # read.  Measured 2026-12-01: with one untracked directory at the root and
+    # every tracked file matching HEAD, this refused, and the count it would
+    # have written (1201) was the count the committed tree has.
     dirty = subprocess.run(
-        ["git", "-C", str(REPO_ROOT), "status", "--porcelain", "-z"],
+        ["git", "-C", str(REPO_ROOT), "status", "--porcelain", "-uno", "-z"],
         capture_output=True,
     ).stdout
     if dirty:
         print(
-            "check_line_refs: REFUSED|the worktree is dirty; a pin taken here "
-            "would name a tree that no commit contains. Commit first.",
+            "check_line_refs: REFUSED|a tracked file differs from HEAD; a pin "
+            "taken here would name a tree that no commit contains. Commit first.",
             file=sys.stderr,
         )
         return 2

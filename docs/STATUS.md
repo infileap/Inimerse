@@ -22402,7 +22402,8 @@ NEGCTL|case=[a-z-]+|expected=[0-9]/[0-9]/[0-9]|got=...|verdict=PASS
 首跑 `recon_selfcheck` 是红的，报
 `clause 1 of 1: 'check_reconciliation self-check: ok \(31 checks\)' .......... no match`。
 根因不是形状写错，是**树自相矛盾**：新加 5 条 CTest 后 `add_test` 数变成 261，
-而 `tools/gate.sh:155` 的 `EXP_CTEST` 还是 256、`docs/BOARD.md:470` 的 `recon.ctest-count` 还是 256。
+而 `tools/gate.sh:155` 的 `EXP_CTEST` 还是 256。
+`docs/BOARD.md:470` 的 `recon.ctest-count` 也还是 256。
 那格「树自己的值通过吗」于是红了。把两个读数同步到 261，它就绿了。
 
 **最后把普查留下来。** 新工具 `tools/check_self_test_registration.py`：
