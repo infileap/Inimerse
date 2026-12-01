@@ -2258,8 +2258,15 @@ def self_check() -> int:
     # is the point of writing it down twice.
     expect("the unanchored ceiling is the ratchet's floor, 0",
            EXP_LINE_REFS_UNANCHORED_DELTA_MAX, 0)
-    expect("the explicit delta is still the equation it was, +12",
-           EXP_LINE_REFS_DELTA, 12)
+    # Re-taken to 14 here, in the same commit that raised the ceiling above
+    # and for the same reason: the commit registering the five self-checks
+    # nothing ran wrote two true prefix-form references (CMakeLists.txt:1673,
+    # tools/gate.sh:155) and left the reading at +14, and the ceiling now
+    # carries that debt instead of hiding it.  This case exists so that raising
+    # the number SILENTLY -- without an argument written next to it -- fails
+    # the self-test first; the number below is that argument, not a memory of it.
+    expect("the explicit delta is still the equation it was, +14",
+           EXP_LINE_REFS_DELTA, 14)
     for name in fails:
         print(f"FAIL -- {name}")
     if fails:
