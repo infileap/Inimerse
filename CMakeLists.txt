@@ -2486,3 +2486,17 @@ set_tests_properties(self_test_registration_regression PROPERTIES WORKING_DIRECT
 add_test(NAME self_test_registration_selfcheck
          COMMAND ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/gated_run.py --shape "check_self_test_registration --self-test: ok \\(6 cases\\)" --exit 0 -- ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/check_self_test_registration.py --self-test)
 set_tests_properties(self_test_registration_selfcheck PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR} TIMEOUT 120 LABELS "docs;regression")
+
+# tools/check_obs_ledger.py reads the ledger above the ceiling constant in
+# tools/check_obs_markers.py and re-measures every reading it records, using the
+# checker's own shapes rather than a copy of them.  The ledger is prose, and
+# nothing read it before this: a wrong number, or a tree the entry never
+# measured on, left every check green.  The shape names the count it
+# re-measures (6 readings today), so a ledger that gains a reading without this
+# shape moving fails here instead of passing quietly.
+add_test(NAME obs_ledger_regression
+         COMMAND ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/gated_run.py --shape "LEDGER\\|entries=6\\|checked=6\\|mismatched=0" --exit 0 -- ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/check_obs_ledger.py)
+set_tests_properties(obs_ledger_regression PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR} TIMEOUT 300 LABELS "docs;regression")
+add_test(NAME obs_ledger_selfcheck
+         COMMAND ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/gated_run.py --shape "check_obs_ledger self-test: ok \\(15 checks\\)" --exit 0 -- ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/check_obs_ledger.py --self-test)
+set_tests_properties(obs_ledger_selfcheck PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR} TIMEOUT 120 LABELS "docs;regression")

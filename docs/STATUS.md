@@ -49,7 +49,7 @@ E0 概念 · E1 文字设计 · E2 静态样例 · E3 可运行原型 · E4 自�
 | 自举编译器 | `selfhost/` 49 个 `.im`、2,686 行 | `find selfhost -name '*.im'` |
 | 脚本规模 | 仓库 399 个 `.im`（根目录 149 个为回归测试；两条都数**被跟踪**的文件，因为在工作区里走文件系统会把 `website/scratch/.build/` 里的生成物也数进去——2026-11-29 实测那个数在 642 与 406 之间摆动） | `git ls-files '*.im'`（**被跟踪**的，不是工作区里走文件系统——后者会把 `website/scratch/.build/` 的生成物数进去） |
 | 测试注册 | `CMakeLists.txt` 中 `add_test(` 的个数**不写在这里**（它是 `grep -c 'add_test(' CMakeLists.txt` 的读数；**它不等于 `EXP_CTEST`** —— `EXP_CTEST` 是 `tools/gate.sh` 里那个常量，`stage_ctest` 用它断言输出里确有 `0 tests failed out of $EXP_CTEST`，量的是**跑起来的**条数；两者今天相等是巧合，不是约束。历史增量见各 §10.x）。**注册数不是任一平台的实跑数**：注册还受 `INIMERSE_NODE`（`:233` `find_program(INIMERSE_NODE node)`）、`INIMERSE_CLANG`（`:367`，条件为 `:368 if(INIMERSE_CLANG AND NOT WIN32)`）、`INIMERSE_PYTHON`（`:66`）三个**环境**条件裁剪，而它们都不是平台条件，所以平台间的差**无法只由 `CMakeLists.txt` 推出**（这四个行号已在合并树上复核）。Windows 的实测留痕是 `release/051-final` @ `c71ea00`（**导出树 `ab70a71` 与它逐字相同**，两个 sha 都要写）上 `ctest -N` 的 `Total Tests:` **131**（汇总分母 **122**、实跑 **120**；**`122 = 131 − 9`** —— `ctest -N` 印了 131 条 `Test #N:`，其中 9 条带 `(Disabled)` 不进汇总分母，2 条 `***Skipped` 仍在分母里；**`ctest -N` 不检查可执行文件是否存在**，所以它是**注册表读数**、不是实跑数；见 §10.81）。**`131` 就是 Windows 配置出的注册数** —— 它作为 **Windows 读数**的出处是 `docs/RELEASE_0.5.1.md:14`；在 `EXP_CTEST` 记账里的出处是 §10.81 的「计数 131 → 132」（`docs/STATUS.md` §10.81（@ 57ece55 → :3663）），与同一行的 CTest 序号 `#132` 同处一行（`#131` 在同日的另一节 §10.80），**同一个数字在两个语境里是两个角色**（平台注册数 / 记账增量），这正是它容易被读错的原因。**本条不要写成「零命中」**：引用它的每一行都是它的一次出现，写下结论这个动作本身就会让那个计数失效（`docs/AUDIT.md` §1.65 已按此更正） | — |
-| 工具 | `tools/` 224 个条目 | `ls -1 tools \| grep -cv '^tmp'`（**不是** `ls tools \| wc -l`：四个检查器在 `tools/` 里建临时目录，那个读数在两个值之间摆动） |
+| 工具 | `tools/` 225 个条目 | `ls -1 tools \| grep -cv '^tmp'`（**不是** `ls tools \| wc -l`：四个检查器在 `tools/` 里建临时目录，那个读数在两个值之间摆动） |
 | 性能（`sum(1..2000000)`） | 解释器 88 ms = 1.00x · AOT 打包 = 与解释器**等同**（分布中位 **0.98x**） · Wasm MVP 58 ms = 1.51x | [SELFHOST_BENCHMARK.md](archive/SELFHOST_BENCHMARK.md)（**2026-09-29** 的读数，不是本树的） |
 
 ### 2.1 复现命令
@@ -22528,3 +22528,50 @@ e3e97c71e (2234 -> 2462)`。上限是**等式**，228 比 223 多五格。
   (ceiling 231)`／`ungrammatical 0`，`every citation names the tree it was read on`
 - `check_line_refs`：`pins -- explicit delta +14 (expect +14), unanchored delta -2
   (ceiling +0), coincidental delta -5 (ceiling +0), ambiguous delta +0 (ceiling +0)`
+
+### 10.298 指针上限的账本，有了第一个读者
+
+`tools/check_obs_markers.py` 顶部那段注释是**账本**：上限取过六次读数，每一条
+都是一个数和一棵树。账本是散文，**此前没有任何东西读它**——写错一个数、或把
+一条读数记在它从未量过的树上，所有检查都还是绿的。本轮给它造了第一个读者：
+`tools/check_obs_ledger.py`，并注册了两条 CTest（回归 + 自检）。
+
+**读者不复制算术，它借。** 新检查器 `import check_obs_markers`，直接用它的
+`CITATION`/`MARKER`/`CODE_SPAN` 三个形状、`git`/`show_lines`/`resolves` 和
+`EXP_OBS_BASE`，按检查器自己那套算术在每棵树上数指针。两份算术不可能各自漂移，
+因为它们是同一份。
+
+**它只读账本的枚举段**，不是整段注释：枚举段下面那些段落是逐条读数的散文，其中一
+段又把一条读数说了一遍。一个把每个匹配都当条目的读者，会把那句散文数成第七条，
+读成账本在说它从没说过的话。第一版把「段落开始」记在**任何**注释文字上，结果在
+账本之前那段讲「上限是什么」的散文后的第一个空行就停了，一条也没读到——判据必须
+记在**第一条读数**上，已改。
+
+**它对账本提两条要求，都不只是「数对不对」**：① 每条读数点的树必须**能解析**，
+否则这条读数根本无从复现；② 账本的**最后一条读数必须等于上限常量**，所以「抬了
+上限却没写读数」或「写了读数却没抬上限」会先在这里变红。第二条正是检查器自检对
+自己 delta 的那套规矩：取数与写数是同一笔提交。
+
+**祖先检查试过，然后去掉了。** 第一版还要求每棵树是 HEAD 的祖先，实测立刻报
+`ledger reading 211 names d36f1ba, which is not an ancestor of HEAD`。查下来
+`d36f1ba` 是 `main` 上的一笔合并提交，不在这条分支的祖先里——而账本**第四条读数
+本身就是一条在分支上取的读数**，写在它旁边的教训正是「这样的读数对它取自的那棵
+树是正确的」。一个要求祖先的读者，会拒掉账本存在就是为了解释的那条读数。所以这
+条要求是错的，删掉；留下的是「能解析」这条，它才是复现的前提。
+
+**自检 15 条**，覆盖：真实账本解析出六条、只读枚举段、空账本、注入测量下的真账本、
+数错、树不可解析、上限与末条不一致、空账本报错；并带**零用例保护**——自检若一条
+用例都没跑，会判自己失败，而不是印 `ok (0 checks)`。
+
+**变异验证（三个方向都会咬）**：把一条读数的数改掉 ⇒
+`ledger reading 157 at e8bddcd measures 156, not 157`；只把上限常量改掉 ⇒
+`the ledger's last reading is 231 but EXP_OBS_POINTERS_DELTA_MAX is 232`；只把末条
+读数抬高 ⇒ 两条一起报（数不对 + 与上限不一致）。
+
+**读数**：
+
+- `check_obs_ledger`：`6 ledger reading(s); 6 re-measured, 0 mismatched`、
+  `LEDGER|entries=6|checked=6|mismatched=0|ceiling=231|last=231|base=2234|verdict=PASS`
+- `check_obs_ledger --self-test`：`ok (15 checks)`
+- `check_obs_markers`：`pointers 2462`、`pointer delta +231 (ceiling 231)`（本节刻意
+  不写行号引用，所以上限没有被这一节再推高）
