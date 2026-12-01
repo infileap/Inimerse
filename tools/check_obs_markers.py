@@ -69,7 +69,7 @@ THE FOUR DISCIPLINES (copied)
      falsifier is the operand itself, because a wrong number on that ref is
      checkable;
   4. a negative control per shape (three of them, see the docstring of
-     `--selftest`, and see docs/AUDIT.md 1.78 for the run).
+     `--selftest`, and see docs/STATUS.md §10.299 for the run).
 
 HONESTY BOUNDARIES
 
@@ -185,10 +185,10 @@ RED = "red"
 GREEN = "green"
 
 
-def git(*args):
+def git(*args, cwd=None):
     return subprocess.run(
         ["git", "--no-pager", *args],
-        cwd=ROOT,
+        cwd=cwd or ROOT,
         capture_output=True,
         text=True,
         errors="surrogateescape",
@@ -494,5 +494,145 @@ def _print_repo():
     print(f"check_obs_markers: repo={top or '<no worktree>'} cwd={os.getcwd()}")
 
 
+def self_test() -> int:
+    """The three shapes have to be able to say no; this proves they do.
+
+    Three negative controls, one per shape, and all three are WORKING-TREE
+    mutations: each appends a line to a tracked document, the scan runs against
+    the checkout, and the RED that shape owes has to appear.  They are
+    mutations of the working tree on purpose.  Read the document from
+    `git show HEAD:` instead and all three are silently green -- which is the
+    reason `main()` reads the document from the checkout and reads only the
+    TARGET of a citation from a named tree.
+
+    The three shapes:
+      1. a POINTER -- a citation with no marker is read against HEAD, and a
+         line HEAD does not have is red;
+      2. a RECORD -- a citation whose line carries a marker is read against the
+         tree the marker names, and the same line is red on different wording;
+      3. an UNGRAMMATICAL marker -- one that names no resolvable revision is red
+         whatever the citation on its line says.
+
+    The document is restored and the two overrides put back whatever happens,
+    so a control that fails cannot leave the tree dirty.
+    """
+    import contextlib
+    import io
+
+    fails: "list[str]" = []
+    checks = 0
+
+    def expect(label: str, got, want) -> None:
+        nonlocal checks
+        checks += 1
+        if got != want:
+            fails.append(f"{label}: want {want!r} got {got!r}")
+
+    # The operand grammar is what decides record from ungrammatical, so it gets
+    # its own controls: a resolvable operand names a tree, a revision-shaped
+    # operand this repository cannot resolve is its own failure, and an operand
+    # that names no revision at all is a different one.
+    expect("a resolvable operand names its tree", record_tree("HEAD")[0], "HEAD")
+    expect("a revision-shaped operand this repository cannot resolve is its own failure",
+           record_tree("deadbeefdeadbeefdeadbeefdeadbeefdeadbeef")[1][0], "unresolved")
+    expect("an operand that names no revision at all is a different failure",
+           record_tree("not a revision")[1][0], "not-a-ref")
+    # A chained reference is one reference carrying its chain, and the chain has
+    # two writings in this repository.  A shape that knows only the first reads
+    # the second as something else, and the denominator comes out wrong.
+    expect("a chain written with one colon carries its whole chain",
+           CITATION.search("`tools/bindgen.py:114/143/185`").group(3), "/143/185")
+    expect("a chain written with a colon after each / carries its whole chain",
+           CITATION.search("`tools/selfhost_bench.py:6/:63/:121`").group(3), "/:63/:121")
+
+    # The census that sweeps this file runs a COPY of it from a temporary
+    # directory, where the module-level ROOT (dirname(HERE)) points at the
+    # temporary directory's parent rather than at the repository.  The
+    # repository is found from the working tree -- which is where the scan
+    # reads its documents from anyway -- so the controls find a document
+    # whether this file runs in place or from a copy.
+    root = git("rev-parse", "--show-toplevel").stdout.strip() or ROOT
+    docs = sorted(
+        p for p in git("ls-files", "-z", cwd=root).stdout.split("\0")
+        if p.startswith("docs/") and p.endswith(".md")
+    )
+    expect("there is a document to mutate", len(docs) > 0, True)
+
+    rc = 0
+    out = ""
+    if docs:
+        # The shortest tracked markdown under docs/, so the mutation is as small
+        # as it can be and the restore is as cheap as it can be.
+        doc = min(docs, key=lambda p: os.path.getsize(os.path.join(root, p)))
+        path = os.path.join(root, doc)
+        with open(path, encoding="utf-8") as fh:
+            original = fh.read()
+        saved_ceiling = EXP_OBS_POINTERS_DELTA_MAX
+        saved_floor = EXP_OBS_CITATIONS
+        # The controls add citations of their own; the ceiling and the floor are
+        # about the real tree, and a control that trips them is red for the
+        # wrong reason.  Both are overridable by environment on purpose -- this
+        # is the same handle the gate uses to move them.
+        globals()["EXP_OBS_POINTERS_DELTA_MAX"] = 10 ** 9
+        globals()["EXP_OBS_CITATIONS"] = 0
+        controls = [
+            "SELFTEST pointer control: `tools/check_obs_markers.py:999999`",
+            "SELFTEST record control: `tools/check_obs_markers.py:999999` [obs: HEAD]",
+            "SELFTEST ungrammatical control: [obs: this is not a revision]",
+        ]
+        argv_saved = sys.argv
+        # `main()` reads the module-level ROOT, and a copy of this file run from
+        # a temporary directory has a ROOT that points at the temporary
+        # directory's parent.  The controls need the scan to see the real
+        # repository, so ROOT is set to the root found above for the duration of
+        # the scan and put back after it, whatever happens.
+        saved_root = ROOT
+        globals()["ROOT"] = root
+        try:
+            with open(path, "a", encoding="utf-8") as fh:
+                fh.write("\n" + "\n".join(controls) + "\n")
+            sys.argv = ["check_obs_markers.py"]
+            buf = io.StringIO()
+            try:
+                with contextlib.redirect_stdout(buf):
+                    rc = main()
+            finally:
+                sys.argv = argv_saved
+            out = buf.getvalue()
+        except Exception as exc:  # a control that crashes is a failure, not a pass
+            fails.append(f"the controls crashed the scan: {exc!r}")
+            rc, out = 1, ""
+        finally:
+            with open(path, "w", encoding="utf-8") as fh:
+                fh.write(original)
+            globals()["EXP_OBS_POINTERS_DELTA_MAX"] = saved_ceiling
+            globals()["EXP_OBS_CITATIONS"] = saved_floor
+            globals()["ROOT"] = saved_root
+
+    expect("the three controls make the scan red", rc, 1)
+    expect("the pointer control is reported as a pointer out of range on HEAD",
+           "pointer tools/check_obs_markers.py:999999 is out of range on HEAD" in out,
+           True)
+    expect("the record control is reported against its own tree",
+           "out of range ON ITS OWN TREE" in out, True)
+    expect("the ungrammatical control is reported as not-a-ref",
+           "NOT-A-REF" in out, True)
+    # A self-test that ran no checks and printed success is the failure this
+    # file's census exists to catch, so the guard is explicit rather than
+    # inherited from the controls having something to say.
+    if checks == 0:
+        fails.append("the self-test ran no checks, and would have reported success")
+
+    for name in fails:
+        print(f"FAIL -- {name}")
+    if fails:
+        print(f"check_obs_markers self-test: FAIL -- {len(fails)} of {checks} checks failed")
+        return 1
+    print(f"check_obs_markers self-test: ok ({checks} checks)")
+    return 0
+
+
 if __name__ == "__main__":
+    if "--selftest" in sys.argv[1:]:
+        sys.exit(self_test())
     sys.exit(main())

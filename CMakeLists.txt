@@ -2500,3 +2500,14 @@ set_tests_properties(obs_ledger_regression PROPERTIES WORKING_DIRECTORY ${CMAKE_
 add_test(NAME obs_ledger_selfcheck
          COMMAND ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/gated_run.py --shape "check_obs_ledger self-test: ok \\(15 checks\\)" --exit 0 -- ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/check_obs_ledger.py --self-test)
 set_tests_properties(obs_ledger_selfcheck PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR} TIMEOUT 120 LABELS "docs;regression")
+# tools/check_obs_markers.py's docstring has promised a --selftest since the
+# file was created, and nothing implemented it: the promise pointed at a
+# mechanism that did not exist, and at an AUDIT section that does not record
+# any such run.  The self-test appends one line per shape to a tracked
+# document, runs the scan against the checkout, and requires the RED each shape
+# owes -- a pointer, a record, and an ungrammatical marker.  The shape names the
+# count it runs (10 controls today), so a control added without this shape
+# moving fails here instead of passing quietly.
+add_test(NAME obs_markers_selftest
+         COMMAND ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/gated_run.py --shape "check_obs_markers self-test: ok \\(10 checks\\)" --exit 0 -- ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/check_obs_markers.py --selftest)
+set_tests_properties(obs_markers_selftest PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR} TIMEOUT 300 LABELS "docs;regression")

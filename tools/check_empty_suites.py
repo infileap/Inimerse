@@ -32,6 +32,7 @@ Exit codes: 0 every suite with a case table fails on an empty one, 1 one did
 not, 2 a setup fault, 4 an environment refusal.
 """
 import argparse
+import os
 import re
 import subprocess
 import sys
@@ -51,6 +52,24 @@ CASE_LIST = re.compile(
 SELF = Path(__file__).resolve()
 
 
+def self_test_flag(src: str) -> str:
+    """The flag this tool's self-check is reached by, or "" if it has none.
+
+    The tree spells it two ways -- `--self-test` and `--selftest` -- and the
+    census has to pass the one the tool actually accepts.  A tool asked with
+    the other spelling refuses it as an unknown argument, exits non-zero, and
+    would look GUARDED for the wrong reason: the probe would have measured its
+    argument parser instead of its zero guard.  Prefer the majority spelling,
+    so a docstring that merely mentions the other one does not mis-aim the
+    probe at a tool whose dispatch uses the first.
+    """
+    if "--self-test" in src:
+        return "--self-test"
+    if "--selftest" in src:
+        return "--selftest"
+    return ""
+
+
 def candidates() -> list[Path]:
     """Every other `tools/check_*.py` with a --self-test.
 
@@ -63,12 +82,23 @@ def candidates() -> list[Path]:
     return sorted(
         p for p in TOOLS.glob("check_*.py")
         if p.resolve() != SELF
-        and "--self-test" in p.read_text(encoding="utf-8", errors="replace")
+        and self_test_flag(p.read_text(encoding="utf-8", errors="replace"))
     )
 
 
 def probe(path: Path) -> dict:
     src = path.read_text(encoding="utf-8")
+    # The flag the tool's self-check is reached by.  The synthetic tools the
+    # self-test below writes carry no flag at all, so the default is the
+    # majority spelling; they ignore their arguments either way.
+    flag = self_test_flag(src) or "--self-test"
+    # A copy of a tool that imports a sibling cannot see it: the copy sits in a
+    # temporary directory under tools/, and that directory is sys.path[0], not
+    # tools/.  Without the tools directory on PYTHONPATH the probe measures the
+    # import instead of the zero guard, and a ModuleNotFoundError exits
+    # non-zero, which reads as GUARDED -- a verdict it did not earn.
+    env = dict(os.environ)
+    env["PYTHONPATH"] = str(TOOLS) + os.pathsep + env.get("PYTHONPATH", "")
     # The table that matters is the one the self-test ITERATES over.  Collect
     # every `for ... in X:` target, and prefer a table whose name it is.
     iterated = set(re.findall(r"^\s*for\s+[\w, ]+\s+in\s+(\w+)\s*:", src, re.M))
@@ -103,8 +133,8 @@ def probe(path: Path) -> dict:
             copy.write_text(frozen, encoding="utf-8")
             try:
                 r = subprocess.run(
-                    [sys.executable, str(copy), "--self-test"],
-                    capture_output=True, text=True, cwd=str(REPO_ROOT),
+                    [sys.executable, str(copy), flag],
+                    capture_output=True, text=True, cwd=str(REPO_ROOT), env=env,
                     timeout=120,
                 )
             except subprocess.TimeoutExpired:
@@ -127,8 +157,8 @@ def probe(path: Path) -> dict:
             copy = Path(tmp) / path.name
             copy.write_text(empty, encoding="utf-8")
             r = subprocess.run(
-                [sys.executable, str(copy), "--self-test"],
-                capture_output=True, text=True, cwd=str(REPO_ROOT),
+                [sys.executable, str(copy), flag],
+                capture_output=True, text=True, cwd=str(REPO_ROOT), env=env,
             )
         return {
             "tool": path.name,

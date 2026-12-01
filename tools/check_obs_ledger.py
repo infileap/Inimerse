@@ -63,7 +63,11 @@ resolves = C.resolves
 record_tree = C.record_tree
 EXP_OBS_BASE = C.EXP_OBS_BASE
 
-LEDGER_FILE = os.path.join(HERE, "check_obs_markers.py")
+# The ledger lives in the module this checker imports, so the file is read from
+# the imported module's own path rather than from a sibling of this file: a
+# copy of this checker run from a temporary directory would otherwise look for
+# the ledger beside the copy and find nothing.
+LEDGER_FILE = C.__file__
 CEILING_NAME = "EXP_OBS_POINTERS_DELTA_MAX"
 CEILING_RE = re.compile(
     r"^\s*" + CEILING_NAME + r"\s*=\s*int\(os\.environ\.get\([^,]*,\s*\"(\d+)\"\)",
@@ -287,7 +291,12 @@ def self_test():
 
     for name in fails:
         print(f"check_obs_ledger self-test: FAIL -- {name}")
-    print(f"check_obs_ledger self-test: ok ({checks} checks)")
+    # The summary line carries the verdict, not a bare "ok": a self-test whose
+    # counter was frozen to zero reports 0 checks, and a last line that says
+    # "ok" there is the same report-success-while-failing shape the zero-guard
+    # exists to catch.  The passing case keeps the shape the CTest pins.
+    verdict = "FAIL" if fails else "ok"
+    print(f"check_obs_ledger self-test: {verdict} ({checks} checks)")
     return 1 if fails else 0
 
 

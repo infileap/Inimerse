@@ -22575,3 +22575,23 @@ e3e97c71e (2234 -> 2462)`。上限是**等式**，228 比 223 多五格。
 - `check_obs_ledger --self-test`：`ok (15 checks)`
 - `check_obs_markers`：`pointers 2462`、`pointer delta +231 (ceiling 231)`（本节刻意
   不写行号引用，所以上限没有被这一节再推高）
+
+## §10.299 一个从落地起就写在 docstring 里的自检，终于有了机制
+
+**缺陷**：`tools/check_obs_markers.py` 的 docstring 从文件创建那一笔（`878ee96f`，2026-10-08）起就写着「每个形状一个负向对照（三个），见 `--selftest` 的 docstring，跑法见 docs/AUDIT.md 1.78」，而**文件里没有 `--selftest`**：`main()` 的 argv 只有 `--ref` 与 `--docs-root`，CMakeLists 里没有它的 CTest，`git log -S'--selftest'` 只命中创建笔，且该笔的 diff 里这个串只出现在 docstring。**两处引用也指错**：AUDIT §1.78 讲的是逐字原文与 throw 的下场，没有记录任何 obs-markers 的自检跑法。这是「散文承诺了一个不存在的机制」——少写一条对照、写错一个数，所有检查都还是绿的。
+
+**修法**：把承诺实现出来。新增 `self_test()`，三个负向对照**都是工作树改写**——各往一个被跟踪的文档末尾追加一行，让扫描对着检出跑，然后要求该形状欠下的那条红出现：
+
+- **指针**：一行不带 marker 的引用，读在 HEAD 上，而 HEAD 没有那一行 ⇒ 红；
+- **记录**：同一行引用带上一个能解算的 marker，读在 marker 指的那棵树上，同一条引用按另一种措辞红；
+- **不合语法**：一个命名不出可解算修订的 marker，不管它那行上的引用说什么都红。
+
+**为什么必须是工作树改写**：文档若从 `git show HEAD:` 读，三条对照**全部静默变绿**——这正是 `main()` 从检出读文档、只从命名树读引用目标的理由，也是这组对照要量的东西。
+
+**算术不复制**：自检复用 `record_tree`、`CITATION`、`MARKER`、`CODE_SPAN`、`tracked`、`ROOT`，另加五格语法对照（可解算的操作数、修订形但不可解算、完全不是修订、两种链式写法各带整条链）。对照会自己加引用，所以自检把 `EXP_OBS_POINTERS_DELTA_MAX` 与 `EXP_OBS_CITATIONS` 临时抬/压，跑完在 `finally` 里还原，文档也还原——对照失败不会留下脏树。
+
+**变异验证**：把两条对照的行号从不存在改成存在（`999999` → `1`）⇒ 自检报 `2 of 10 checks failed`；改回 ⇒ `ok (10 checks)`。
+
+**读数**：`python3 tools/check_obs_markers.py --selftest` ⇒ `check_obs_markers self-test: ok (10 checks)`；`python3 tools/check_obs_markers.py` ⇒ `pointer delta +231 (ceiling 231)`、`every citation names the tree it was read on`。CTest `obs_markers_selftest` 注册为第 266 条，`EXP_CTEST` 与 `recon.ctest-count` 同步到 266。
+
+**刻意不写行号引用**：本节不写 `文件名:数字`，以免再推高 obs-markers 的指针上限（上限停在 231）。
