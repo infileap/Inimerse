@@ -314,6 +314,27 @@ def selftest() -> int:
                 import sys
                 selftest()
             """), "UNGUARDED"),
+        # The unfrozen health check (§10.300) is a verdict too, so it needs a
+        # case: a tool whose self-test fails for reasons that have nothing to
+        # do with the freeze must be NOT-MEASURED, not GUARDED.  This one
+        # carries a table and a zero guard, so without the health check it
+        # would read GUARDED -- the check is what changes the verdict.
+        ("check_probe_e.py", textwrap.dedent(
+            """\
+            cases = [
+                (1, 2),
+                (3, 4),
+            ]
+            if __name__ == '__main__':
+                import sys
+                fails = 1
+                for a, b in cases:
+                    if a >= b:
+                        fails += 1
+                if not cases:
+                    sys.exit(1)
+                sys.exit(0 if fails == 0 else 1)
+            """), "NOT-MEASURED"),
     ):
         path = TOOLS / name
         try:

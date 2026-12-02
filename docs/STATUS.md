@@ -22615,3 +22615,17 @@ e3e97c71e (2234 -> 2462)`。上限是**等式**，228 比 223 多五格。
 **读数**：`python3 tools/check_empty_suites.py` ⇒ `26 guarded, 0 not measured, 0 unguarded`；`python3 tools/check_empty_suites.py --self-test` ⇒ `ok (4 cases)`；`python3 tools/check_shape_assertions.py --self-test` ⇒ `ok (3 checks)`。
 
 **刻意不写行号引用**：本节不写 `文件名:数字`，obs-markers 的指针上限停在 231。
+
+## §10.301 一个刚刚长出来的判定，补上它的对照
+
+**缺陷**：§10.300 给空套件普查加了「先跑未冻结的副本、要求它通过」这道健康检查，未通过的工具被报 **NOT-MEASURED**。这是普查**新长出来的一个判定**，但普查自己的自检里只有四条对照（两种表格、两种计数器），**没有一条走这条分支**。普查的 docstring 自己写着：一个只被见过绿的检查器检查器，是没有人看过它工作的检查器。新判定第一次被调用，是在我手工把一个工具的自检改坏时——不是被自检问出来的。
+
+**修法**：给自检加第五个合成工具 `check_probe_e.py`。它**带着案例表和零保护**（表被清空会 `exit 1`），但未冻结时因为一个与冻结无关的原因退出非零（`fails = 1`，自检本来就报失败）。所以健康检查必须读它 **NOT-MEASURED**；**没有**这道健康检查，同一个工具会被读成 **GUARDED**——健康检查就是那个改变判定的东西，对照因此成立。
+
+**变异验证**：把健康检查的判据临时改成永假 ⇒ 自检报 `check_probe_e.py: want NOT-MEASURED, got GUARDED`、`1 case(s) differed`；改回 ⇒ `ok (5 cases)`。
+
+**同步**：CMakeLists 里 `empty_suites_selfcheck_regression` 的形状从 `ok \\(4 cases\\)` 改成 `ok \\(5 cases\\)`——自检多了一条对照，形状必须在同一笔里跟着改。
+
+**读数**：`python3 tools/check_empty_suites.py --self-test` ⇒ `ok (5 cases)`；`ctest --test-dir build -R empty_suites` ⇒ `empty_suites_regression` 与 `empty_suites_selfcheck_regression` 两条通过，`Total Tests` 仍 266；`python3 tools/check_empty_suites.py` ⇒ `26 guarded, 0 not measured, 0 unguarded`。
+
+**刻意不写行号引用**：本节不写 `文件名:数字`，obs-markers 的指针上限停在 231。
