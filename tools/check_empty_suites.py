@@ -52,6 +52,7 @@ not or could not be measured, 2 a setup fault, 4 an environment refusal.
 import argparse
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -306,9 +307,17 @@ def selftest() -> int:
     """
     import textwrap
     cases = []
-    # The two synthetic tools are written into TOOLS so REPO_ROOT resolves, and
-    # removed again; `probe` is called on each directly rather than through
-    # `candidates()`, which would pick up the real tool set.
+    # The synthetic tools are written to a private directory, NOT to TOOLS.
+    # Measured 2026-12-02: writing them beside the real tools meant that, while
+    # the self-test ran, every other checker that enumerates `tools/*.py` could
+    # list `check_probe_a.py` and then fail to read it once the `finally` below
+    # removed it -- the gate's ctest stage runs the suites in parallel, and two
+    # of them (the self-test registration census and the python-asserts checker)
+    # died on exactly that FileNotFoundError.  These tools are self-contained
+    # and resolve no path from `__file__`, so they do not need to sit in TOOLS;
+    # `probe` is called on each directly rather than through `candidates()`,
+    # which would pick up the real tool set.
+    tmpdir = Path(tempfile.mkdtemp(prefix="empty-suites-selftest-"))
     for name, body, want, kwargs in (
         ("check_probe_a.py", textwrap.dedent(
             """\
@@ -430,7 +439,7 @@ def selftest() -> int:
                 selftest()
             """), "TIMEOUT", {"frozen_timeout": 3}),
     ):
-        path = TOOLS / name
+        path = tmpdir / name
         try:
             path.write_text(body, encoding="utf-8")
             got = probe(path, **kwargs)["outcome"]
@@ -439,6 +448,7 @@ def selftest() -> int:
         ok = got == want
         cases.append(ok)
         print(f"  {'ok  ' if ok else 'FAIL'} {name}: want {want}, got {got}")
+    shutil.rmtree(tmpdir, ignore_errors=True)
     if not all(cases):
         print(f"check_empty_suites --self-test: {cases.count(False)} case(s) "
               "differed")
