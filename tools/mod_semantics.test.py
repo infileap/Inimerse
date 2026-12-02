@@ -133,6 +133,11 @@ def self_check():
     # nothing prints 0, which the shape below will not accept.
     print('MODCHECK-VERDICT|cases=%d|verdict=%s'
           % (ran, 'PASS' if ran else 'FAIL'))
+    if not ran:
+        # Printing FAIL is not the same as failing: a suite that ran no
+        # controls has not earned its verdict by arithmetic, and the exit
+        # code is what the gate asks about.
+        raise SystemExit('self-check failed: no cases ran')
 
 
 def main():

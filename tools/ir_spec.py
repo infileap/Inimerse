@@ -998,6 +998,12 @@ def main(argv):
             print(f"IRCHECK|case=aot-pin-broken-is-refused|red={'yes' if red else 'no'}|op=none",
                   file=sys.stdout)
             ok &= red
+        if _SELF_CHECK_COUNT == 0:
+            # A self-check that ran no controls has not earned its verdict by
+            # arithmetic: the count is what a frozen copy would still report,
+            # so the verdict is refused here rather than returned as success.
+            print("IRCHECK|case=no-checks-ran|red=no|op=none", file=sys.stdout)
+            return 1
         return 0 if ok else 1
 
     return report(ops, shape, meas)
@@ -1010,7 +1016,12 @@ def _report_text(ops, shape, meas, handler_table=None, pin=None):
     return buf.getvalue()
 
 
+_SELF_CHECK_COUNT = 0
+
+
 def _check(case, rc, op=None):
+    global _SELF_CHECK_COUNT
+    _SELF_CHECK_COUNT += 1
     where = f"|op={op}" if op else ""
     print(f"IRCHECK|case={case}|red={'yes' if rc else 'no'}{where}", file=sys.stdout)
     return bool(rc)

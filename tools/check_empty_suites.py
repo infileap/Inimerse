@@ -103,19 +103,43 @@ UNMEASURED_FROM_A_COPY = {
 def self_test_flag(src: str) -> str:
     """The flag this tool's self-check is reached by, or "" if it has none.
 
-    The tree spells it two ways -- `--self-test` and `--selftest` -- and the
-    census has to pass the one the tool actually accepts.  A tool asked with
-    the other spelling refuses it as an unknown argument, exits non-zero, and
-    would look GUARDED for the wrong reason: the probe would have measured its
-    argument parser instead of its zero guard.  Prefer the majority spelling,
-    so a docstring that merely mentions the other one does not mis-aim the
-    probe at a tool whose dispatch uses the first.
+    The tree spells it three ways -- `--self-test`, `--selftest` and
+    `--self-check` -- and the census has to pass the one the tool actually
+    accepts.  A tool asked with the other spelling refuses it as an unknown
+    argument, exits non-zero, and would look NOT-MEASURED for the wrong reason:
+    the probe would have measured its argument parser instead of its zero
+    guard.  Prefer the majority spelling, so a docstring that merely mentions
+    another one does not mis-aim the probe at a tool whose dispatch uses the
+    first.  Measured 2026-12-02: 17 tools (the `.test.py` suites and the
+    compiler-side checks) carry only `--self-check`, and the census's
+    two-spelling rule never asked any of them the question it answers -- so
+    their "0 unguarded" was a green over a population it did not measure.
     """
     if "--self-test" in src:
         return "--self-test"
     if "--selftest" in src:
         return "--selftest"
+    if "--self-check" in src:
+        return "--self-check"
     return ""
+
+
+def tracked_names() -> set[str]:
+    """The `tools/` paths git tracks, as repo-relative names.
+
+    The census measures the tree, not the working directory.  Measured
+    2026-12-02: three untracked dotfiles left behind by another session
+    (`.new283.py`, `.old283.py`, `.probe283scan.py`) matched `tools/*.py` and
+    were reported UNGUARDED -- a verdict about files the repository does not
+    contain, and a green that the committed tree never had to earn.
+    """
+    proc = subprocess.run(
+        ["git", "ls-files", "-z", "--", "tools/"],
+        cwd=str(REPO_ROOT), capture_output=True, text=True,
+    )
+    if proc.returncode != 0:
+        return set()
+    return {name for name in proc.stdout.split("\0") if name}
 
 
 def candidates() -> list[Path]:
@@ -135,10 +159,13 @@ def candidates() -> list[Path]:
     of the shape rather than a name.  The others cannot be measured from a
     copy at all, for the reason their entry states.
     """
+    tracked = tracked_names()
     return sorted(
         p for p in TOOLS.glob("*.py")
         if p.resolve() != SELF
+        and not p.name.startswith(".")
         and p.name not in UNMEASURED_FROM_A_COPY
+        and f"tools/{p.name}" in tracked
         and self_test_flag(p.read_text(encoding="utf-8", errors="replace"))
     )
 
@@ -168,6 +195,28 @@ def run_copy(text: str, path: Path, flag: str, env: dict,
         )
     finally:
         os.unlink(name)
+
+
+def _verdict(r: subprocess.CompletedProcess, out: str) -> str:
+    """GUARDED / NOT-REACHABLE / UNGUARDED for a run of an emptied suite.
+
+    The exit code is not the whole question: a tool may keep a case outside
+    the table it was emptied of, or count from somewhere the probe did not
+    touch, so exit 0 can be correct while the suite still ran cases.  Its own
+    count line is the only evidence of whether it ran anything, and the tree
+    spells it more than one way: `cases=N`, `checks=N` and `N checks`.
+    Measured 2026-12-02: a regex that read only `cases=` classified
+    `aot_mir_cover.test.py` (`aot_mir_cover self-check: ok (38 checks)`) as
+    UNGUARDED when it had run 38 checks with its table emptied -- the verdict
+    said the opposite of what the tool printed.
+    """
+    if r.returncode != 0:
+        return "GUARDED"
+    m = re.search(r"(?:cases|checks)=(\d+)|(\d+) checks", out)
+    ran = int(m.group(1) or m.group(2)) if m else None
+    if ran is not None and ran > 0:
+        return "NOT-REACHABLE"
+    return "UNGUARDED"
 
 
 def probe(path: Path, frozen_timeout: int = 120) -> dict:
@@ -245,7 +294,7 @@ def probe(path: Path, frozen_timeout: int = 120) -> dict:
                               "the probe hung, not the tool"}
         return {
             "tool": path.name,
-            "outcome": "GUARDED" if r.returncode != 0 else "UNGUARDED",
+            "outcome": _verdict(r, (r.stdout or "") + (r.stderr or "")),
             "detail": (r.stdout + r.stderr).strip().splitlines()[-1][:110]
                       if (r.stdout or r.stderr) else "",
         }
@@ -258,7 +307,7 @@ def probe(path: Path, frozen_timeout: int = 120) -> dict:
         r = run_copy(empty, path, flag, env)
         return {
             "tool": path.name,
-            "outcome": "GUARDED" if r.returncode != 0 else "UNGUARDED",
+            "outcome": _verdict(r, (r.stdout or "") + (r.stderr or "")),
             "detail": (r.stdout + r.stderr).strip().splitlines()[-1][:110]
                       if (r.stdout or r.stderr) else "",
         }
@@ -278,13 +327,8 @@ def probe(path: Path, frozen_timeout: int = 120) -> dict:
     # says, and a run count above zero with a green verdict is a suite whose
     # zero cannot be reached, which is a different (weaker) guarantee and is
     # named as such rather than counted as unguarded.
-    ran = re.search(r"cases=(\d+)", (r.stdout or "") + (r.stderr or ""))
-    if r.returncode != 0:
-        outcome = "GUARDED"
-    elif ran and int(ran.group(1)) > 0:
-        outcome = "NOT-REACHABLE"
-    else:
-        outcome = "UNGUARDED"
+    out = (r.stdout or "") + (r.stderr or "")
+    outcome = _verdict(r, out)
     return {
         "tool": path.name,
         "outcome": outcome,

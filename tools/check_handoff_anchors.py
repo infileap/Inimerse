@@ -149,6 +149,14 @@ def self_check():
             print("HANDOFF-ANCHORS-SELFCHECK-FAIL|%s" % line, file=sys.stderr)
         print("HANDOFF-ANCHORS-SELFCHECK|checks=%d|verdict=FAIL" % checks)
         return 1
+    if checks == 0:
+        # A suite that ran no controls has not earned PASS by arithmetic: the
+        # count is what a frozen or emptied copy would still print, so the
+        # verdict has to be refused here rather than printed as green.
+        print("HANDOFF-ANCHORS-SELFCHECK-FAIL|the self-check ran no checks, "
+              "and would have reported success", file=sys.stderr)
+        print("HANDOFF-ANCHORS-SELFCHECK|checks=%d|verdict=FAIL" % checks)
+        return 1
     print("HANDOFF-ANCHORS-SELFCHECK|checks=%d|verdict=PASS" % checks)
     return 0
 

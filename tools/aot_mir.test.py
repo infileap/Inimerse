@@ -6338,6 +6338,13 @@ def self_check(verbose):
               % (what, "none" if not got else got[0].split(":")[0],
                  "clean" if want_ok else "one-named-problem", "ok" if hit else "WRONG"))
         ok &= hit
+    if checks == 0:
+        # A suite that ran no controls has not earned PASS by arithmetic: the
+        # count is what a frozen or emptied copy would still print, so the
+        # verdict is refused here rather than printed as green.
+        print("IR-MIR-SELFCHECK|checks=%d|verdict=FAIL" % checks)
+        print("IR-MIR-SELFCHECK|what=no-checks-ran|got=zero|want=nonzero|WRONG")
+        return 1
     print("IR-MIR-SELFCHECK|checks=%d|verdict=%s" % (checks, "PASS" if ok else "FAIL"))
     return 0 if ok else 1
 

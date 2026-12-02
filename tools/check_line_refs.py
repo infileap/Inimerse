@@ -2272,6 +2272,13 @@ def self_check() -> int:
     if fails:
         print(f"check_line_refs self-check: FAIL -- {len(fails)} of {checks} checks failed")
         return 1
+    if checks == 0:
+        # A suite that ran no controls has not earned PASS by arithmetic: the
+        # count is what a frozen or emptied copy would still print, so the
+        # verdict is refused here rather than printed as green.
+        print("check_line_refs self-check: FAIL -- 0 of 0 checks ran, "
+              "and the verdict would still have been printed")
+        return 1
     print(f"check_line_refs self-check: ok ({checks} checks)")
     return 0
 

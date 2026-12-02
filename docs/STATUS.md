@@ -22718,3 +22718,77 @@ case outside its table (zero not reachable), 0 without a case table, 0 not
 measured, 0 unguarded`, with `ref_substitute_guard.py` printed as not measured
 from a copy.  No CTest count moved: the census's regression test runs `--report`
 and pins no population number, and no tool was added.
+
+## 10.304 the census's flag, population and verdict arithmetic were each narrower than the tree
+
+Widening the empty-suites census's population in §10.303 made the census ask
+**more** tools, and the widened run exposed three defects in the census itself
+-- each of which had been invisible while the population was small enough to
+hide behind.
+
+**The census did not know the third spelling of the flag.**  `self_test_flag()`
+recognised `--self-test` and `--selftest`.  The tree spells the flag three ways:
+`grep -rloE '\-\-self[-_]?test' tools/*.py` names `--self-test` in **28** files,
+`--self-check` in **19**, `--selftest` in **3**.  **17 tools take only
+`--self-check`** -- `aot_mir.test.py`, `check_handoff_anchors.py`,
+`check_line_refs.py`, `ir_spec.py`, `mod_semantics.test.py`,
+`aot_mir_cover.test.py`, `aot_mir_fuzz.py`, `mir_express.test.py`,
+`three_way_parity.test.py`, `verse_upp_transport.test.py`,
+`wasm_mir_cover.test.py`, `aot_mir_surface.py`, `check_reconciliation.py`,
+`ir_spec.test.py`, `z3bounds_selfcheck_pins.py` among them -- and the census
+never asked any of them.  Two files carry both spellings; argparse confirms both
+actually accept `--self-test`, so keeping `--self-test` first in the priority
+order is safe.
+
+**The population was not filtered to tracked files and not free of dotfiles.**
+`candidates()` now reads `git ls-files` before it asks anything, so the census
+never probes a file the tree does not contain.  It also excludes dot-prefixed
+names: `tools/.new283.py`, `.old283.py` and `.probe283scan.py` are **tracked**
+(committed in `e2d3539d`), so a tracked filter alone would not have excluded
+them, and the tree's own convention is that a dotfile in `tools/` is not a tool
+-- `run_copy` relies on dotfiles being invisible to a `*.py` glob.
+
+**The verdict arithmetic ran on one branch of three.**  `GUARDED` /
+`NOT-REACHABLE` / `UNGUARDED` were decided from the exit code only in the
+counter-freeze and appends branches; only the table-empty branch read the tool's
+own count.  Measured: `aot_mir_cover.test.py` printed
+`aot_mir_cover self-check: ok (38 checks)` with its table emptied and was
+classified **UNGUARDED** -- the verdict said the opposite of what the tool
+printed.  The decision is now extracted into `_verdict()` and used by all three
+branches, and the count is read as `cases=N`, `checks=N` or `N checks`, because
+the tree spells it all three ways.
+
+**The corrected census reports its first honest population.**  `50 suite(s);
+35 guarded, 6 with a case outside its table (zero not reachable), 4 without a
+case table, 0 not measured, 5 unguarded` -- and the five unguarded are real
+defects, each a self-test that reported success from a count of zero:
+
+- `aot_mir.test.py` printed `IR-MIR-SELFCHECK|checks=0|verdict=PASS`.
+- `check_handoff_anchors.py` printed `HANDOFF-ANCHORS-SELFCHECK|checks=0|verdict=PASS`.
+- `check_line_refs.py` printed `check_line_refs self-check: ok (0 checks)`.
+- `ir_spec.py` had **no counter at all**: it accumulated `ok &= _check(...)`, so
+  the census froze two counters the self-check never touches (`regs_checked`,
+  `named`) and the self-check still passed.  It now counts its controls in
+  `_check` and refuses the verdict when none ran.
+- `mod_semantics.test.py` printed `MODCHECK-VERDICT|cases=0|verdict=FAIL` and
+  **exited 0** -- it said FAIL while the process said success.  It raises now.
+
+Each guard is a plain `checks == 0` / `ran == 0` refusal before the verdict line,
+and the five tools' **passing shapes are unchanged** -- `checks=19|verdict=PASS`,
+`checks=5|verdict=PASS`, `ok (6 checks)`, the `IRCHECK` cells, `cases=1|verdict=PASS`.
+
+**Six tools are named NOT-REACHABLE rather than counted as unguarded**: they keep
+a case outside the table the probe emptied, or count from somewhere the probe did
+not touch, so zero is not reachable from outside while the report is still green.
+That is a weaker guarantee than a zero guard, and it is printed rather than
+folded into the pass column: `aot_mir_cover.test.py` (38 checks),
+`aot_mir_fuzz.py` (12), `mir_express.test.py` (39), `three_way_parity.test.py`
+(9), `verse_upp_transport.test.py` (1), `wasm_mir_cover.test.py` (85).  Four are
+`NO-TABLE`: `aot_mir_surface.py`, `check_reconciliation.py`, `ir_spec.test.py`,
+`z3bounds_selfcheck_pins.py`.
+
+**Readings.**  `check_empty_suites --self-test` -> `ok (8 cases)`;
+`check_empty_suites` -> `50 suite(s) with a self-test flag; 40 guarded, 6 with a
+case outside its table (zero not reachable), 4 without a case table, 0 not
+measured, 0 unguarded`.  No CTest count moved: the census's regression shape is
+`ok \(8 cases\)` and no tool was added.
