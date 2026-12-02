@@ -227,6 +227,15 @@ def self_test():
                          ["--check", "a", "--check", "b"])):
         expect(label, [s for g in checks_of(argv) for s in g], ["a", "b"])
 
+    if not cases:
+        # The zero guard.  `cases` is the accumulator every `expect()` appends
+        # to; with the appends removed the suite runs nothing, `bad` stays
+        # empty, and the verdict line below would print `cases=0|red=0|
+        # verdict=PASS` and return success.  Measured 2026-12-02 (§10.303), the
+        # empty-suites census read exactly that and called it UNGUARDED.
+        print("pin_tree self-test: FAIL -- no case ran, and the run would "
+              "have reported success", file=sys.stderr)
+        return 1
     print("PIN-TREE-SELFTEST-VERDICT|cases=%d|red=%d|verdict=%s"
           % (len(cases), len(bad), "FAIL" if bad else "PASS"))
     if bad:

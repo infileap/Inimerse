@@ -164,6 +164,15 @@ def selftest() -> int:
     for name, ok, detail in checks:
         print(f"{'ok:' if ok else 'RED:'} {name} -- {detail}")
         red += 0 if ok else 1
+    if not checks:
+        # The zero guard.  With the table emptied the loop above runs no times,
+        # `red` stays 0, and the verdict line below would print `cases=0 ... --
+        # none` and return success: a suite that runs nothing reporting success
+        # by arithmetic alone.  Measured 2026-12-02 (§10.303), the empty-suites
+        # census read exactly that and called it UNGUARDED.
+        print("gate-attr-selftest: FAIL -- no check ran, and the run would "
+              "have reported success")
+        return 1
     print(f"gate-attr-selftest: cases={len(checks)} red={red} green={len(checks) - red} -- none" if not red
           else f"gate-attr-selftest: cases={len(checks)} red={red}")
     return 0 if red == 0 else 1

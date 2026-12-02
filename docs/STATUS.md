@@ -22648,3 +22648,73 @@ e3e97c71e (2234 -> 2462)`。上限是**等式**，228 比 223 多五格。
 **读数**：`python3 tools/check_empty_suites.py --self-test` ⇒ `ok (8 cases)`；`python3 tools/check_empty_suites.py` ⇒ `26 suite(s) with a self-test flag; 26 guarded, 0 with a case outside its table, 0 without a case table, 0 not measured, 0 unguarded`。
 
 **刻意不写行号引用**：本节不写 `文件名:数字`，obs-markers 的指针上限停在 231。
+
+## 10.303 the empty-suites census's population was narrower than the tree's
+
+The empty-suites census asked every tool with a self-test flag one question: does
+its zero get caught.  Its population was `tools/check_*.py`, and two censuses
+that should agree did not -- the self-test registration census reported **51
+self-check(s), 51 reached**, while this one reported **26 suite(s)**.  The
+difference was not drift: `grep -rlE '\-\-self[-_]?test' tools/*.py` names
+**35** tools, of which **27** match `check_*.py` and **8** do not --
+`gate_attr_readings.py`, `gate_readings_mutation_audit.py`, `pin_tree.py`,
+`ref_substitute_guard.py`, `rewrite_asserts.py`, `self_ref_mutation_audit.py`,
+`self_test_verdict_audit.py`, `static_counts_census.py`.  A census that reports
+"0 unguarded" about a population it never scanned is reporting a green it did
+not measure.
+
+**The population is widened**: `candidates()` now globs `tools/*.py` instead of
+`tools/check_*.py`.  The widened census reports **34 suite(s); 30 guarded, 0 not
+reachable, 0 no-table, 1 not measured, 3 unguarded** -- and the three unguarded
+ones are real defects, not probe artefacts.
+
+**Three tools ran no cases and said so with arithmetic.**  Each had a self-test
+that counted over a table and printed a verdict from the count, so an empty table
+made the count zero and the verdict still green:
+
+- `gate_attr_readings.py` printed `cases=0 red=0 green=0 -- none` and exited 0.
+- `pin_tree.py` printed `cases=0|red=0|verdict=PASS` and exited 0.
+- `rewrite_asserts.py` printed `cases=10|shapes=5|untouched=3|under_o=2|red=0|verdict=PASS`
+  and exited 0 -- its tables are named `SELFTEST_SHAPES` / `SELFTEST_UNTOUCHED` /
+  `SELFTEST_FAILS_UNDER_O` and declared with a type annotation, so the census's
+  table regex did not recognise them as tables at all and asked it the counter
+  question instead.
+
+Each now has a zero guard that prints a FAIL and returns non-zero **before** the
+verdict line, and each guard is written so the census's own freeze cannot disable
+it: `rewrite_asserts.py` returns directly rather than incrementing a counter,
+because the census freezes every `+= 1` in the file and a guard that moved through
+one would be frozen with the rest.  The three tools' **passing shapes are
+unchanged** -- `gate-attr-selftest: cases=5 red=0 green=5 -- none`,
+`PIN-TREE-SELFTEST-VERDICT|cases=18|red=0|verdict=PASS`,
+`REWRITE_ASSERTS-SELFTEST-VERDICT|cases=10|shapes=5|untouched=3|under_o=2|red=0|verdict=PASS`.
+
+**Two census shapes had to widen with the population.**  The table vocabulary
+gained the `selftest` root, so `SELFTEST_*` names count as case tables; and the
+assignment regex gained an optional type annotation between the name and the
+`=`, captured as its own group so the probe's emptying replacement can rebuild
+the exact text it matched.  Without the annotation the probe's replacement
+string did not match the declaration, the table was never emptied, and the
+census reported `cases=10` for a run whose table it had not touched.
+
+**One tool is named rather than counted.**  `ref_substitute_guard.py` is
+excluded as `UNMEASURED_FROM_A_COPY`: its denominator control asserts that the
+guard's own source is inside the scanned denominator, and that is a claim about
+the identity of the file it runs from.  The census runs a dot-prefixed copy
+beside the original, so `__file__` is an untracked file `git ls-files` does not
+list, the claim is false, and the self-test fails for a reason that has nothing to
+do with its zero guard.  Reporting that as GUARDED would be a verdict it did not
+earn; reporting it as UNGUARDED would be a defect it does not have.  It is
+printed with its reason instead.
+
+**Mutation-verified**: disabling all three zero guards makes the census report
+exactly those three as UNGUARDED (`30 guarded ... 3 unguarded`); restoring them
+returns `33 guarded, 0 unguarded`.  The census's own self-test is unchanged at
+`ok (8 cases)`.
+
+**Readings.** `check_empty_suites --self-test` -> `ok (8 cases)`;
+`check_empty_suites` -> `33 suite(s) with a self-test flag; 33 guarded, 0 with a
+case outside its table (zero not reachable), 0 without a case table, 0 not
+measured, 0 unguarded`, with `ref_substitute_guard.py` printed as not measured
+from a copy.  No CTest count moved: the census's regression test runs `--report`
+and pins no population number, and no tool was added.

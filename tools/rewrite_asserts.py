@@ -312,6 +312,17 @@ def self_test() -> int:
             print("SELFTEST -O: the rewrite does not compile: %s" % error)
             failures += 1
 
+    if not (SELFTEST_SHAPES or SELFTEST_UNTOUCHED or SELFTEST_FAILS_UNDER_O):
+        # The zero guard.  The three tables above are what this suite runs;
+        # with all of them empty every loop runs no times, `failures` stays 0,
+        # and the verdict line below would print `cases=0 ... verdict=PASS`
+        # and return success.  Measured 2026-12-02 (§10.303), the
+        # empty-suites census read exactly that and called it UNGUARDED.  A
+        # direct `return 1` rather than `failures += 1`: the census freezes
+        # every `+= 1` in the file, so a guard that routed through the counter
+        # would be frozen with it and would not fire.
+        print("SELFTEST: no case ran, and the run would have reported success")
+        return 1
     print(
         "REWRITE_ASSERTS-SELFTEST-VERDICT|cases=%d|shapes=%d|untouched=%d|under_o=%d|red=%d|verdict=%s"
         % (

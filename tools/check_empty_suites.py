@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """A self-test that runs no cases must not report success.
 
-`tools/check_*.py` report on the tree, and most of them carry a `--self-test`
-that drives the checker against inputs whose answer is known.  The shape this
-guards against was measured 2026-11-28 (§10.293, §10.294): empty the case
-table and the self-test still printed `OK` and exited 0 --
+`tools/` holds the checkers that report on the tree, and most of them carry a
+`--self-test` that drives the checker against inputs whose answer is known.
+The shape this guards against was measured 2026-11-28 (§10.293, §10.294):
+empty the case table and the self-test still printed `OK` and exited 0 --
 
     check_probe_failure_paths: PROBE-FAILPATH-SELFTEST-VERDICT|cases=0|red=0|verdict=PASS
 
@@ -18,7 +18,7 @@ failure.  So this checks the EXIT CODE, not the output.
 
 HOW IT DECIDES
 
-For every `tools/check_*.py` that accepts a self-test flag (`--self-test` or
+For every tool in `tools/` that accepts a self-test flag (`--self-test` or
 `--selftest`), it writes a dot-prefixed copy BESIDE the original -- in the
 tool's own directory, so a tool that resolves its repo root from `__file__`
 still resolves it to this tree -- runs the copy's self-test **unfrozen** first
@@ -34,6 +34,14 @@ its repo root to `tools/`, so it exited non-zero for a reason the freeze had
 nothing to do with, and this census called that GUARDED.  So a tool whose
 self-test does not pass unfrozen is reported NOT-MEASURED and fails the run
 rather than being counted as guarded.
+
+The population is **every tool in `tools/`, not only the `check_*.py`**:
+measured 2026-12-02 (§10.303) the tree holds 35 tools that carry a self-test
+flag, of which 27 match `check_*.py` -- and this census probes the 26 that are
+not itself.  The other eight -- the audits, the mutation audits, the ref
+guard, the pin tool -- are checkers too, and their zero guards were never
+asked.  Reporting "0 unguarded" over the 26 would be a green over a population
+the tree does not have.
 
 Usage:
     python3 tools/check_empty_suites.py [--report]
@@ -54,12 +62,41 @@ TOOLS = REPO_ROOT / "tools"
 
 CASE_LIST = re.compile(
     r"^(\s*)(\w*(?:[Cc][Aa][Ss][Ee][Ss]|[Tt][Ee][Ss][Tt][Ss]|"
-    r"[Ss][Uu][Ii][Tt][Ee]|[Cc][Hh][Ee][Cc][Kk][Ss])\w*)\s*=\s*\[(.*?)^\1\]",
+    r"[Ss][Uu][Ii][Tt][Ee]|[Cc][Hh][Ee][Cc][Kk][Ss]|"
+    # `SELFTEST_*` is a fourth spelling of the same thing, and a type
+    # annotation between the name and the `=` is a fifth shape of the same
+    # assignment.  Without either, a suite whose tables are named
+    # `SELFTEST_SHAPES` / `SELFTEST_UNTOUCHED` / `SELFTEST_FAILS_UNDER_O` and
+    # declared `SELFTEST_SHAPES: list[tuple[str, str]] = [` -- measured
+    # 2026-12-02, `rewrite_asserts.py` -- is not recognised as having a table
+    # at all, so the census asks it the counter question instead of the table
+    # question, freezes a counter its count never reads, and reports a detail
+    # (`cases=10`) that does not describe the run it measured.
+    r"[Ss][Ee][Ll][Ff][Tt][Ee][Ss][Tt])\w*)((?:\s*:\s*[^=\n]*?)?)\s*=\s*\[(.*?)^\1\]",
     re.S | re.M,
 )
 
 
 SELF = Path(__file__).resolve()
+
+# A tool whose self-test asserts a property of the file it is running from
+# cannot be measured from a copy: the copy is a different file, and the
+# assertion is about the running file's identity.  Named rather than
+# detected -- measured 2026-12-02 (§10.303), `ref_substitute_guard.py`'s
+# denominator control asserts that the guard's own source is inside the
+# scanned denominator, and `self_identity()` resolves that from `__file__`;
+# from the census's copy that is the copy, which `git ls-files` does not
+# list, so the assertion fails for a reason that is not the zero guard.
+# Excluding it with the reason named is honest; counting it as GUARDED, which
+# a non-zero exit from the copy would produce, would not be.
+UNMEASURED_FROM_A_COPY = {
+    "ref_substitute_guard.py": (
+        "its denominator control asserts that the guard's own source is "
+        "inside the scanned denominator, and that is a claim about the "
+        "identity of the file it runs from; the census's copy is a "
+        "different, untracked file"
+    ),
+}
 
 
 def self_test_flag(src: str) -> str:
@@ -81,17 +118,26 @@ def self_test_flag(src: str) -> str:
 
 
 def candidates() -> list[Path]:
-    """Every other `tools/check_*.py` with a --self-test.
+    """Every other tool in `tools/` with a --self-test.
 
-    Excluded: this file.  It is a checker with a --self-test, so a census that
-    included it would probe it, which runs its self-test, which writes
-    synthetic tools and probes those -- measured: that produced
-    `tools/tools/check_probe_a.py` and a FileNotFoundError.  A checker cannot
-    census itself, and that is a property of the shape rather than a name.
+    Not just the `check_*.py`: measured 2026-12-02 (§10.303) the tree has
+    eight self-test-carrying tools outside that pattern (the audits, the
+    mutation audits, the ref guard, the pin tool), and a census that sweeps
+    only the checkers would report "0 unguarded" over a population the tree
+    does not have.
+
+    Excluded: this file, and the tools in `UNMEASURED_FROM_A_COPY`.  This file
+    is a checker with a --self-test, so a census that included it would probe
+    it, which runs its self-test, which writes synthetic tools and probes
+    those -- measured: that produced `tools/tools/check_probe_a.py` and a
+    FileNotFoundError.  A checker cannot census itself, and that is a property
+    of the shape rather than a name.  The others cannot be measured from a
+    copy at all, for the reason their entry states.
     """
     return sorted(
-        p for p in TOOLS.glob("check_*.py")
+        p for p in TOOLS.glob("*.py")
         if p.resolve() != SELF
+        and p.name not in UNMEASURED_FROM_A_COPY
         and self_test_flag(p.read_text(encoding="utf-8", errors="replace"))
     )
 
@@ -219,9 +265,10 @@ def probe(path: Path, frozen_timeout: int = 120) -> dict:
     # still runs checks, and the guard is on "no cases ran", not on "one table
     # is empty".
     empty = src
-    for indent, name, body in reversed(found):
+    for indent, name, annotation, body in reversed(found):
         empty = empty.replace(
-            f"{indent}{name} = [{body}{indent}]", f"{indent}{name} = []", 1
+            f"{indent}{name}{annotation} = [{body}{indent}]",
+            f"{indent}{name}{annotation} = []", 1
         )
     r = run_copy(empty, path, flag, env)
     # A tool may keep a case outside its table.  Then emptying the table still
@@ -431,6 +478,8 @@ def main() -> int:
         f"reachable), {len(no_table)} without a case table, "
         f"{len(unmeasured)} not measured, {len(unguarded)} unguarded"
     )
+    for name, why in sorted(UNMEASURED_FROM_A_COPY.items()):
+        print(f"check_empty_suites: {name} not measured from a copy -- {why}")
     if unmeasured:
         print(
             "check_empty_suites: "
