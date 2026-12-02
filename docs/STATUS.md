@@ -22629,3 +22629,22 @@ e3e97c71e (2234 -> 2462)`。上限是**等式**，228 比 223 多五格。
 **读数**：`python3 tools/check_empty_suites.py --self-test` ⇒ `ok (5 cases)`；`ctest --test-dir build -R empty_suites` ⇒ `empty_suites_regression` 与 `empty_suites_selfcheck_regression` 两条通过，`Total Tests` 仍 266；`python3 tools/check_empty_suites.py` ⇒ `26 guarded, 0 not measured, 0 unguarded`。
 
 **刻意不写行号引用**：本节不写 `文件名:数字`，obs-markers 的指针上限停在 231。
+
+## §10.302 普查剩下的三个判定，补上它们的对照
+
+**缺陷**：空套件普查能返回**六个判定**——`GUARDED`、`UNGUARDED`、`NOT-MEASURED`、`NO-TABLE`、`NOT-REACHABLE`、`TIMEOUT`。自检此前只对照了五个：两条 `UNGUARDED`、两条 `GUARDED`、一条 `NOT-MEASURED`。**`NO-TABLE`、`NOT-REACHABLE`、`TIMEOUT` 三个分支没有对照**。这违背普查自己的纪律：一个只被见过绿的检查器，是没有人看过它工作的检查器。
+
+**修法**：给自检加三条合成对照。
+- `check_probe_f.py`——没有案例表、也没有计数器，自检内容为空 ⇒ 普查必须读它 **NO-TABLE**。
+- `check_probe_g.py`——带案例表，但把表清空后**仍打印 `cases=9` 并退出 0** ⇒ 判定是 **NOT-REACHABLE**：零从外面够不着，但报告是绿的，这是更弱的保证，必须被点名而不是算作无保护。
+- `check_probe_h.py`——计数器**写在 `while` 里**，冻结 `ran += 1` 后循环永不结束 ⇒ 冻结副本挂起，普查必须读它 **TIMEOUT**（「挂的是探针，不是工具」）。这条对照正是上面那段「排除循环索引名」的注释要防的事故：漏排一个计数器，探针就会挂满默认超时。
+
+**探针加了一个参数**：`probe()` 增加 `frozen_timeout`（默认 120，生产行为不变），让 `TIMEOUT` 这条对照用 3 秒超时而不是等满默认值。
+
+**变异验证**：把三条判定各自改错（`NO-TABLE`→`GUARDED`、`NOT-REACHABLE` 的判据改成永假、`TIMEOUT`→`NOT-MEASURED`），对应用例分别报 `want NO-TABLE, got GUARDED`、`want NOT-REACHABLE, got UNGUARDED`、`want TIMEOUT, got NOT-MEASURED`，各 `1 case(s) differed`；改回 ⇒ `ok (8 cases)`。
+
+**同步**：CMakeLists 里 `empty_suites_selfcheck_regression` 的形状从 `ok \\(5 cases\\)` 改成 `ok \\(8 cases\\)`——自检多了一条对照，形状必须在同一笔里跟着改。
+
+**读数**：`python3 tools/check_empty_suites.py --self-test` ⇒ `ok (8 cases)`；`python3 tools/check_empty_suites.py` ⇒ `26 suite(s) with a self-test flag; 26 guarded, 0 with a case outside its table, 0 without a case table, 0 not measured, 0 unguarded`。
+
+**刻意不写行号引用**：本节不写 `文件名:数字`，obs-markers 的指针上限停在 231。

@@ -2039,7 +2039,7 @@ add_test(NAME empty_suites_regression
          COMMAND ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/check_empty_suites.py --report)
 set_tests_properties(empty_suites_regression PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR} TIMEOUT 300 LABELS "docs;regression")
 add_test(NAME empty_suites_selfcheck_regression
-         COMMAND ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/gated_run.py --shape "check_empty_suites --self-test: ok \\(5 cases\\)" --exit 0 -- ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/check_empty_suites.py --self-test)
+         COMMAND ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/gated_run.py --shape "check_empty_suites --self-test: ok \\(8 cases\\)" --exit 0 -- ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/check_empty_suites.py --self-test)
 set_tests_properties(empty_suites_selfcheck_regression PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR} TIMEOUT 300 LABELS "docs;regression")
 # Three commit subjects in a row named a section that was never added, and one
 # of those numbers reached the text, where a reader following it finds nothing.

@@ -123,7 +123,11 @@ def run_copy(text: str, path: Path, flag: str, env: dict,
         os.unlink(name)
 
 
-def probe(path: Path) -> dict:
+def probe(path: Path, frozen_timeout: int = 120) -> dict:
+    # The frozen-counter copy gets its own timeout.  One of the self-test's
+    # controls deliberately freezes a counter that sits inside a loop, so that
+    # copy never finishes; the self-test passes a short timeout there rather
+    # than waiting the production default.
     src = path.read_text(encoding="utf-8")
     # The flag the tool's self-check is reached by.  The synthetic tools the
     # self-test below writes carry no flag at all, so the default is the
@@ -187,7 +191,7 @@ def probe(path: Path) -> dict:
             frozen = frozen.replace(f"{indent}{name} += 1",
                                     f"{indent}{name} += 0", 1)
         try:
-            r = run_copy(frozen, path, flag, env, timeout=120)
+            r = run_copy(frozen, path, flag, env, timeout=frozen_timeout)
         except subprocess.TimeoutExpired:
             return {"tool": path.name, "outcome": "TIMEOUT",
                     "detail": "the frozen-counter copy did not finish; "
@@ -247,15 +251,18 @@ def selftest() -> int:
 
     The whole checker rests on "run the tool's --self-test with its table
     emptied and look at the exit code".  A checker of checkers that has only
-    ever been seen green is one nobody has watched work, so these two synthetic
-    tools are the control: one ignores its empty table, one refuses it.
+    ever been seen green is one nobody has watched work, so these synthetic
+    tools are the controls: every verdict `probe` can return has a case --
+    one ignores its empty table, one refuses it, and the rest name the
+    verdicts a tool can reach by not having a table, by still reporting cases
+    after its table is emptied, by hanging, or by failing unfrozen.
     """
     import textwrap
     cases = []
     # The two synthetic tools are written into TOOLS so REPO_ROOT resolves, and
     # removed again; `probe` is called on each directly rather than through
     # `candidates()`, which would pick up the real tool set.
-    for name, body, want in (
+    for name, body, want, kwargs in (
         ("check_probe_a.py", textwrap.dedent(
             """\
             cases = [
@@ -269,7 +276,7 @@ def selftest() -> int:
                     if a >= b:
                         fails += 1
                 sys.exit(0 if fails == 0 else 1)
-            """), "UNGUARDED"),
+            """), "UNGUARDED", {}),
         ("check_probe_b.py", textwrap.dedent(
             """\
             cases = [
@@ -285,7 +292,7 @@ def selftest() -> int:
                 if not cases:
                     sys.exit(1)
                 sys.exit(0 if fails == 0 else 1)
-            """), "GUARDED"),
+            """), "GUARDED", {}),
         # A self-test that counts with an explicit counter has NO table to
         # empty, so the old probe called it "NO-TABLE" and never measured it.
         # Six tools in this tree are shaped that way, and their zero guard
@@ -302,7 +309,7 @@ def selftest() -> int:
             if __name__ == '__main__':
                 import sys
                 selftest()
-            """), "GUARDED"),
+            """), "GUARDED", {}),
         ("check_probe_d.py", textwrap.dedent(
             """\
             def selftest():
@@ -313,7 +320,7 @@ def selftest() -> int:
             if __name__ == '__main__':
                 import sys
                 selftest()
-            """), "UNGUARDED"),
+            """), "UNGUARDED", {}),
         # The unfrozen health check (§10.300) is a verdict too, so it needs a
         # case: a tool whose self-test fails for reasons that have nothing to
         # do with the freeze must be NOT-MEASURED, not GUARDED.  This one
@@ -334,12 +341,52 @@ def selftest() -> int:
                 if not cases:
                     sys.exit(1)
                 sys.exit(0 if fails == 0 else 1)
-            """), "NOT-MEASURED"),
+            """), "NOT-MEASURED", {}),
+        # The remaining verdicts of this probe had no control: the census can
+        # report NO-TABLE, NOT-REACHABLE and TIMEOUT, and none of the cases
+        # above reaches them.  A tool with no table and no counter is
+        # NO-TABLE.  A tool whose table can be emptied but which still reports
+        # cases ran is NOT-REACHABLE.  And a tool whose frozen counter stops a
+        # loop is TIMEOUT -- "the probe hung, not the tool", the case the
+        # counter-name filter above exists to prevent.
+        ("check_probe_f.py", textwrap.dedent(
+            """\
+            if __name__ == '__main__':
+                import sys
+                sys.exit(0)
+            """), "NO-TABLE", {}),
+        ("check_probe_g.py", textwrap.dedent(
+            """\
+            cases = [
+                (1, 2),
+                (3, 4),
+            ]
+            if __name__ == '__main__':
+                import sys
+                fails = 0
+                for a, b in cases:
+                    if a >= b:
+                        fails += 1
+                print('cases=9')
+                sys.exit(0 if fails == 0 else 1)
+            """), "NOT-REACHABLE", {}),
+        ("check_probe_h.py", textwrap.dedent(
+            """\
+            def selftest():
+                ran = 0
+                while ran < 3:
+                    ran += 1
+                print('ok (%d checks)' % ran)
+                sys.exit(0)
+            if __name__ == '__main__':
+                import sys
+                selftest()
+            """), "TIMEOUT", {"frozen_timeout": 3}),
     ):
         path = TOOLS / name
         try:
             path.write_text(body, encoding="utf-8")
-            got = probe(path)["outcome"]
+            got = probe(path, **kwargs)["outcome"]
         finally:
             path.unlink(missing_ok=True)
         ok = got == want
