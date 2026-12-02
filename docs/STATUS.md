@@ -22595,3 +22595,23 @@ e3e97c71e (2234 -> 2462)`。上限是**等式**，228 比 223 多五格。
 **读数**：`python3 tools/check_obs_markers.py --selftest` ⇒ `check_obs_markers self-test: ok (10 checks)`；`python3 tools/check_obs_markers.py` ⇒ `pointer delta +231 (ceiling 231)`、`every citation names the tree it was read on`。CTest `obs_markers_selftest` 注册为第 266 条，`EXP_CTEST` 与 `recon.ctest-count` 同步到 266。
 
 **刻意不写行号引用**：本节不写 `文件名:数字`，以免再推高 obs-markers 的指针上限（上限停在 231）。
+
+## §10.300 一个普查的 GUARDED，原来是环境失败
+
+**缺陷**：空套件普查报 `EMPTY-SUITE|GUARDED|check_shape_assertions.py|no inimerse binary found`。结论的**名字**是对的、**理由**是错的：工具退出非零是因为**找不到 `build/inimerse`**，不是零保护在起作用。普查把「冻结计数后退出非零」直接当成 GUARDED，而退出非零可以出于任何原因。
+
+**原因**：`tools/check_shape_assertions.py` 的仓库根是从 `__file__` 解的（`REPO_ROOT = dirname(dirname(abspath(__file__)))`），二进制在 `REPO_ROOT/build/inimerse`。普查的 docstring 写着「把副本放在原文件旁边，好让仓库根仍解析到这棵树」，但代码用的是 `tempfile.TemporaryDirectory(dir=path.parent)`——副本落在 `tools/` 的**子目录**里，于是仓库根解析成 `tools/`，找不到 `build/inimerse`，退出 2。
+
+**实验**：把该工具直接复制进 `tools/`（`tools/.census_probe.py`）再跑 `--self-test` ⇒ `ok (3 checks)` rc=0，二进制找到了。确认方向。
+
+**修法（两层）**：
+- **副本落点**：新增 `run_copy()`，用 `tempfile.mkstemp(dir=path.parent, prefix=".empty_suites_")` 把副本写在**工具自己的目录**里（点前缀，任何文件 glob 都看不见它），`finally` 删除。三处 `TemporaryDirectory` 块（计数器冻结、appends、清空表）全部改用它。
+- **先跑未冻结的副本**：普查在冻结/清表之前先跑一次**未改动**的副本，要求它通过。一个自检未冻结就失败的工具被报 **NOT-MEASURED**，并让普查失败——因为它冻结读数的退出非零**不能归因于冻结**。这是「结论必须挣来」的直接应用：没有这一条，环境失败会被记成零保护成功。
+
+**修后读数**：`check_shape_assertions.py` 的 detail 从 `no inimerse binary found` 变成 `self-test FAILED: no check ran`（真正的零保护）；其余 25 条一字未动；`26 suite(s) with a self-test flag; 26 guarded, 0 not measured, 0 unguarded`。普查耗时 22.7s → 43.3s（多跑一遍未冻结的副本，这是挣来这个结论的价钱）。
+
+**变异验证（两个方向）**：撤掉 `check_shape_assertions.py` 的零保护 ⇒ 普查报 `UNGUARDED|...|self-test ok ... (0 checks)`；还原 ⇒ `GUARDED|...|self-test FAILED: no check ran`。把 `check_section_refs.py` 的自检改成未冻结就 `return 1` ⇒ 普查报 `NOT-MEASURED|check_section_refs.py`、摘要 `1 not measured`、**rc=1**；还原 ⇒ rc=0。
+
+**读数**：`python3 tools/check_empty_suites.py` ⇒ `26 guarded, 0 not measured, 0 unguarded`；`python3 tools/check_empty_suites.py --self-test` ⇒ `ok (4 cases)`；`python3 tools/check_shape_assertions.py --self-test` ⇒ `ok (3 checks)`。
+
+**刻意不写行号引用**：本节不写 `文件名:数字`，obs-markers 的指针上限停在 231。

@@ -18,18 +18,28 @@ failure.  So this checks the EXIT CODE, not the output.
 
 HOW IT DECIDES
 
-For every `tools/check_*.py` that accepts `--self-test`, it copies the file
-BESIDE the original (so `REPO_ROOT` still resolves to this tree), empties the
-first list literal assigned to a name matching `cases`, runs the copy's
-`--self-test`, and requires a non-zero exit.  A tool whose --self-test has no
-such list is SKIPPED and counted as such, because "no case table" and "a case
+For every `tools/check_*.py` that accepts a self-test flag (`--self-test` or
+`--selftest`), it writes a dot-prefixed copy BESIDE the original -- in the
+tool's own directory, so a tool that resolves its repo root from `__file__`
+still resolves it to this tree -- runs the copy's self-test **unfrozen** first
+and requires it to pass, then empties the first list literal assigned to a name
+matching `cases` (or, when there is no table, freezes the assertion counter),
+runs the copy again, and requires a non-zero exit.  A tool whose self-test has
+neither is SKIPPED and counted as such, because "no case table" and "a case
 table that cannot be emptied" are different facts and neither is a pass.
+
+The unfrozen run is what makes the verdict earned.  Measured 2026-12-02
+(§10.300): a copy that ran in a subdirectory of `tools/` made a tool resolve
+its repo root to `tools/`, so it exited non-zero for a reason the freeze had
+nothing to do with, and this census called that GUARDED.  So a tool whose
+self-test does not pass unfrozen is reported NOT-MEASURED and fails the run
+rather than being counted as guarded.
 
 Usage:
     python3 tools/check_empty_suites.py [--report]
 
 Exit codes: 0 every suite with a case table fails on an empty one, 1 one did
-not, 2 a setup fault, 4 an environment refusal.
+not or could not be measured, 2 a setup fault, 4 an environment refusal.
 """
 import argparse
 import os
@@ -86,19 +96,67 @@ def candidates() -> list[Path]:
     )
 
 
+def run_copy(text: str, path: Path, flag: str, env: dict,
+             timeout: float | None = None) -> subprocess.CompletedProcess:
+    """Run `text` as a copy of `path`, placed BESIDE it, then remove it.
+
+    The copy goes into the tool's own directory, not into a temporary
+    subdirectory of it.  A tool that resolves its repo root from `__file__` --
+    as `check_shape_assertions.py` does to find the binary it audits -- takes
+    the parent of its parent; a copy in a subdirectory of tools/ resolves that
+    to tools/, finds no build, and exits non-zero for a reason that is not its
+    zero guard.  The census read that as GUARDED, a verdict the tool never
+    earned.  The copy is dot-prefixed so no `tools/*.py` glob and no
+    `check_*.py` pattern picks it up while it exists.
+    """
+    fd, name = tempfile.mkstemp(dir=path.parent, prefix=".empty_suites_",
+                                suffix=".py")
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as fh:
+            fh.write(text)
+        return subprocess.run(
+            [sys.executable, name, flag],
+            capture_output=True, text=True, cwd=str(REPO_ROOT), env=env,
+            timeout=timeout,
+        )
+    finally:
+        os.unlink(name)
+
+
 def probe(path: Path) -> dict:
     src = path.read_text(encoding="utf-8")
     # The flag the tool's self-check is reached by.  The synthetic tools the
     # self-test below writes carry no flag at all, so the default is the
     # majority spelling; they ignore their arguments either way.
     flag = self_test_flag(src) or "--self-test"
-    # A copy of a tool that imports a sibling cannot see it: the copy sits in a
-    # temporary directory under tools/, and that directory is sys.path[0], not
-    # tools/.  Without the tools directory on PYTHONPATH the probe measures the
-    # import instead of the zero guard, and a ModuleNotFoundError exits
-    # non-zero, which reads as GUARDED -- a verdict it did not earn.
+    # A copy that imports a sibling needs the tools directory importable.  With
+    # the copy beside the original, the script's own directory is sys.path[0]
+    # and this is already true; putting it on PYTHONPATH as well keeps it true
+    # independently of where the copy is placed, so the probe measures the zero
+    # guard rather than an import that failed -- a non-zero exit from a
+    # ModuleNotFoundError would read as GUARDED, a verdict it did not earn.
     env = dict(os.environ)
     env["PYTHONPATH"] = str(TOOLS) + os.pathsep + env.get("PYTHONPATH", "")
+
+    # The verdict is earned only if the tool's self-test PASSES when run
+    # normally.  A frozen counter that exits non-zero could be failing for a
+    # reason that has nothing to do with the freeze -- measured 2026-12-02:
+    # the copy used to sit in a subdirectory of tools/, so a tool resolving its
+    # repo root from `__file__` found no build and exited non-zero, and this
+    # census called that GUARDED.  So run the copy unfrozen first, and refuse to
+    # verdict a tool that does not pass its own self-test.
+    try:
+        healthy = run_copy(src, path, flag, env, timeout=180)
+    except subprocess.TimeoutExpired:
+        return {"tool": path.name, "outcome": "NOT-MEASURED",
+                "detail": "the unfrozen copy did not finish; the probe hung"}
+    if healthy.returncode != 0:
+        return {
+            "tool": path.name,
+            "outcome": "NOT-MEASURED",
+            "detail": (healthy.stdout + healthy.stderr).strip().splitlines()[-1][:110]
+                      if (healthy.stdout or healthy.stderr) else "",
+        }
     # The table that matters is the one the self-test ITERATES over.  Collect
     # every `for ... in X:` target, and prefer a table whose name it is.
     iterated = set(re.findall(r"^\s*for\s+[\w, ]+\s+in\s+(\w+)\s*:", src, re.M))
@@ -128,19 +186,12 @@ def probe(path: Path) -> dict:
         for indent, name in counters:
             frozen = frozen.replace(f"{indent}{name} += 1",
                                     f"{indent}{name} += 0", 1)
-        with tempfile.TemporaryDirectory(dir=path.parent) as tmp:
-            copy = Path(tmp) / path.name
-            copy.write_text(frozen, encoding="utf-8")
-            try:
-                r = subprocess.run(
-                    [sys.executable, str(copy), flag],
-                    capture_output=True, text=True, cwd=str(REPO_ROOT), env=env,
-                    timeout=120,
-                )
-            except subprocess.TimeoutExpired:
-                return {"tool": path.name, "outcome": "TIMEOUT",
-                        "detail": "the frozen-counter copy did not finish; "
-                                  "the probe hung, not the tool"}
+        try:
+            r = run_copy(frozen, path, flag, env, timeout=120)
+        except subprocess.TimeoutExpired:
+            return {"tool": path.name, "outcome": "TIMEOUT",
+                    "detail": "the frozen-counter copy did not finish; "
+                              "the probe hung, not the tool"}
         return {
             "tool": path.name,
             "outcome": "GUARDED" if r.returncode != 0 else "UNGUARDED",
@@ -153,13 +204,7 @@ def probe(path: Path) -> dict:
         empty = src
         for line in appends:
             empty = empty.replace(line + "\n", "", 1)
-        with tempfile.TemporaryDirectory(dir=TOOLS) as tmp:
-            copy = Path(tmp) / path.name
-            copy.write_text(empty, encoding="utf-8")
-            r = subprocess.run(
-                [sys.executable, str(copy), flag],
-                capture_output=True, text=True, cwd=str(REPO_ROOT), env=env,
-            )
+        r = run_copy(empty, path, flag, env)
         return {
             "tool": path.name,
             "outcome": "GUARDED" if r.returncode != 0 else "UNGUARDED",
@@ -174,13 +219,7 @@ def probe(path: Path) -> dict:
         empty = empty.replace(
             f"{indent}{name} = [{body}{indent}]", f"{indent}{name} = []", 1
         )
-    with tempfile.TemporaryDirectory(dir=path.parent) as tmp:
-        copy = Path(tmp) / path.name
-        copy.write_text(empty, encoding="utf-8")
-        r = subprocess.run(
-            [sys.executable, str(copy), "--self-test"],
-            capture_output=True, text=True, cwd=str(REPO_ROOT),
-        )
+    r = run_copy(empty, path, flag, env)
     # A tool may keep a case outside its table.  Then emptying the table still
     # runs that case, and exit 0 is correct -- so the question is not only the
     # exit code: it is whether the tool RAN anything.  Its own verdict line
@@ -316,13 +355,23 @@ def main() -> int:
     unguarded = [x for x in results if x["outcome"] == "UNGUARDED"]
     unreachable = [x for x in results if x["outcome"] == "NOT-REACHABLE"]
     no_table = [x for x in results if x["outcome"] == "NO-TABLE"]
+    unmeasured = [x for x in results if x["outcome"] == "NOT-MEASURED"]
     print(
-        f"check_empty_suites: {len(results)} suite(s) with --self-test; "
-        f"{len(results) - len(unguarded) - len(no_table) - len(unreachable)} "
+        f"check_empty_suites: {len(results)} suite(s) with a self-test flag; "
+        f"{len(results) - len(unguarded) - len(no_table) - len(unreachable) - len(unmeasured)} "
         f"guarded, {len(unreachable)} with a case outside its table (zero not "
         f"reachable), {len(no_table)} without a case table, "
-        f"{len(unguarded)} unguarded"
+        f"{len(unmeasured)} not measured, {len(unguarded)} unguarded"
     )
+    if unmeasured:
+        print(
+            "check_empty_suites: "
+            + ", ".join(x["tool"] for x in unmeasured)
+            + " did not pass their own self-test, so their frozen run's exit "
+            "code cannot be attributed to the zero guard",
+            file=sys.stderr,
+        )
+        return 1
     if unguarded:
         print(
             "check_empty_suites: "
