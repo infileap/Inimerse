@@ -211,6 +211,17 @@ def run_copy(text: str, path: Path, flag: str, env: dict,
         os.unlink(name)
 
 
+def _ran(out: str) -> int | None:
+    """The count the tool's own line reports, or None when it prints none.
+
+    The tree spells it three ways -- `cases=N`, `checks=N` and `N checks` --
+    and the census reads all three.  A count it cannot parse is a report it
+    did not measure, and the census must say that rather than read zero.
+    """
+    m = re.search(r"(?:cases|checks)=(\d+)|(\d+) checks", out)
+    return int(m.group(1) or m.group(2)) if m else None
+
+
 def _verdict(r: subprocess.CompletedProcess, out: str) -> str:
     """GUARDED / NOT-REACHABLE / UNGUARDED for a run of an emptied suite.
 
@@ -226,11 +237,134 @@ def _verdict(r: subprocess.CompletedProcess, out: str) -> str:
     """
     if r.returncode != 0:
         return "GUARDED"
-    m = re.search(r"(?:cases|checks)=(\d+)|(\d+) checks", out)
-    ran = int(m.group(1) or m.group(2)) if m else None
+    ran = _ran(out)
     if ran is not None and ran > 0:
         return "NOT-REACHABLE"
     return "UNGUARDED"
+
+
+def _function_body(lines: list[str], name: str) -> str | None:
+    """The indented body of `def name(...)`, or None when there is no such def.
+
+    A `def` line's body is every following line deeper than it, up to the next
+    line at the same indent -- the standard Python rule, and enough here,
+    because the census only needs to know which code belongs to which function.
+    """
+    for i, line in enumerate(lines):
+        if re.match(r"^def\s+%s\s*\(" % re.escape(name), line):
+            indent = len(line) - len(line.lstrip())
+            body = []
+            for j in range(i + 1, len(lines)):
+                l = lines[j]
+                if l.strip() and len(l) - len(l.lstrip()) <= indent:
+                    break
+                body.append(l)
+            return "\n".join(body)
+    return None
+
+
+def _module_assignments(lines: list[str], names: set[str]) -> str:
+    """The top-level assignments whose target names appear in `names`.
+
+    A self-test reads a module-level table (`SELF_TESTS` in
+    `check_md_fences.py`, measured 2026-12-03) as readily as a local one, so
+    the region is the self-test's own body plus the module-level statements it
+    names.  A table the self-test never names -- `cells` in `main()` of
+    `check_line_refs.py` -- stays out, and is not the self-test's table.
+    """
+    out: list[str] = []
+    i = 0
+    while i < len(lines):
+        m = re.match(r"^([A-Za-z_]\w*)\s*(:[^=]*)?=", lines[i])
+        if m and m.group(1) in names:
+            depth = (lines[i].count("[") + lines[i].count("(") + lines[i].count("{")
+                     - lines[i].count("]") - lines[i].count(")") - lines[i].count("}"))
+            j = i + 1
+            while depth > 0 and j < len(lines):
+                depth += (lines[j].count("[") + lines[j].count("(") + lines[j].count("{")
+                          - lines[j].count("]") - lines[j].count(")") - lines[j].count("}"))
+                j += 1
+            out.append("\n".join(lines[i:j]))
+            i = j
+            continue
+        i += 1
+    return "\n".join(out)
+
+
+def self_check_region(src: str, flag: str) -> str | None:
+    """The self-test's own code: the function the flag dispatches to, plus the
+    module-level statements it names, or None when it cannot be located.
+
+    The census asks whether a tool's *self-test* catches its own zero, and a
+    table in the file is the self-test's case table only if it belongs to the
+    self-test.  Measured 2026-12-03: `check_line_refs.py` has a
+    `cells: list[dict] = []` table in `main()`'s reporting path -- not in
+    `self_check()`, and never named by it -- and once `cells` became a table
+    root the census emptied that reporting table, the self-test ran its six
+    checks regardless, and the census reported NOT-REACHABLE: a verdict about
+    a run the self-test never made, and one that replaced the GUARDED the
+    counter branch would have produced.
+
+    Two shapes are handled.  A direct dispatch (`if "<flag>" in ...: <call>()`)
+    names the function to look at.  An `add_argument("<flag>")` parses it into
+    an argument, and the self-test is then `self_check`/`self_test` if the file
+    has one, else `main`.  None means the region could not be located, and the
+    probe falls back to the whole file.  The COUNTERS stay whole-file
+    regardless: they are frozen, not emptied, and a counter the self-test does
+    not count from is a no-op the frozen-count check already reports.
+    """
+    lines = src.splitlines()
+    body: str | None = None
+    for i, line in enumerate(lines):
+        if flag in line and (
+                "in args" in line or "in argv" in line or "in sys.argv" in line):
+            # Every call in the few lines after the dispatch is a candidate;
+            # the first one that names a function in this file is the one the
+            # flag reaches.  Measured 2026-12-03: `sys.exit(self_check())`
+            # matches `exit` first, and `_function_body` returns None for it,
+            # so a single-candidate scan would conclude the region cannot be
+            # located and fall back to the whole file.
+            for j in range(i, min(len(lines), i + 5)):
+                for m in re.finditer(r"\b([A-Za-z_]\w*)\s*\(", lines[j]):
+                    if m.group(1) in ("sys", "os", "subprocess", "argparse"):
+                        continue
+                    candidate = _function_body(lines, m.group(1))
+                    if candidate:
+                        body = candidate
+                        break
+                if body:
+                    break
+            break
+    if body is None:
+        for i, line in enumerate(lines):
+            if "add_argument" in line and flag in line:
+                # Match by SUBSTRING, not equality: the tree dispatches
+                # `--self-check-refusals` to `self_check_refusals` (measured
+                # 2026-12-03), and an exact-name scan would miss it and fall
+                # through to `main`, whose body is not the self-test.  But
+                # exact names come FIRST: `self_test_verdict_audit.py` has
+                # both `selftest()` and a helper `_self_test_body_end()`, and
+                # a purely substring scan picks the helper, whose body is not
+                # the self-test, and reports NO-TABLE about a tool that has
+                # a table.  Measured 2026-12-03.
+                defs = re.findall(r"^def\s+([A-Za-z_]\w*)\s*\(", src, re.M)
+                ranked = [d for d in defs if d in ("self_check", "self_test",
+                                                   "selftest")]
+                ranked += [d for d in defs
+                           if d not in ranked
+                           and any(k in d for k in ("self_check", "self_test",
+                                                    "selftest"))]
+                for defn in ranked:
+                    body = _function_body(lines, defn)
+                    if body:
+                        break
+                if body is None:
+                    body = _function_body(lines, "main")
+                break
+    if body is None:
+        return None
+    names = set(re.findall(r"[A-Za-z_]\w*", body))
+    return body + "\n" + _module_assignments(lines, names)
 
 
 def probe(path: Path, frozen_timeout: int = 120) -> dict:
@@ -271,12 +405,23 @@ def probe(path: Path, frozen_timeout: int = 120) -> dict:
             "detail": (healthy.stdout + healthy.stderr).strip().splitlines()[-1][:110]
                       if (healthy.stdout or healthy.stderr) else "",
         }
+    # The table the census empties is the *self-test's* table, so look for it
+    # where the flag reaches rather than anywhere in the file -- see
+    # self_check_region for the defect this corrects.  The COUNTERS stay
+    # whole-file: they are frozen, not emptied, and a counter the self-test
+    # does not count from is a no-op the frozen-count check already reports as
+    # NO-TABLE.  Measured 2026-12-03: scoping the counters to the dispatched
+    # function dropped four genuinely GUARDED tools to NO-TABLE, because their
+    # assertion counter sits outside that function.
+    located_region = self_check_region(src, flag)
+    located = located_region is not None
+    region = located_region if located else src
     # The table that matters is the one the self-test ITERATES over.  Collect
     # every `for ... in X:` target, and prefer a table whose name it is.
-    iterated = set(re.findall(r"^\s*for\s+[\w, ]+\s+in\s+(\w+)\s*:", src, re.M))
-    found = [f for f in CASE_LIST.findall(src) if f[1] in iterated]
+    iterated = set(re.findall(r"^\s*for\s+[\w, ]+\s+in\s+(\w+)\s*:", region, re.M))
+    found = [f for f in CASE_LIST.findall(region) if f[1] in iterated]
     if not found:
-        found = CASE_LIST.findall(src)
+        found = CASE_LIST.findall(region)
     # The name is not pinned to `cases`: the tree names its list `checks`
     # (`check_reconciliation.py`, measured 2026-12-03), and the appends branch
     # used to recognise only `cases.append`, so a suite that builds its list
@@ -284,85 +429,132 @@ def probe(path: Path, frozen_timeout: int = 120) -> dict:
     # verdict, about a tool that has a table.
     appends = re.findall(
         r"^\s*(?:cases|tests|suites|checks|selftest\w*)\.append\(.*?\)\s*$",
-        src, re.M)
-    if not found and not appends:
-        # A self-test that counts with an explicit counter has no table to
-        # empty -- the zero it must catch is "no assertion ran", not "an
-        # empty table".  So the probe empties the OTHER way: it stops the
-        # counter from moving.  `ran += 1` becomes `ran += 0`, which is
-        # exactly what a self-test whose assertions were all skipped looks
-        # like from the outside.
-        # Only the ASSERTION counter, not every `+= 1` in the file: a loop
-        # index is also a `+= 1`, and freezing one makes the loop run
-        # forever.  Measured: tools/check_preset_tables.py has both, and
-        # freezing its `index` hangs the probe rather than testing it.
-        counters = [(i, n) for i, n in re.findall(r"^(\s*)(\w+) \+= 1\s*$",
-                                                 src, re.M)
-                    if n.lower() not in ("index", "i", "j", "k", "n",
-                                         "idx", "count", "depth", "pos")]
-        if not counters:
-            return {"tool": path.name, "outcome": "NO-TABLE",
-                    "detail": "--self-test has no case table to empty"}
-        frozen = src
-        for indent, name in counters:
-            frozen = frozen.replace(f"{indent}{name} += 1",
-                                    f"{indent}{name} += 0", 1)
-        try:
-            r = run_copy(frozen, path, flag, env, timeout=frozen_timeout)
-        except subprocess.TimeoutExpired:
-            return {"tool": path.name, "outcome": "TIMEOUT",
-                    "detail": "the frozen-counter copy did not finish; "
-                              "the probe hung, not the tool"}
-        return {
-            "tool": path.name,
-            "outcome": _verdict(r, (r.stdout or "") + (r.stderr or "")),
-            "detail": (r.stdout + r.stderr).strip().splitlines()[-1][:110]
-                      if (r.stdout or r.stderr) else "",
-        }
-    if not found and appends:
+        region, re.M)
+    if found or appends:
+        # A table the census can empty.  Empty it.  EVERY table, not just the
+        # first: a suite with two tables and one emptied still runs checks, and
+        # the guard is on "no cases ran", not on "one table is empty".
+        empty = src
+        for indent, name, annotation, body in reversed(found):
+            empty = empty.replace(
+                f"{indent}{name}{annotation} = [{body}{indent}]",
+                f"{indent}{name}{annotation} = []", 1
+            )
+        # A table may be grown after it is declared (`cells += dormant_cells`,
+        # measured 2026-12-03 in `aot_mir_surface.py`).  Emptying the literal
+        # alone leaves the growth to refill it, so a line that extends an
+        # emptied table is removed too -- otherwise the probe empties the
+        # table and the table fills itself back up, and the verdict describes
+        # a run it did not make.
+        for _indent, name, _annotation, _body in found:
+            empty = re.sub(r"^[ \t]*" + re.escape(name) + r" \+= .*$", "",
+                           empty, flags=re.M)
         # The list is built by appending, so emptying it means removing the
         # appends; the list literal is already empty.
-        empty = src
         for line in appends:
             empty = empty.replace(line + "\n", "", 1)
         r = run_copy(empty, path, flag, env)
+        out = (r.stdout or "") + (r.stderr or "")
+        # The emptied table has to be the one the self-test counts from.  If
+        # the emptied run reports the same count the healthy run did, the table
+        # the census emptied is not the self-test's: the probe changed nothing,
+        # and a NOT-REACHABLE verdict would assert "a case sits outside the
+        # table" about a run the self-test never made.  Measured 2026-12-03:
+        # `check_line_refs.py` has a `cells` table in `main()`'s reporting
+        # path that the census emptied, and the self-test ran its six checks
+        # regardless.  Fall through to the counter branch: the self-test may
+        # still count from an explicit counter, and that is the zero it must
+        # catch.
+        healthy_out = (healthy.stdout or "") + (healthy.stderr or "")
+        emptied_ran, healthy_ran = _ran(out), _ran(healthy_out)
+        if not (emptied_ran is not None and emptied_ran == healthy_ran
+                and emptied_ran > 0):
+            # A tool may keep a case outside its table.  Then emptying the
+            # table still runs that case, and exit 0 is correct -- so the
+            # question is not only the exit code: it is whether the tool RAN
+            # anything.  Its own verdict line says, and a run count above zero
+            # with a green verdict is a suite whose zero cannot be reached,
+            # which is a different (weaker) guarantee and is named as such
+            # rather than counted as unguarded.
+            return {
+                "tool": path.name,
+                "outcome": _verdict(r, out),
+                "detail": out.strip().splitlines()[-1][:110] if out else "",
+            }
+        # The emptied table did not change the count.  If the region was
+        # located, every table the census found is the self-test's, so the
+        # count simply does not come from it: NOT-REACHABLE, the honest
+        # name for "the self-test's zero cannot be reached through its table".
+        # If the region was NOT located, the census fell back to the whole
+        # file and may have emptied a table belonging to the main flow --
+        # touching nothing the self-test reads.  Then no verdict about the
+        # self-test is earned, and the probe falls through to the counter
+        # branch, which is the whole-file search for the self-test's counting.
+        if not located:
+            # fall through
+            pass
+        else:
+            return {
+                "tool": path.name,
+                "outcome": "NOT-REACHABLE",
+                "detail": "the emptied table did not change the count "
+                          "(%d -> %d); the count does not come from it"
+                          % (healthy_ran, emptied_ran),
+            }
+    # A self-test that counts with an explicit counter has no table to empty
+    # -- the zero it must catch is "no assertion ran", not "an empty table".
+    # So the probe empties the OTHER way: it stops the counter from moving.
+    # `ran += 1` becomes `ran += 0`, which is exactly what a self-test whose
+    # assertions were all skipped looks like from the outside.
+    # Only the ASSERTION counter, not every `+= 1` in the file: a loop index
+    # is also a `+= 1`, and freezing one makes the loop run forever.
+    # Measured: tools/check_preset_tables.py has both, and freezing its
+    # `index` hangs the probe rather than testing it.  The left-hand side may
+    # be an index expression (`checks[0] += 1`, measured 2026-12-03 in
+    # `aot_mir_cover.test.py`), and the name is read from it so the freeze
+    # rewrites the same expression the regex matched -- otherwise the counter
+    # is found and the rewrite misses it, and the tool is reported NO-TABLE
+    # for a counter the census did find.
+    counters = [(i, n) for i, n in re.findall(
+        r"^(\s*)(\w+(?:\[[^\]]*\])*) \+= 1\s*$", src, re.M)
+        if n.lower().split("[")[0] not in ("index", "i", "j", "k", "n",
+                                           "idx", "count", "depth", "pos")]
+    if not counters:
+        return {"tool": path.name, "outcome": "NO-TABLE",
+                "detail": "--self-test has no case table to empty"}
+    frozen = src
+    for indent, name in counters:
+        frozen = frozen.replace(f"{indent}{name} += 1",
+                                f"{indent}{name} += 0", 1)
+    try:
+        r = run_copy(frozen, path, flag, env, timeout=frozen_timeout)
+    except subprocess.TimeoutExpired:
+        return {"tool": path.name, "outcome": "TIMEOUT",
+                "detail": "the frozen-counter copy did not finish; "
+                          "the probe hung, not the tool"}
+    out = (r.stdout or "") + (r.stderr or "")
+    # The freeze has to be the thing that made the count drop.  If the
+    # frozen run reports the same count the healthy run did, the counters
+    # the census froze are not the source of that count: the probe changed
+    # nothing, and NOT-REACHABLE would assert "a case sits outside the
+    # table" about a tool that has no table at all.  Measured 2026-12-03:
+    # `aot_mir_cover.test.py` and `mir_express.test.py` count from a
+    # subprocess's output and from declared ops, so freezing every
+    # counter left their counts untouched and the census reported a
+    # verdict about a run it did not make.
+    healthy_out = (healthy.stdout or "") + (healthy.stderr or "")
+    frozen_ran, healthy_ran = _ran(out), _ran(healthy_out)
+    if frozen_ran is not None and frozen_ran == healthy_ran and frozen_ran > 0:
         return {
             "tool": path.name,
-            "outcome": _verdict(r, (r.stdout or "") + (r.stderr or "")),
-            "detail": (r.stdout + r.stderr).strip().splitlines()[-1][:110]
-                      if (r.stdout or r.stderr) else "",
+            "outcome": "NO-TABLE",
+            "detail": "freezing every counter changed nothing; the count "
+                      "is not a counter the probe froze",
         }
-    # EVERY table, not just the first: a suite with two tables and one emptied
-    # still runs checks, and the guard is on "no cases ran", not on "one table
-    # is empty".
-    empty = src
-    for indent, name, annotation, body in reversed(found):
-        empty = empty.replace(
-            f"{indent}{name}{annotation} = [{body}{indent}]",
-            f"{indent}{name}{annotation} = []", 1
-        )
-    # A table may be grown after it is declared (`cells += dormant_cells`,
-    # measured 2026-12-03 in `aot_mir_surface.py`).  Emptying the literal alone
-    # leaves the growth to refill it, so a line that extends an emptied table
-    # is removed too -- otherwise the probe empties the table and the table
-    # fills itself back up, and the verdict describes a run it did not make.
-    for _indent, name, _annotation, _body in found:
-        empty = re.sub(r"^[ \t]*" + re.escape(name) + r" \+= .*$", "",
-                       empty, flags=re.M)
-    r = run_copy(empty, path, flag, env)
-    # A tool may keep a case outside its table.  Then emptying the table still
-    # runs that case, and exit 0 is correct -- so the question is not only the
-    # exit code: it is whether the tool RAN anything.  Its own verdict line
-    # says, and a run count above zero with a green verdict is a suite whose
-    # zero cannot be reached, which is a different (weaker) guarantee and is
-    # named as such rather than counted as unguarded.
-    out = (r.stdout or "") + (r.stderr or "")
-    outcome = _verdict(r, out)
     return {
         "tool": path.name,
-        "outcome": outcome,
-        "detail": (r.stdout + r.stderr).strip().splitlines()[-1][:110]
-                  if (r.stdout or r.stderr) else "",
+        "outcome": _verdict(r, out),
+        "detail": out.strip().splitlines()[-1][:110] if out else "",
     }
 
 
@@ -486,18 +678,22 @@ def selftest() -> int:
             """), "NO-TABLE", {}),
         ("check_probe_g.py", textwrap.dedent(
             """\
-            cases = [
-                (1, 2),
-                (3, 4),
-            ]
-            if __name__ == '__main__':
-                import sys
+            def self_check():
+                cases = [
+                    (1, 2),
+                    (3, 4),
+                ]
                 fails = 0
                 for a, b in cases:
                     if a >= b:
                         fails += 1
                 print('cases=9')
-                sys.exit(0 if fails == 0 else 1)
+                return 0 if fails == 0 else 1
+
+            if __name__ == '__main__':
+                import sys
+                if "--self-test" in sys.argv:
+                    sys.exit(self_check())
             """), "NOT-REACHABLE", {}),
         ("check_probe_h.py", textwrap.dedent(
             """\
@@ -511,6 +707,27 @@ def selftest() -> int:
                 import sys
                 selftest()
             """), "TIMEOUT", {"frozen_timeout": 3}),
+        # One more, for the verdict the counter-freeze branch can reach when
+        # the freeze does not reach the count: a tool that HAS a counter but
+        # whose printed count does not come from it.  Freezing every counter
+        # leaves the count where it was, and the census must report NO-TABLE
+        # rather than NOT-REACHABLE -- the latter asserts "a case sits outside
+        # the table", and this tool has no table at all.  Measured 2026-12-03:
+        # `aot_mir_cover.test.py` and `mir_express.test.py` count from a
+        # subprocess's output and from declared ops, so the census's freeze
+        # changed nothing and it reported a verdict about a run it did not
+        # make.
+        ("check_probe_i.py", textwrap.dedent(
+            """\
+            def selftest():
+                ran = 0
+                ran += 1
+                print('PROBE-I-SELFTEST|checks=7|verdict=PASS')
+                sys.exit(0)
+            if __name__ == '__main__':
+                import sys
+                selftest()
+            """), "NO-TABLE", {}),
     ):
         path = tmpdir / name
         try:

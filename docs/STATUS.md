@@ -22372,7 +22372,7 @@ NEGCTL|case=[a-z-]+|expected=[0-9]/[0-9]/[0-9]|got=...|verdict=PASS
 | `tools/check_inimbc_writer_half.py` | `--self-check-refusals` | 没有人跑，且**没有计数** |
 
 （第六个 `mir_express.test.py` **不在此列**：它的 `--gate` 路径自己先跑自检
-（`tools/mir_express.test.py:632`），已被 `mir_express_regression` 覆盖。）
+（`tools/mir_express.test.py:636`），已被 `mir_express_regression` 覆盖。）
 
 **先修红的那个。** `tools/check_reconciliation.py` 的自检里有一格：
 `expect("two values for one key is two problems (duplicate, mismatch)", len(p), 2)`。
@@ -22413,7 +22413,7 @@ NEGCTL|case=[a-z-]+|expected=[0-9]/[0-9]/[0-9]|got=...|verdict=PASS
 写这个工具比写它要查的东西难，因为「被跑到」有五种走法，少认一种就报假缺口：
 
 1. 注册直接带 flag（`--self-test` / `--self-check` / `--self-check-refusals`）；
-2. 工具的**测量路径**自己跑自检（`tools/mir_express.test.py:632`）；
+2. 工具的**测量路径**自己跑自检（`tools/mir_express.test.py:636`）；
 3. 工具**从测量路径调用**自检函数（`tools/check_shared_tmp.py` 的 `run_selftest`）；
 4. 工具**以自检 flag 跑另一个工具**（`tools/ir_spec.test.py` 跑 `tools/ir_spec.py --self-check`）——
    这条要**传播**：载体被注册 ⇒ 被跑的工具也算被跑到；
@@ -22846,3 +22846,61 @@ comprehension, so there is no literal table in the file to empty; and
 a case outside its table (zero not reachable), 2 without a case table, 0 not
 measured, 0 unguarded`.  No CTest count moved: the three tools' self-check
 shapes are the ones the tree already pinned.
+
+### 10.306 The census asked a table that belonged to somebody else
+
+`check_empty_suites` reported `check_line_refs.py` as NOT-REACHABLE -- a tool
+whose six self-checks run whether or not the census empties anything.  The
+reason was visible in the file: `check_line_refs.py` keeps a `cells` table in
+`main()`, the reporting path, and its `self_check()` never names that table.
+The census emptied the reporting table, the self-check ran its six checks
+regardless, and the census reported a verdict about a run the self-check never
+made.
+
+**The table is looked for where the flag reaches.**  The census now finds the
+function the flag dispatches to -- by a direct dispatch (`if "<flag>" in ...:`
+followed by the call) or by `add_argument("<flag>")` -- and searches for tables
+there, plus the module-level assignments that function names.  A table the
+self-test reads but does not declare (`SELF_TESTS` in `check_md_fences.py`)
+stays in scope; a table in another function's reporting path does not.
+
+**The counters stay whole-file.**  A counter is frozen, not emptied, and a
+counter the self-test does not count from is a no-op the frozen-count check
+already reports.  Restricting the counters to the region was tried and
+reverted: it dropped four tools that were correctly GUARDED
+(`check_md_fences.py`, `check_required_for.py`, `check_shared_tmp.py`,
+`check_inimbc_writer_half.py`), because their assertion counters sit outside
+the function the flag dispatches to.
+
+**An emptied table must change the count.**  The table branch now runs the
+emptied copy and compares its count with the healthy one.  If the count did
+not move, the table that was emptied is not the source of the count, and the
+census says so -- NOT-REACHABLE when the region was located, and no verdict
+about the self-test at all when it was not.
+
+**A counter shaped `checks[0] += 1` was invisible.**  The counter pattern
+matched `name += 1` and not `name[i] += 1`, so three tools whose self-check
+counts that way were never measured at all.  With the pattern widened, the
+census found three real defects: `aot_mir_cover.test.py` printed
+`aot_mir_cover self-check: ok (0 checks)`, `mir_express.test.py` printed
+`mir_express self-check: ok (0 checks)`, and `wasm_mir_cover.test.py` printed
+`wasm_mir self-check: ok (0 checks)`.  Each now refuses the verdict when
+nothing ran.  Their **passing shapes are unchanged** -- `ok (38 checks)`,
+`ok (39 checks)`, `ok (85 checks)`.
+
+**The region has to be found before it can be trusted.**  Three ways it was
+not: a direct dispatch that calls through `sys.exit(self_check())` matches
+`exit` first, so every call on the line is a candidate now; an
+`add_argument` dispatch can name `self_check_refusals` rather than
+`self_check`, so the match is by substring; and a file may hold both
+`selftest()` and a helper named `_self_test_body_end`, so exact names are
+ranked before substring ones.
+
+**Readings.**  `check_empty_suites --self-test` -> `ok (9 cases)`;
+`check_empty_suites` -> `50 suite(s) with a self-test flag; 46 guarded, 1 with
+a case outside its table (zero not reachable), 3 without a case table, 0 not
+measured, 0 unguarded`.  The three remaining NO-TABLE entries are named for
+their own reasons: `ir_spec.test.py` builds its list from a subprocess's
+stdout, `three_way_parity.test.py` has no table to empty, and
+`z3bounds_selfcheck_pins.py` is a driver whose table lives in the file it
+drives.

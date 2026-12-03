@@ -582,6 +582,10 @@ def self_check(cc, tmp):
     check("the reading can say how many members it did NOT measure",
           len(access["container-members"]) >= len(CONTAINER_MEMBERS), True)
 
+    if checks[0] == 0:
+        print("mir_express self-check: FAIL -- 0 of 0 checks ran, and the "
+              "verdict would still have been printed")
+        return 1
     print("mir_express self-check: ok (%d checks)" % checks[0])
     return 0
 

@@ -1621,6 +1621,10 @@ def self_check():
     if bad:
         print("wasm_mir self-check: FAIL -- " + "; ".join(bad))
         return 1
+    if checks[0] == 0:
+        print("wasm_mir self-check: FAIL -- 0 of 0 checks ran, and the "
+              "verdict would still have been printed")
+        return 1
     print("wasm_mir self-check: ok (%d checks)" % checks[0])
     return 0
 

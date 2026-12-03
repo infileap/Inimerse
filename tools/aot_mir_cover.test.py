@@ -548,6 +548,10 @@ def self_check():
     if bad:
         print("aot_mir_cover self-check: FAIL -- " + "; ".join(bad))
         return 1
+    if checks[0] == 0:
+        print("aot_mir_cover self-check: FAIL -- 0 of 0 checks ran, and the "
+              "verdict would still have been printed")
+        return 1
     print("aot_mir_cover self-check: ok (%d checks)" % checks[0])
     return 0
 
