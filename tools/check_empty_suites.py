@@ -61,6 +61,13 @@ from pathlib import Path
 REPO_ROOT = Path(__file__).resolve().parent.parent
 TOOLS = REPO_ROOT / "tools"
 
+# The flag vocabulary is shared with the other two censuses, so that the
+# three agree on which tools have a self-check before they disagree about
+# what a self-check says.  See tools/self_test_flags.py for why a list of
+# spellings did not work.
+sys.path.insert(0, str(TOOLS))
+import self_test_flags as F  # noqa: E402
+
 CASE_LIST = re.compile(
     r"^(\s*)(\w*(?:[Cc][Aa][Ss][Ee][Ss]|[Tt][Ee][Ss][Tt][Ss]|"
     r"[Ss][Uu][Ii][Tt][Ee]|[Cc][Hh][Ee][Cc][Kk][Ss]|"
@@ -104,22 +111,20 @@ UNMEASURED_FROM_A_COPY = {
 }
 
 
-SELF_TEST_FLAG_TOKEN = re.compile(
-    r"(?<![\w-])--self(?:[-_]test|[-_]check)(?:-\w+)?")
+SELF_TEST_FLAG_TOKEN = F.SELF_CHECK_FLAG
 
 
 def self_test_flag(src: str) -> str:
     """The flag this tool's self-check is reached by, or "" if it has none.
 
-    The tree spells it three ways -- `--self-test`, `--selftest` and
-    `--self-check` -- and the census has to pass the one the tool actually
-    accepts.  A tool asked with the other spelling refuses it as an unknown
-    argument, exits non-zero, and would look NOT-MEASURED for the wrong reason:
-    the probe would have measured its argument parser instead of its zero
-    guard.  Prefer the majority spelling, so a docstring that merely mentions
-    another one does not mis-aim the probe at a tool whose dispatch uses the
-    first.  Measured 2026-12-02: 17 tools (the `.test.py` suites and the
-    compiler-side checks) carry only `--self-check`, and the census's
+    The tree spells it several ways -- `--self-test`, `--selftest`,
+    `--self-check`, `--selfcheck`, and the longer `--self-check-refusals`
+    and `--self-check-pins` -- and the census has to pass the one the tool
+    actually accepts.  A tool asked with the other spelling refuses it as an
+    unknown argument, exits non-zero, and would look NOT-MEASURED for the
+    wrong reason: the probe would have measured its argument parser instead
+    of its zero guard.  Measured 2026-12-02: 17 tools (the `.test.py` suites
+    and the compiler-side checks) carry only `--self-check`, and the census's
     two-spelling rule never asked any of them the question it answers -- so
     their "0 unguarded" was a green over a population it did not measure.
 
@@ -130,12 +135,19 @@ def self_test_flag(src: str) -> str:
     `--self-check`, so the probe passed a flag the tool never defines.  A tool
     whose only flag is a longer one is still measured, through the token
     pattern.
+
+    The vocabulary is shared with the other two censuses (see
+    tools/self_test_flags.py): the three had drifted into three answers to
+    "which tools have a self-check", and the census that owns the newest
+    spelling was deciding what the others saw.
+
+    The flag handed to the probe is the one the tool ACCEPTS, and a tool
+    that accepts none is handed nothing: a tool whose self-check needs no
+    flag -- it defines the function and calls it on every run -- would have
+    its argument parser refuse a flag it does not define, and the probe
+    would have measured that refusal instead of the zero guard.
     """
-    for flag in ("--self-test", "--selftest", "--self-check"):
-        if re.search(r"(?<![\w-])" + re.escape(flag) + r"(?![\w-])", src):
-            return flag
-    match = SELF_TEST_FLAG_TOKEN.search(src)
-    return match.group(0) if match else ""
+    return F.primary_flag(src)
 
 
 def tracked_names() -> set[str]:
@@ -165,13 +177,20 @@ def candidates() -> list[Path]:
     only the checkers would report "0 unguarded" over a population the tree
     does not have.
 
-    Excluded: this file, and the tools in `UNMEASURED_FROM_A_COPY`.  This file
-    is a checker with a --self-test, so a census that included it would probe
-    it, which runs its self-test, which writes synthetic tools and probes
-    those -- measured: that produced `tools/tools/check_probe_a.py` and a
-    FileNotFoundError.  A checker cannot census itself, and that is a property
-    of the shape rather than a name.  The others cannot be measured from a
-    copy at all, for the reason their entry states.
+    Excluded: this file, the shared flag vocabulary, and the tools in
+    `UNMEASURED_FROM_A_COPY`.  This file is a checker with a --self-test, so
+    a census that included it would probe it, which runs its self-test,
+    which writes synthetic tools and probes those -- measured: that produced
+    `tools/tools/check_probe_a.py` and a FileNotFoundError.  A checker cannot
+    census itself, and that is a property of the shape rather than a name.
+    The others cannot be measured from a copy at all, for the reason their
+    entry states.
+
+    The shared vocabulary is a LIBRARY, not a tool: it names the flags
+    rather than accepting one, and it has no self-check to be guarded.
+    Measured 2026-12-03 (§10.307): it mentions every self-check flag in the
+    tree, so a census that swept it would have probed a library as though
+    it were a suite, and asked it to run a flag it does not accept.
     """
     tracked = tracked_names()
     return sorted(
@@ -179,9 +198,24 @@ def candidates() -> list[Path]:
         if p.resolve() != SELF
         and not p.name.startswith(".")
         and p.name not in UNMEASURED_FROM_A_COPY
+        and p.name != "self_test_flags.py"
         and f"tools/{p.name}" in tracked
-        and self_test_flag(p.read_text(encoding="utf-8", errors="replace"))
+        and has_a_self_check(p.read_text(encoding="utf-8", errors="replace"))
     )
+
+
+def has_a_self_check(src: str) -> bool:
+    """Does this source have a self-check at all -- by flag or by function?
+
+    Two shapes, and the tree has both.  A tool that ACCEPTS a self-check
+    flag is asked with it.  A tool that instead defines a function whose
+    name says it is a self-check and calls it on every run needs no flag at
+    all -- measured 2026-12-03 (§10.307):
+    `tools/dec_mirror_behavior_probe.py` defines `mutation_selfcheck()` and
+    calls it from `main()`, so asking it for a flag it does not define would
+    have measured its argument parser instead of its zero guard.
+    """
+    return bool(F.own_flag(src) or F.has_self_check_function(src))
 
 
 def run_copy(text: str, path: Path, flag: str, env: dict,
@@ -202,8 +236,11 @@ def run_copy(text: str, path: Path, flag: str, env: dict,
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as fh:
             fh.write(text)
+        cmd = [sys.executable, name]
+        if flag:
+            cmd.append(flag)
         return subprocess.run(
-            [sys.executable, name, flag],
+            cmd,
             capture_output=True, text=True, cwd=str(REPO_ROOT), env=env,
             timeout=timeout,
         )
@@ -315,27 +352,37 @@ def self_check_region(src: str, flag: str) -> str | None:
     """
     lines = src.splitlines()
     body: str | None = None
-    for i, line in enumerate(lines):
-        if flag in line and (
-                "in args" in line or "in argv" in line or "in sys.argv" in line):
-            # Every call in the few lines after the dispatch is a candidate;
-            # the first one that names a function in this file is the one the
-            # flag reaches.  Measured 2026-12-03: `sys.exit(self_check())`
-            # matches `exit` first, and `_function_body` returns None for it,
-            # so a single-candidate scan would conclude the region cannot be
-            # located and fall back to the whole file.
-            for j in range(i, min(len(lines), i + 5)):
-                for m in re.finditer(r"\b([A-Za-z_]\w*)\s*\(", lines[j]):
-                    if m.group(1) in ("sys", "os", "subprocess", "argparse"):
-                        continue
-                    candidate = _function_body(lines, m.group(1))
-                    if candidate:
-                        body = candidate
+    # An EMPTY flag means the tool's self-check is not reached by a flag, so
+    # the flag-shaped branches below must not run at all.  Measured
+    # 2026-12-03 (§10.307): `"" in line` is true for every line, so the
+    # `add_argument` branch matched `tools/dec_mirror_behavior_probe.py`'s
+    # FIRST argument -- `--bin`, which has nothing to do with the self-check
+    # -- and fell through to `main`, making the region the measurement path
+    # and the census emptied the corpus table `CASES` instead of asking the
+    # self-check anything.
+    if flag:
+        for i, line in enumerate(lines):
+            if flag in line and (
+                    "in args" in line or "in argv" in line or "in sys.argv" in line):
+                # Every call in the few lines after the dispatch is a
+                # candidate; the first one that names a function in this file
+                # is the one the flag reaches.  Measured 2026-12-03:
+                # `sys.exit(self_check())` matches `exit` first, and
+                # `_function_body` returns None for it, so a single-candidate
+                # scan would conclude the region cannot be located and fall
+                # back to the whole file.
+                for j in range(i, min(len(lines), i + 5)):
+                    for m in re.finditer(r"\b([A-Za-z_]\w*)\s*\(", lines[j]):
+                        if m.group(1) in ("sys", "os", "subprocess", "argparse"):
+                            continue
+                        candidate = _function_body(lines, m.group(1))
+                        if candidate:
+                            body = candidate
+                            break
+                    if body:
                         break
-                if body:
-                    break
-            break
-    if body is None:
+                break
+    if body is None and flag:
         for i, line in enumerate(lines):
             if "add_argument" in line and flag in line:
                 # Match by SUBSTRING, not equality: the tree dispatches
@@ -362,6 +409,21 @@ def self_check_region(src: str, flag: str) -> str | None:
                     body = _function_body(lines, "main")
                 break
     if body is None:
+        # A tool whose self-check needs NO flag: it defines a function whose
+        # name says it is a self-check and calls it from `main()`.  Measured
+        # 2026-12-03 (§10.307): `tools/dec_mirror_behavior_probe.py` defines
+        # `mutation_selfcheck()` and calls it from `main()`.  Falling through
+        # to `main` would have made the region the MEASUREMENT path -- the
+        # corpus table `CASES`, which the self-check never reads -- and the
+        # census would have emptied the wrong table and reported the tool
+        # UNGUARDED for a run it never made.  So the self-check function
+        # itself is the region.
+        for m in re.finditer(r"^def\s+(\w*(?:self|mutation)\w*)\s*\(", src, re.M):
+            candidate = _function_body(lines, m.group(1))
+            if candidate:
+                body = candidate
+                break
+    if body is None:
         return None
     names = set(re.findall(r"[A-Za-z_]\w*", body))
     return body + "\n" + _module_assignments(lines, names)
@@ -373,10 +435,14 @@ def probe(path: Path, frozen_timeout: int = 120) -> dict:
     # copy never finishes; the self-test passes a short timeout there rather
     # than waiting the production default.
     src = path.read_text(encoding="utf-8")
-    # The flag the tool's self-check is reached by.  The synthetic tools the
-    # self-test below writes carry no flag at all, so the default is the
-    # majority spelling; they ignore their arguments either way.
-    flag = self_test_flag(src) or "--self-test"
+    # The flag the tool's self-check is reached by.  A tool whose self-check
+    # needs no flag -- it defines the function and calls it on every run --
+    # is asked with no flag at all: handing it one it does not define would
+    # have its argument parser refuse, and the census would have measured
+    # that refusal instead of the zero guard.  The synthetic tools the
+    # self-test below writes carry no flag either, and they ignore their
+    # arguments anyway.
+    flag = self_test_flag(src)
     # A copy that imports a sibling needs the tools directory importable.  With
     # the copy beside the original, the script's own directory is sys.path[0]
     # and this is already true; putting it on PYTHONPATH as well keeps it true
@@ -519,9 +585,45 @@ def probe(path: Path, frozen_timeout: int = 120) -> dict:
         r"^(\s*)(\w+(?:\[[^\]]*\])*) \+= 1\s*$", src, re.M)
         if n.lower().split("[")[0] not in ("index", "i", "j", "k", "n",
                                            "idx", "count", "depth", "pos")]
+    if located:
+        # Freeze only the counters the SELF-CHECK NAMES.  A counter in the
+        # file that the self-check never mentions belongs to the main flow,
+        # and freezing it measures the main flow rather than the self-check.
+        # Measured 2026-12-03 (§10.307): `dec_mirror_behavior_probe.py`
+        # counts the ROUTES it ran in `total`/`red` and its self-check
+        # `mutation_selfcheck()` names neither, so the census froze the route
+        # counters, the run reported `cases=0 red=0 green=0`, and the tool was
+        # called UNGUARDED -- a verdict about a run of the measurement path,
+        # asked of a self-check that had run its four assertions.
+        #
+        # The freeze still rewrites the increment wherever it is: a counter
+        # named by the self-check may still be incremented outside it.
+        # Measured 2026-12-03 (§10.306): `check_md_fences.py` names
+        # `swallowed` inside its self-check and increments it outside, so
+        # scoping the SEARCH to the region dropped four genuinely GUARDED
+        # tools to NO-TABLE.  The name comes from the region; the location
+        # comes from the file.
+        named = []
+        for indent, name in counters:
+            base = re.escape(name.lower().split("[")[0])
+            if re.search(r"\b%s\b" % base, region, re.I):
+                named.append((indent, name))
+        counters = named
     if not counters:
-        return {"tool": path.name, "outcome": "NO-TABLE",
-                "detail": "--self-test has no case table to empty"}
+        # Two different reasons reach this verdict, and they are different
+        # facts: a self-check with no table and no counter at all, and a
+        # self-check whose counters belong to the main flow rather than to
+        # it.  Measured 2026-12-03 (§10.307):
+        # `dec_mirror_behavior_probe.py` counts the ROUTES it ran in
+        # `total`/`red`, and its self-check `mutation_selfcheck()` names
+        # neither, so the census froze the route counters, the run reported
+        # `cases=0 red=0 green=0`, and the tool was called UNGUARDED -- a
+        # verdict about a run of the measurement path, asked of a self-check
+        # that had run its four assertions.
+        detail = ("the self-check names no counter the census could freeze, "
+                  "and has no case table to empty" if located else
+                  "--self-test has no case table to empty")
+        return {"tool": path.name, "outcome": "NO-TABLE", "detail": detail}
     frozen = src
     for indent, name in counters:
         frozen = frozen.replace(f"{indent}{name} += 1",

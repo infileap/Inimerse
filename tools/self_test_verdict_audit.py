@@ -60,6 +60,7 @@ Usage:
 Exit codes: 0 every tool earned its verdict, 1 one or more did not, 2 setup.
 """
 import argparse
+import os
 import re
 import shutil
 import subprocess
@@ -70,6 +71,40 @@ from pathlib import Path
 REPO_ROOT = Path(__file__).resolve().parent.parent
 TOOLS_DIR = REPO_ROOT / "tools"
 
+# The flag vocabulary is shared with the other two censuses, so that the
+# three agree on which tools have a self-check before they disagree about
+# what a self-check says.  See tools/self_test_flags.py for why a list of
+# spellings did not work.
+sys.path.insert(0, str(TOOLS_DIR))
+import self_test_flags as F  # noqa: E402
+
+
+def _worktree_root() -> Path:
+    """The tree this file belongs to, found by asking git rather than by
+    looking at `__file__`.
+
+    Measured 2026-12-03 (§10.307): the empty-suites census probes a COPY of
+    each tool, in a temporary directory, so that the copy can be mutated
+    without touching the tree.  A tool that derives its root from
+    `__file__` therefore sees the copy's directory as the repository, and
+    `tempfile.TemporaryDirectory(dir=TOOLS_DIR)` then asks for a directory
+    under a path that does not exist -- FileNotFoundError, and a census that
+    reports the tool as NOT-MEASURED for a reason that has nothing to do with
+    the tool's zero guard.
+
+    The tree is found by asking git for the top level, so a copy still knows
+    which tree it is measuring.  `__file__` remains the fallback for a copy
+    outside a repository.
+    """
+    try:
+        out = subprocess.run(["git", "rev-parse", "--show-toplevel"],
+                             cwd=os.path.dirname(os.path.abspath(__file__)),
+                             capture_output=True, text=True, check=False)
+    except OSError:
+        return REPO_ROOT
+    if out.returncode == 0 and out.stdout.strip():
+        return Path(out.stdout.strip())
+    return REPO_ROOT
 # The tools this audit covers are DISCOVERED, not listed.
 #
 # §10.291 wrote this audit over a hand-written list of five tools, and said
@@ -118,20 +153,30 @@ def _self_test_body_end(src: str) -> "int | None":
 
 
 def discover_targets_in(cmake_path: Path) -> list:
-    """Every tool the given CMakeLists.txt registers a self-check for."""
+    """Every tool the given CMakeLists.txt registers a self-check for.
+
+    The flag is found by PATTERN, shared with the other two censuses
+    through tools/self_test_flags.py.  Measured 2026-12-03 (§10.307): this
+    audit looked for two literal spellings, so a registration that used
+    `--selftest` -- `tools/check_obs_markers.py` -- was not a target at all,
+    and the audit reported "92/92 check(s) passed" over a population that did
+    not contain the tool.  The other two censuses had already found it, so
+    the tree carried three different answers to "which tools have a
+    self-check".
+    """
     cmake = cmake_path.read_text(encoding="utf-8")
     found = []
     for m in re.finditer(
             r"add_test\(NAME (\S+)\n\s*COMMAND (.*?)\nset_tests_properties",
             cmake, re.S):
         name, cmd = m.group(1), m.group(2)
-        if not re.search(r"--self-test|--self-check", cmd):
+        fm = F.BARE_SELF_CHECK_FLAG.search(cmd)
+        if not fm:
             continue
         tail = cmd.split(" -- ")[-1]
         tm = re.search(r"tools/([\w.]+\.py)", tail)
-        fm = re.search(r"(--self-test|--self-check)", tail)
-        if tm and fm:
-            found.append((tm.group(1), fm.group(1), name))
+        if tm:
+            found.append((tm.group(1), fm.group(0), name))
     found.sort()
     return found
 

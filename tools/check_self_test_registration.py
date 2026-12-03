@@ -43,6 +43,19 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 TOOLS = REPO_ROOT / "tools"
 CMAKE = REPO_ROOT / "CMakeLists.txt"
 
+# The flag vocabulary is shared with the other two censuses, so that the
+# three agree on which tools have a self-check before they disagree about
+# what a self-check says.  See tools/self_test_flags.py for why a list of
+# spellings did not work.
+sys.path.insert(0, str(TOOLS))
+import self_test_flags as F  # noqa: E402
+
+# The census cannot be its own evidence: it would have to be registered
+# before it could report that it is registered.  The shared flag vocabulary
+# is a library, not a tool: it names the flags rather than accepting one.
+NOT_A_TOOL = {Path(__file__).name, "self_test_flags.py"}
+
+
 # A function whose name says it is the self-check.  The tree spells this
 # in several ways -- self_test / selftest / self_check / selfcheck /
 # run_selftest, and mutation_selfcheck, whose name says what it checks
@@ -55,8 +68,18 @@ SELFTEST_FN = re.compile(r"^def (\w*(?:self|mutation)\w*)\s*\(", re.M)
 # is quoted (`if '--self-test' in sys.argv:`); on the COMMAND side it is
 # bare (`... --self-test`).  One pattern for both would miss the command
 # side, and a census that cannot see the registration reports a false gap.
-SELFTEST_FLAG = re.compile(r"['\"](--self-test|--self-check|--self-check-refusals)['\"]")
-CMD_SELFTEST_FLAG = re.compile(r"(--self-test|--self-check|--self-check-refusals)")
+#
+# The spelling is not a list but a PATTERN, shared with the other two
+# censuses through tools/self_test_flags.py.  Measured 2026-12-03 (§10.307):
+# this vocabulary held three literal flag strings, so
+# tools/z3bounds_selfcheck_pins.py -- whose flag is `--self-check-pins` --
+# was invisible to this census, and the census reported "51 self-check(s);
+# 51 reached, 0 not run" over a population that did not contain the tool.
+# The other two censuses had already found that file by a different rule,
+# so the tree carried two different answers to "how many self-checks are
+# there" and neither noticed.
+SELFTEST_FLAG = F.QUOTED_SELF_CHECK_FLAG
+CMD_SELFTEST_FLAG = F.BARE_SELF_CHECK_FLAG
 
 # A flag that makes the MEASUREMENT path run the self-check as a control.
 # tools/mir_express.test.py --gate is the one in this tree.
@@ -129,8 +152,50 @@ def tool_names_in(cmd: str) -> list:
 
 
 def has_self_test(src: str) -> bool:
-    """Does this source have a self-check -- a function, or a flag?"""
-    return bool(SELFTEST_FN.search(src) or SELFTEST_FLAG.search(src))
+    """Does this source have a self-check -- a function, a flag, or a spawn?
+
+    A flag counts only when it is this tool's OWN: a tool that mentions
+    another tool's flag is a driver, not a tool with a self-check.
+    Measured 2026-12-03 (§10.307): `tools/z3bounds_selfcheck_pins.py` runs
+    `tools/z3bounds/gen_bounds_proof.py --self-check-pins`, and the shared
+    vocabulary found that flag in its source.  The wrapper has no self-check
+    of its own -- it is the registered test that RUNS the generator's -- so
+    counting it as a tool with a self-check would have asked the census to
+    find a registration for a flag the wrapper does not accept.  The census
+    already answers "does this registration reach a self-check" separately,
+    and a driver is reached by its own registration; what this function
+    answers is "does this tool HAVE one".
+
+    So the flag has to be one this file accepts: an `add_argument` for it,
+    or a dispatch that tests the argument vector for it.
+
+    A tool that RUNS another tool with a self-check flag is a vehicle.  It
+    has no self-check of its own, but it is the thing that carries one
+    across a process boundary, so the census has to have a row for it --
+    otherwise the vehicle's registration is never asked about, and the
+    spawned tool's self-check looks unreachable.
+    """
+    if SELFTEST_FN.search(src):
+        return True
+    if own_self_check_flag(src):
+        return True
+    return bool(spawns_self_check(src))
+
+
+def own_self_check_flag(src: str) -> str:
+    """The self-check flag THIS tool accepts, or "" if it accepts none.
+
+    Two shapes count, because the tree has both: an `add_argument` that
+    declares the flag, and a dispatch that tests `sys.argv` for it.
+    """
+    for m in re.finditer(
+            r"add_argument\(\s*['\"](" + F.SELF_CHECK_FLAG.pattern + r")['\"]", src):
+        return m.group(1)
+    for m in re.finditer(
+            r"['\"](" + F.SELF_CHECK_FLAG.pattern + r")['\"]\s+in\s+"
+            r"(?:sys\.argv|argv|args)\b", src):
+        return m.group(1)
+    return ""
 
 
 def self_test_fn_names(src: str) -> list:
@@ -291,9 +356,15 @@ def census() -> list:
     for path in sorted(TOOLS.glob("*.py")):
         if path.name.startswith("."):
             continue
-        if path.name == Path(__file__).name:
+        if path.name in NOT_A_TOOL:
             # The census cannot be its own evidence: it would have to be
-            # registered before it could report that it is registered.
+            # registered before it could report that it is registered.  The
+            # shared flag vocabulary is a library, not a tool: it has no
+            # self-check of its own, and it is asked about flags rather than
+            # running them, so there is nothing for a registration to reach.
+            # Measured 2026-12-03 (§10.307): the vocabulary names every
+            # self-check flag in the tree, so a library that mentions them
+            # would have been counted as a tool with fifty self-checks.
             continue
         src = path.read_text(encoding="utf-8")
         if not has_self_test(src):

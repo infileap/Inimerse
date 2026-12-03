@@ -49,7 +49,7 @@ E0 概念 · E1 文字设计 · E2 静态样例 · E3 可运行原型 · E4 自�
 | 自举编译器 | `selfhost/` 49 个 `.im`、2,686 行 | `find selfhost -name '*.im'` |
 | 脚本规模 | 仓库 399 个 `.im`（根目录 149 个为回归测试；两条都数**被跟踪**的文件，因为在工作区里走文件系统会把 `website/scratch/.build/` 里的生成物也数进去——2026-11-29 实测那个数在 642 与 406 之间摆动） | `git ls-files '*.im'`（**被跟踪**的，不是工作区里走文件系统——后者会把 `website/scratch/.build/` 的生成物数进去） |
 | 测试注册 | `CMakeLists.txt` 中 `add_test(` 的个数**不写在这里**（它是 `grep -c 'add_test(' CMakeLists.txt` 的读数；**它不等于 `EXP_CTEST`** —— `EXP_CTEST` 是 `tools/gate.sh` 里那个常量，`stage_ctest` 用它断言输出里确有 `0 tests failed out of $EXP_CTEST`，量的是**跑起来的**条数；两者今天相等是巧合，不是约束。历史增量见各 §10.x）。**注册数不是任一平台的实跑数**：注册还受 `INIMERSE_NODE`（`:233` `find_program(INIMERSE_NODE node)`）、`INIMERSE_CLANG`（`:367`，条件为 `:368 if(INIMERSE_CLANG AND NOT WIN32)`）、`INIMERSE_PYTHON`（`:66`）三个**环境**条件裁剪，而它们都不是平台条件，所以平台间的差**无法只由 `CMakeLists.txt` 推出**（这四个行号已在合并树上复核）。Windows 的实测留痕是 `release/051-final` @ `c71ea00`（**导出树 `ab70a71` 与它逐字相同**，两个 sha 都要写）上 `ctest -N` 的 `Total Tests:` **131**（汇总分母 **122**、实跑 **120**；**`122 = 131 − 9`** —— `ctest -N` 印了 131 条 `Test #N:`，其中 9 条带 `(Disabled)` 不进汇总分母，2 条 `***Skipped` 仍在分母里；**`ctest -N` 不检查可执行文件是否存在**，所以它是**注册表读数**、不是实跑数；见 §10.81）。**`131` 就是 Windows 配置出的注册数** —— 它作为 **Windows 读数**的出处是 `docs/RELEASE_0.5.1.md:14`；在 `EXP_CTEST` 记账里的出处是 §10.81 的「计数 131 → 132」（`docs/STATUS.md` §10.81（@ 57ece55 → :3663）），与同一行的 CTest 序号 `#132` 同处一行（`#131` 在同日的另一节 §10.80），**同一个数字在两个语境里是两个角色**（平台注册数 / 记账增量），这正是它容易被读错的原因。**本条不要写成「零命中」**：引用它的每一行都是它的一次出现，写下结论这个动作本身就会让那个计数失效（`docs/AUDIT.md` §1.65 已按此更正） | — |
-| 工具 | `tools/` 225 个条目 | `ls -1 tools \| grep -cv '^tmp'`（**不是** `ls tools \| wc -l`：四个检查器在 `tools/` 里建临时目录，那个读数在两个值之间摆动） |
+| 工具 | `tools/` 226 个条目 | `ls -1 tools \| grep -cv '^tmp'`（**不是** `ls tools \| wc -l`：四个检查器在 `tools/` 里建临时目录，那个读数在两个值之间摆动） |
 | 性能（`sum(1..2000000)`） | 解释器 88 ms = 1.00x · AOT 打包 = 与解释器**等同**（分布中位 **0.98x**） · Wasm MVP 58 ms = 1.51x | [SELFHOST_BENCHMARK.md](archive/SELFHOST_BENCHMARK.md)（**2026-09-29** 的读数，不是本树的） |
 
 ### 2.1 复现命令
@@ -22904,3 +22904,72 @@ their own reasons: `ir_spec.test.py` builds its list from a subprocess's
 stdout, `three_way_parity.test.py` has no table to empty, and
 `z3bounds_selfcheck_pins.py` is a driver whose table lives in the file it
 drives.
+
+## §10.307 -- Three censuses, one vocabulary; and a census that asked the wrong tool
+
+**Three censuses each counted the self-checks, and each had its own list of
+what a self-check flag looks like.**  The registration census knew three
+spellings (`--self-test`, `--self-check`, `--self-check-refusals`), the
+empty-suite census knew a pattern, and the verdict audit knew two.  The tree
+uses **six**: `--self-test`, `--selftest`, `--self-check`, `--selfcheck`,
+`--self-check-refusals`, `--self-check-pins`.  Measured: the registration
+census saw 48 tools, the other two saw 49, and the union was 49 -- the
+registration census was missing `z3bounds_selfcheck_pins.py`, and nobody
+noticed, because the three numbers disagreed and each census reported its
+own.
+
+So the tree had **two different answers to "how many self-checks are there"**,
+and no rule said they had to agree.
+
+**A list of spellings is a list that has to be edited every time a tool
+invents one.**  A pattern is not.  `tools/self_test_flags.py` is now the one
+place that knows what a self-check flag looks like:
+`SELF_CHECK_FLAG` matches `--self[-_]?check` and `--self[-_]?test` with any
+suffix, and the three censuses read it from there.  It covers **53** tools --
+more than any single census did -- and all six spellings.
+
+**Two questions the vocabulary has to answer, and the answers are not the
+same.**  A tool that *names* a flag is not necessarily a tool that *takes*
+one: `z3bounds_selfcheck_pins.py` drives another program with
+`--self-check-pins` and does not accept that flag itself.  Counting it as a
+tool with a self-check sent the registration census looking for a
+registration for a flag it does not have.  So the census now asks whether
+the flag is the tool's **own**, and separately whether the tool is a
+**carrier** -- `ir_spec.test.py` has no self-check of its own but is what
+carries one across a process boundary, and without its row the generated
+tool's self-check looked unreachable.  The shared vocabulary itself is
+**excluded**: it names flags without taking one, and it has no self-check to
+guard.
+
+**A census that asks the wrong question is worse than one that asks none.**
+`dec_mirror_behavior_probe.py` counts the routes it ran in `total` and `red`;
+its self-check `mutation_selfcheck()` names neither.  The census froze
+those two counters, the run reported `cases=0 red=0 green=0`, and the tool
+was called **UNGUARDED** -- a verdict about the measurement path, asked of a
+self-check that had run its four assertions.  Two fixes, one in each
+direction:
+
+* The census now freezes only the counters the **self-check names**.  The
+  name comes from the region; the *location* of the increment still comes
+  from the file, because `check_md_fences.py` names `swallowed` inside its
+  self-check and increments it outside, and scoping the search to the region
+  dropped four genuinely GUARDED tools to NO-TABLE (§10.306).
+* The tool now has a counter of its own.  `mutation_selfcheck()` counts its
+  four assertions and prints the count on every path out, and refuses to
+  report success when nothing ran.  The same for
+  `three_way_parity.test.py`'s nine controls.
+
+**Both fixes are checkable by breaking them.**  Remove either zero guard and
+the census changes its verdict: `dec_mirror_behavior_probe.py` goes back to
+`UNGUARDED|mirror: cases=9 red=0 green=9`, and `three_way_parity.test.py`
+reports `NO-TABLE|freezing every counter changed nothing`.
+
+**Reading.**  `check_empty_suites` -> `49 suite(s) with a self-test flag; 48
+guarded, 1 with a case outside its table (zero not reachable), 0 without a
+case table, 0 not measured, 0 unguarded`.  The one NOT-REACHABLE is
+`verse_upp_transport.test.py`; `ref_substitute_guard.py` stays **named and
+unmeasured** (`UNMEASURED_FROM_A_COPY`) because its denominator control is a
+claim about the identity of the file it runs from.  `check_self_test_registration`
+-> `51 self-check(s); 51 reached, 0 not run`; `self_test_verdict_audit` ->
+`94/94`.  The three censuses now read one vocabulary, and the shared one
+covers 53 tools.

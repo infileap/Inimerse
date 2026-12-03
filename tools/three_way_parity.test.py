@@ -448,15 +448,26 @@ def judge(name, runs):
 
 
 def self_check():
-    """Prove the judge can fail: a fabricated disagreement must be red."""
+    """Prove the judge can fail: a fabricated disagreement must be red.
+
+    The nine controls below are counted, because a self-check that says
+    "red=yes" without saying how many controls ran says nothing about whether
+    any ran at all.  Measured 2026-12-03 (§10.307): the empty-suite census
+    asked this self-check's zero and found no counter to freeze and no table
+    to empty, so it reported NO-TABLE -- which says nothing about whether the
+    zero is guarded.  The counter is what makes the zero reachable.
+    """
+    ran = 0
     def fake(rc, out, diag=''):
         return (rc, out, '', diag)
 
     agree = {b: fake(0, '1') for b in BACKENDS}
+    ran += 1
     if judge('self-check-agree', agree)[2] != 'agree':
         raise SystemExit('self-check failed: the judge rejected an agreement')
     split = {'interp': fake(0, '1'), 'aot': fake(0, '2'), 'wasm': fake(0, '1')}
     lines, _, state = judge('self-check-split', split)
+    ran += 1
     if state != 'diverge' or not lines:
         raise SystemExit('self-check failed: the judge accepted a disagreement')
     refused = {'interp': fake(0, '1'),
@@ -466,24 +477,29 @@ def self_check():
     # (rc, out) pair, so a judge that compares tuples reports agreement.  A dead engine
     # must never be able to turn the matrix green.
     all_dead = {b: fake(EXIT_CRASH, '') for b in BACKENDS}
+    ran += 1
     if judge('self-check-all-crashed', all_dead)[2] == 'agree':
         raise SystemExit('self-check failed: three crashed legs were accepted as agreement')
 
+    ran += 1
     if judge('self-check-refused', refused)[2] != 'diverge':
         raise SystemExit('self-check failed: a refusal beside an answer was accepted')
     KNOWN_DIVERGENT['self-check-known'] = 'aot+wasm refuse: fabricated pin'
     try:
         pinned, _, state = judge('self-check-known', refused)
+        ran += 1
         if state != 'known' or pinned:
             raise SystemExit('self-check failed: a correctly pinned refusal was not known')
         drifted = {'interp': fake(0, '1'), 'aot': fake(0, '2'), 'wasm': fake(0, '1')}
         bad_lines, _, state = judge('self-check-known', drifted)
+        ran += 1
         if state != 'pin' or not bad_lines:
             raise SystemExit('self-check failed: a pin accepted a different refusal map')
         # A backend that dies for an unrelated reason must not pass as a design refusal.
         mute = {'interp': fake(0, '1'), 'aot': fake(1, '', 'aot_native: cannot open file'),
                 'wasm': fake(1, '', REFUSAL_MARKER['wasm'])}
         mute_lines, _, state = judge('self-check-known', mute)
+        ran += 1
         if state != 'pin' or not mute_lines:
             raise SystemExit('self-check failed: a non-design refusal was accepted as pinned')
     finally:
@@ -492,12 +508,22 @@ def self_check():
     # refused: without this check the derived state would be dead code that reads as a
     # clean answer.  Three shapes: all-refused derives `no-gap`, one drifting hit takes it
     # back to `unassigned`, and a taker's name still wins over the derived value.
+    ran += 1
     if family_owner('self-check-nogap', ['refused-all'] * 3) != 'no-gap':
         raise SystemExit('self-check failed: an all-refused family did not derive no-gap')
+    ran += 1
     if family_owner('self-check-nogap', ['refused-all'] * 2 + ['red']) != 'unassigned':
         raise SystemExit('self-check failed: a divergent family was called no-gap')
+    ran += 1
     if family_owner('set', ['refused-all'] * 3) != 'honest-island':
         raise SystemExit('self-check failed: the derived state overrode a claimed owner')
+    if ran == 0:
+        # Unreachable by construction -- the increments above always run --
+        # and stated because a self-check that asserts nothing must not report
+        # success.  The census freezes this counter to make its zero reachable,
+        # and without this the frozen run would print a green verdict about
+        # zero assertions.
+        raise SystemExit('self-check failed: no control ran')
     CHECKED = ['agree', 'split', 'refused', 'pin', 'pin-without-reason',
                'all-crashed', 'no-gap-fires', 'no-gap-withdrawn', 'claim-wins']
     print('THREE-WAY-SELFCHECK|red=yes|checked=' + ','.join(CHECKED))

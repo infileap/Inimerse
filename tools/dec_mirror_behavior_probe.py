@@ -173,28 +173,54 @@ def cli_routes(bin_abs, compiler_abs, target_abs, scratch, timeout):
 
 def mutation_selfcheck():
     """The comparator must fire on injected, known differences -- both an extra
-    line and the same line count with different bytes."""
+    line and the same line count with different bytes.
+
+    The four assertions below are counted, and the count is printed, so that
+    a reader can tell a self-check that ran them from one that was skipped:
+    measured 2026-12-03 (§10.307), the empty-suite census asked this tool's
+    zero guard and could not measure it, because a self-check with no counter
+    and no table has no zero the census can reach.  A self-test that reports
+    success without saying how much it checked is the shape this project keeps
+    guarding against, in its own tools.
+    """
+    ran = 0
     a = (0, b"one\n", b"")
     extra = (0, b"one\ntwo\n", b"")
     findings = compare("mutation", [("left", a), ("right", extra)])
+    ran += 1
     if not findings:
         print("mirror: comparator failed its own mutation test (an extra line "
               "went unreported)")
+        print("mirror: mutation self-check: %d checks" % ran)
         return False
     if "stdout differs at line 2" not in " ".join(findings):
         print("mirror: mutation test fired but named the wrong line: %r" % findings)
+        print("mirror: mutation self-check: %d checks" % ran)
         return False
     same_shape = (0, b"one\n", b"")  # identical, must stay silent
+    ran += 1
     if compare("mutation", [("left", a), ("right", same_shape)]):
         print("mirror: comparator reported equal bytes as unequal")
+        print("mirror: mutation self-check: %d checks" % ran)
         return False
     bytewise = (0, b"ONe\n", b"")
     findings = compare("mutation", [("left", a), ("right", bytewise)])
+    ran += 1
     if not findings or "bytes" not in " ".join(findings):
         print("mirror: comparator compares lines, not bytes: %r" % findings)
+        print("mirror: mutation self-check: %d checks" % ran)
+        return False
+    if ran == 0:
+        # Unreachable by construction -- the four increments above always
+        # run -- and stated because a self-check that asserts nothing must not
+        # report success.  The census freezes this counter to make its zero
+        # reachable, and without this the frozen run would print a green
+        # verdict about zero assertions.
+        print("mirror: mutation self-check: no check ran")
         return False
     print("mirror: mutation ok -- extra line flagged at line 2, same line count "
           "with different bytes flagged too")
+    print("mirror: mutation self-check: %d checks" % ran)
     return True
 
 
