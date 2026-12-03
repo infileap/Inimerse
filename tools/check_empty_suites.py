@@ -191,6 +191,14 @@ def candidates() -> list[Path]:
     Measured 2026-12-03 (§10.307): it mentions every self-check flag in the
     tree, so a census that swept it would have probed a library as though
     it were a suite, and asked it to run a flag it does not accept.
+
+    And `tools/check_census_populations.py` cannot census itself either:
+    it imports THIS module to read this population, so probing it would
+    import the census and run its self-test, which writes synthetic tools
+    and probes those -- the same recursion this file's own exclusion
+    avoids.  Measured 2026-12-04 (§10.308): the population checker found
+    the difference and named it, which is the same property stated in
+    `tools/check_census_populations.py`'s exclusion table.
     """
     tracked = tracked_names()
     return sorted(
@@ -199,6 +207,7 @@ def candidates() -> list[Path]:
         and not p.name.startswith(".")
         and p.name not in UNMEASURED_FROM_A_COPY
         and p.name != "self_test_flags.py"
+        and p.name != "check_census_populations.py"
         and f"tools/{p.name}" in tracked
         and has_a_self_check(p.read_text(encoding="utf-8", errors="replace"))
     )

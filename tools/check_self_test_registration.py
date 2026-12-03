@@ -203,7 +203,7 @@ def self_test_fn_names(src: str) -> list:
 
 
 def dispatch_calls(tree, fn_names: list) -> set:
-    """The ids of the calls that ONLY the argv dispatch makes.
+    """The ids of the calls that ONLY the dispatch makes.
 
     A tool reaches its self-check through
         if '--self-check' in sys.argv:
@@ -213,16 +213,30 @@ def dispatch_calls(tree, fn_names: list) -> set:
     census say REACHED for a tool whose self-check nobody runs, which is
     the false green this census exists to avoid.  So the dispatch is
     found in the SYNTAX TREE and its calls are set aside.
+
+    The dispatch has TWO shapes, and missing the second one is a false
+    REACHED.  Measured 2026-12-04 (§10.308):
+    `tools/gate_attr_readings.py` dispatches with argparse --
+    `ap.add_argument("--selftest", action="store_true")` and then
+    `if args.selftest: return selftest()`.  The old reader looked for
+    `sys.argv` in the test and for a FLAG LITERAL in it, so it found
+    neither: the call was not set aside, `called_in_measurement` answered
+    yes, and the census reported the tool REACHED with the detail
+    "gate.sh:1400 reaches the self-check from the measurement path".
+    But gate.sh runs that tool WITHOUT `--selftest` --
+    `python3 "$REPO_ROOT/tools/gate_attr_readings.py" --test-dir
+    "$BUILD_DIR"` -- so nothing in the tree ever ran its self-check.  The
+    census reported a reach that did not happen.
+
+    So the dispatch is recognised by WHAT IT TESTS, not by how the flag
+    arrives: a test that reads an argparse namespace attribute is a
+    dispatch just as much as one that reads `sys.argv`.
     """
     out = set()
     for node in ast.walk(tree):
         if not isinstance(node, ast.If):
             continue
-        test = ast.dump(node.test)
-        if "sys.argv" not in test:
-            continue
-        if not any(flag in test for flag in
-                   ("--self-test", "--self-check", "--self-check-refusals")):
+        if not _is_dispatch_test(node.test):
             continue
         for sub in ast.walk(node):
             if isinstance(sub, ast.Call):
@@ -231,6 +245,48 @@ def dispatch_calls(tree, fn_names: list) -> set:
                 if name in fn_names:
                     out.add(id(sub))
     return out
+
+
+def _is_dispatch_test(test: ast.AST) -> bool:
+    """Is this `if` the dispatch that hands the flag to the self-check?
+
+    Two shapes, and the second one is the one that was missed:
+
+    * `if '--self-check' in sys.argv:` -- the flag is read from the
+      command line directly.
+
+    * `if args.selftest:` -- the flag was read by argparse into a
+      namespace, and the branch tests the namespace attribute.  A bare
+      `args` attribute read is not enough on its own: `if args.timeout:`
+      is a measurement branch, not a dispatch, so the attribute NAME has
+      to look like a self-check flag.
+
+    Measured 2026-12-04 (§10.308): `tools/gate_attr_readings.py`
+    dispatches with argparse, and the old reader -- which looked for
+    `sys.argv` in the DUMPED test and a flag LITERAL in it -- found
+    neither.  The call was not set aside, `called_in_measurement` answered
+    yes, and the census reported the tool REACHED with the detail
+    "gate.sh:1400 reaches the self-check from the measurement path".  But
+    gate.sh runs that tool WITHOUT `--selftest`, so nothing in the tree
+    ever ran its self-check: the census reported a reach that did not
+    happen.
+    """
+    if isinstance(test, ast.Compare):
+        names = [n for n in ast.walk(test) if isinstance(n, ast.Attribute)]
+        if not any(getattr(n, "attr", "") == "argv"
+                   and isinstance(n.value, ast.Name)
+                   and n.value.id == "sys" for n in names):
+            return False
+        for n in ast.walk(test):
+            if isinstance(n, ast.Constant) and isinstance(n.value, str):
+                if n.value.startswith("--self"):
+                    return True
+        return False
+    if isinstance(test, ast.Attribute):
+        if not isinstance(test.value, ast.Name) or test.value.id != "args":
+            return False
+        return bool(re.search(r"self[-_]?(?:test|check)", test.attr))
+    return False
 
 
 def parse_tree(src: str):

@@ -2511,3 +2511,24 @@ set_tests_properties(obs_ledger_selfcheck PROPERTIES WORKING_DIRECTORY ${CMAKE_S
 add_test(NAME obs_markers_selftest
          COMMAND ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/gated_run.py --shape "check_obs_markers self-test: ok \\(10 checks\\)" --exit 0 -- ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/check_obs_markers.py --selftest)
 set_tests_properties(obs_markers_selftest PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR} TIMEOUT 300 LABELS "docs;regression")
+# tools/gate_attr_readings.py has a self-check -- five controls on the
+# attribution margin -- and NOTHING ran it: tools/gate.sh:1400 runs the tool
+# without --selftest, and this file did not mention it at all.  The
+# registration census called the tool REACHED, because the census could not
+# tell an argparse dispatch (`if args.selftest: return selftest()`) from a
+# measurement branch that calls the self-check; measured 2026-12-04
+# (§10.308), the census reported "gate.sh:1400 reaches the self-check from
+# the measurement path" and the reach had never happened.  The census is
+# fixed to see the dispatch; this registration makes the reach true.
+add_test(NAME gate_attr_readings_selfcheck
+         COMMAND ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/gated_run.py --shape "gate-attr-selftest: cases=5 red=0 green=5" --exit 0 -- ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/gate_attr_readings.py --selftest)
+set_tests_properties(gate_attr_readings_selfcheck PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR} TIMEOUT 120 LABELS "docs;regression")
+# tools/check_census_populations.py compares the three self-check censuses'
+# populations and requires every difference between them to be accounted for
+# with a reason.  It has no self-check of its own yet, so this registers the
+# tool's own reading; the shape names the number of populations it compares
+# (three today), so a fourth census added without this shape moving fails
+# here instead of passing quietly.
+add_test(NAME census_populations_regression
+         COMMAND ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/gated_run.py --shape "check_census_populations: 3 census population" --exit 0 -- ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/check_census_populations.py)
+set_tests_properties(census_populations_regression PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR} TIMEOUT 300 LABELS "docs;regression")

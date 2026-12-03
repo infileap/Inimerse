@@ -49,7 +49,7 @@ E0 概念 · E1 文字设计 · E2 静态样例 · E3 可运行原型 · E4 自�
 | 自举编译器 | `selfhost/` 49 个 `.im`、2,686 行 | `find selfhost -name '*.im'` |
 | 脚本规模 | 仓库 399 个 `.im`（根目录 149 个为回归测试；两条都数**被跟踪**的文件，因为在工作区里走文件系统会把 `website/scratch/.build/` 里的生成物也数进去——2026-11-29 实测那个数在 642 与 406 之间摆动） | `git ls-files '*.im'`（**被跟踪**的，不是工作区里走文件系统——后者会把 `website/scratch/.build/` 的生成物数进去） |
 | 测试注册 | `CMakeLists.txt` 中 `add_test(` 的个数**不写在这里**（它是 `grep -c 'add_test(' CMakeLists.txt` 的读数；**它不等于 `EXP_CTEST`** —— `EXP_CTEST` 是 `tools/gate.sh` 里那个常量，`stage_ctest` 用它断言输出里确有 `0 tests failed out of $EXP_CTEST`，量的是**跑起来的**条数；两者今天相等是巧合，不是约束。历史增量见各 §10.x）。**注册数不是任一平台的实跑数**：注册还受 `INIMERSE_NODE`（`:233` `find_program(INIMERSE_NODE node)`）、`INIMERSE_CLANG`（`:367`，条件为 `:368 if(INIMERSE_CLANG AND NOT WIN32)`）、`INIMERSE_PYTHON`（`:66`）三个**环境**条件裁剪，而它们都不是平台条件，所以平台间的差**无法只由 `CMakeLists.txt` 推出**（这四个行号已在合并树上复核）。Windows 的实测留痕是 `release/051-final` @ `c71ea00`（**导出树 `ab70a71` 与它逐字相同**，两个 sha 都要写）上 `ctest -N` 的 `Total Tests:` **131**（汇总分母 **122**、实跑 **120**；**`122 = 131 − 9`** —— `ctest -N` 印了 131 条 `Test #N:`，其中 9 条带 `(Disabled)` 不进汇总分母，2 条 `***Skipped` 仍在分母里；**`ctest -N` 不检查可执行文件是否存在**，所以它是**注册表读数**、不是实跑数；见 §10.81）。**`131` 就是 Windows 配置出的注册数** —— 它作为 **Windows 读数**的出处是 `docs/RELEASE_0.5.1.md:14`；在 `EXP_CTEST` 记账里的出处是 §10.81 的「计数 131 → 132」（`docs/STATUS.md` §10.81（@ 57ece55 → :3663）），与同一行的 CTest 序号 `#132` 同处一行（`#131` 在同日的另一节 §10.80），**同一个数字在两个语境里是两个角色**（平台注册数 / 记账增量），这正是它容易被读错的原因。**本条不要写成「零命中」**：引用它的每一行都是它的一次出现，写下结论这个动作本身就会让那个计数失效（`docs/AUDIT.md` §1.65 已按此更正） | — |
-| 工具 | `tools/` 226 个条目 | `ls -1 tools \| grep -cv '^tmp'`（**不是** `ls tools \| wc -l`：四个检查器在 `tools/` 里建临时目录，那个读数在两个值之间摆动） |
+| 工具 | `tools/` 227 个条目 | `ls -1 tools \| grep -cv '^tmp'`（**不是** `ls tools \| wc -l`：四个检查器在 `tools/` 里建临时目录，那个读数在两个值之间摆动） |
 | 性能（`sum(1..2000000)`） | 解释器 88 ms = 1.00x · AOT 打包 = 与解释器**等同**（分布中位 **0.98x**） · Wasm MVP 58 ms = 1.51x | [SELFHOST_BENCHMARK.md](archive/SELFHOST_BENCHMARK.md)（**2026-09-29** 的读数，不是本树的） |
 
 ### 2.1 复现命令
@@ -22973,3 +22973,75 @@ claim about the identity of the file it runs from.  `check_self_test_registratio
 -> `51 self-check(s); 51 reached, 0 not run`; `self_test_verdict_audit` ->
 `94/94`.  The three censuses now read one vocabulary, and the shared one
 covers 53 tools.
+
+### 10.308 三个普查的人口，谁也没问过对方
+
+`tools/self_test_flags.py` 让三个普查对「哪些字符串是自检旗标」达成一致。
+但「这个工具算不算有自检」仍是每个普查自己决定的：注册普查问「旗标是自己的
+**或** 它是车辆」，空套件普查问「旗标**或** 有自检函数」，verdict 审计问
+「它注册过吗」。实测三个总体是 51 / 49 / 47。
+
+每个排除都有理由，但**理由没有被写进任何地方**：`ls tools/ | grep -iE
+"census|agree|compare|population"` 找不到一个比较它们的检查器。于是三个数字
+可以不一致，而没有人被要求解释——和 §10.307 的旗标词表分歧同形：同一个问题
+的三个答案，没有一条规则让它们对上。
+
+**新检查器 `tools/check_census_populations.py`**：不要求三个总体相等（它们回答
+不同的问题，要求相等就是错的），而要求**每个差异都被记账**——工具名 + 排除它
+的普查 + 一句理由。它用 `importlib` 导入三个普查，读它们的**真实**总体，不是
+复制它们的规则。
+
+首跑就抓出五个未记账的差异，其中一个是**真缺陷**：
+
+**`tools/gate_attr_readings.py` 的自检从来没人跑过。** 它的 `selftest()` 只在
+`main()` 里 `if args.selftest: return selftest()` 被调用——**argparse 派发**。
+`grep -rn "gate_attr_readings.py --selftest"` 是空的：`tools/gate.sh` 跑的是
+`python3 "$REPO_ROOT/tools/gate_attr_readings.py" --test-dir "$BUILD_DIR"`，
+**不带** `--selftest`；CMakeLists 里也完全没提它。
+
+**但注册普查判它 REACHED**，理由写着「gate.sh:1400 reaches the self-check from
+the measurement path」。根因在 `tools/check_self_test_registration.py` 的
+`dispatch_calls()`：它只把 **`sys.argv` 派发**里的调用排除掉，而 argparse 派发
+（`if args.selftest:`）不在排除范围 ⇒ `called_in_measurement()` 把它当成
+「测量路径调用了自检」。这与 §10.307 的教训同形：**提到 ≠ 接受 ≠ 到达**。
+
+修法是按 **AST 结构**判「这是不是派发」，而不是按 dump 出来的文本找字面量：
+`ast.Compare` 形状（读 `sys.argv` 且含 `--self` 前缀的字符串常量）与
+`ast.Attribute` 形状（`args.<attr>`，且属性名须像自检旗标——`if args.timeout:`
+是测量分支不是派发）。修后普查读数变成 `52 self-check(s); 50 reached, 2 not
+run`，`gate_attr_readings.py` 正确地变成 **NOT-RUN**。
+
+**登记这条到达**：给 `tools/gate_attr_readings.py --selftest` 注册一条 CTest
+（形状 `gate-attr-selftest: cases=5 red=0 green=5`），让那次到达成为真的。
+
+其余四个差异各有理由，记在检查器的表里：`self_test_flags.py` 是**库**（它**指名**
+每一种旗标而不**接收**任何一种）；`z3bounds_selfcheck_pins.py` 是**驱动器**；
+两个普查不能普查自己；`ir_spec.test.py` 是**车辆**；`ref_substitute_guard.py`
+从副本测不了（它的分母对照断言「自己的源在被扫描的分母里」，副本是另一个
+未跟踪的文件）；`dec_mirror_behavior_probe.py` 与 `mir_express.test.py` 的自检
+**从测量路径内部到达**（`main()` 先调 `mutation_selfcheck()`；`--gate` 路径先跑
+`self_check()`），所以它们的注册**不带自检旗标**，而 verdict 审计按旗标找注册，
+于是看不见它们；`ir_spec.py` 是**被 spawn 而非注册**。
+
+**一个自己造成的二义引用。** 我给 `CMakeLists.txt` 追加两条 CTest 让它从 2513
+行长到 2534 行，越过了 2516。而 `docs/BOARD.md:151` 有一句历史指针
+`` `docs/STATUS.md` §10.42（@ 809dc73 → :2516） ``。二义的机制是
+`check_line_refs` 的「持有」判据：**同一行**上出现引用行给出的锚文本，于是
+`CMakeLists.txt:2516` 那一行只要含有那个锚就成了第二个持有者。
+
+先试了改 BOARD 那一行（把 `:2516` 写成「`809dc73` 那棵树的第 2516 行」）：
+二义确实消失了，但 `check_line_refs` 随即报 `cause=citations-shrunk`
+（`citations: 1200 -> 1199`）——**删掉那个引用等于删掉一条 citation**，而引用数
+变小是覆盖面变小，不是债务变小。最后**回退 BOARD，改我自己写的注释**：把
+`CMakeLists.txt:2516` 那行里的 `CMakeLists.txt did not mention it at all` 改成
+`this file did not mention it at all`。引用是**历史记录**、带 sha，本就不该由行号
+承载；让树为它二义的是新加的那一行，不是那句历史记录。
+
+**读数**
+
+- `check_census_populations`: `3 census population(s); every difference between them is accounted for`
+- `check_self_test_registration`: `52 self-check(s); 52 reached, 0 not run`
+- `check_line_refs`: `explicit delta +14 (expect +14), unanchored delta -2, coincidental delta -5, ambiguous delta +0`；`VERDICT|assertions=0|cause=none`
+- `gate_attr_readings --selftest`: `gate-attr-selftest: cases=5 red=0 green=5 -- none`
+- `check_empty_suites --self-test`: `ok (9 cases)`；`check_census_populations --self-test`: `ok (3 cases)`
+- `cmake -S . -B build`: `Total Tests: 268`（`tools/gate.sh` 的 `EXP_CTEST` 与 `docs/BOARD.md` 的 `recon.ctest-count` 同步为 268）
