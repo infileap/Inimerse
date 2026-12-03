@@ -22792,3 +22792,57 @@ folded into the pass column: `aot_mir_cover.test.py` (38 checks),
 case outside its table (zero not reachable), 4 without a case table, 0 not
 measured, 0 unguarded`.  No CTest count moved: the census's regression shape is
 `ok \(8 cases\)` and no tool was added.
+
+## 10.305 the census called four tools NO-TABLE when they had a table
+
+The empty-suites census reported **4 no-table** on `aot_mir_surface.py`,
+`check_reconciliation.py`, `ir_spec.test.py` and `z3bounds_selfcheck_pins.py`
+-- "there is no case table to empty" -- and asked none of them the question
+they answer.  Two of those four were its own table recognition failing, not the
+tools being unmeasured.
+
+**The flag match was a prefix.**  `self_test_flag()` read the tree with
+`"--self-check" in src`, so `--self-check-refusals`
+(`check_inimbc_writer_half.py`) and `--self-check-pins`
+(`z3bounds_selfcheck_pins.py`) were both read as `--self-check`: the probe
+passed a flag the tool never defines.  It now matches a complete token, and a
+tool whose only flag is a longer one is still measured through the token
+pattern.
+
+**The appends regex pinned a name.**  The branch that removes
+`X.append(...)` lines matched only `cases.append`.  `check_reconciliation.py`
+builds its list with `checks.append(...)`, so its table was never emptied and
+the tool was read NO-TABLE -- the same verdict, about a tool that has one.
+The name is now any of the roots the vocabulary recognises.
+
+**The table vocabulary had no `cells`, and the growth was not removed.**
+`aot_mir_surface.py` names its table `cells` and fills it after declaring it
+(`cells += dormant_cells`, then six more).  `cells` is now a root of the
+vocabulary, and a line that extends an emptied table is removed along with the
+empty literal -- otherwise the probe empties the table and the table fills
+itself back up, and the verdict describes a run it did not make.
+
+**The widened census then found three real UNGUARDED tools**, each a self-test
+that reported success from a count of zero:
+
+- `aot_mir_fuzz.py` printed `IR-AOT-MIR-FUZZ-SELFCHECK|checks=0|verdict=PASS`.
+- `aot_mir_surface.py` printed `IR-AOT-MIR-SURFACE-SELFCHECK|checks=0|verdict=PASS`.
+- `check_reconciliation.py` printed `check_reconciliation self-check: ok (0 checks)`.
+
+Each now refuses the verdict when nothing ran: a `checks == 0` guard before the
+verdict line prints FAIL and returns non-zero.  The three tools' **passing
+shapes are unchanged** -- `IR-AOT-MIR-FUZZ-SELFCHECK|checks=12|verdict=PASS`,
+`IR-AOT-MIR-SURFACE-SELFCHECK|checks=33|verdict=PASS`,
+`check_reconciliation self-check: ok (31 checks)`.
+
+**Two tools stay NO-TABLE, and now for reasons that are theirs, not the
+census's.**  `ir_spec.test.py` builds `cases` from a subprocess's stdout with a
+comprehension, so there is no literal table in the file to empty; and
+`z3bounds_selfcheck_pins.py` is a driver that runs the generator's
+`--self-check-pins`, so the table lives in the file it drives.
+
+**Readings.**  `check_empty_suites --self-test` -> `ok (8 cases)`;
+`check_empty_suites` -> `50 suite(s) with a self-test flag; 42 guarded, 6 with
+a case outside its table (zero not reachable), 2 without a case table, 0 not
+measured, 0 unguarded`.  No CTest count moved: the three tools' self-check
+shapes are the ones the tree already pinned.

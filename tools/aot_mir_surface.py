@@ -1202,8 +1202,14 @@ def self_check():
     cells += invariant_cells
     cells += family_cells
     cells += unmasked_cells
+    ran = len(cells)
+    if ran == 0:
+        print("IR-AOT-MIR-SURFACE-SELFCHECK|checks=0|verdict=FAIL")
+        print("IR-AOT-MIR-SURFACE-SELFCHECK|what=no-checks-ran|got=zero"
+              "|want=nonzero|WRONG")
+        return 1
     print("IR-AOT-MIR-SURFACE-SELFCHECK|checks=%d|verdict=%s"
-          % (len(cells), "PASS" if ok else "FAIL"))
+          % (ran, "PASS" if ok else "FAIL"))
     return 0 if ok else 1
 
 def main():

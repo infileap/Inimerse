@@ -701,8 +701,14 @@ def self_check():
               % (what, detail, "ok" if hit else "WRONG"))
         ok &= hit
     print("IR-AOT-MIR-FUZZ-SELFCHECK|declared=%s" % ",".join(FAMILIES))
+    ran = len(cells) + len(fam_cells)
+    if ran == 0:
+        print("IR-AOT-MIR-FUZZ-SELFCHECK|checks=0|verdict=FAIL")
+        print("IR-AOT-MIR-FUZZ-SELFCHECK|what=no-checks-ran|got=zero"
+              "|want=nonzero|WRONG")
+        return 1
     print("IR-AOT-MIR-FUZZ-SELFCHECK|checks=%d|verdict=%s"
-          % (len(cells) + len(fam_cells), "PASS" if ok else "FAIL"))
+          % (ran, "PASS" if ok else "FAIL"))
     return 0 if ok else 1
 
 

@@ -64,6 +64,7 @@ TOOLS = REPO_ROOT / "tools"
 CASE_LIST = re.compile(
     r"^(\s*)(\w*(?:[Cc][Aa][Ss][Ee][Ss]|[Tt][Ee][Ss][Tt][Ss]|"
     r"[Ss][Uu][Ii][Tt][Ee]|[Cc][Hh][Ee][Cc][Kk][Ss]|"
+    r"[Cc][Ee][Ll][Ll][Ss]|"
     # `SELFTEST_*` is a fourth spelling of the same thing, and a type
     # annotation between the name and the `=` is a fifth shape of the same
     # assignment.  Without either, a suite whose tables are named
@@ -73,6 +74,9 @@ CASE_LIST = re.compile(
     # at all, so the census asks it the counter question instead of the table
     # question, freezes a counter its count never reads, and reports a detail
     # (`cases=10`) that does not describe the run it measured.
+    # `cells` is a sixth: measured 2026-12-03, `aot_mir_surface.py` names its
+    # table `cells` and grows it with `+=`; without it the census reports
+    # NO-TABLE about a tool that has one.
     r"[Ss][Ee][Ll][Ff][Tt][Ee][Ss][Tt])\w*)((?:\s*:\s*[^=\n]*?)?)\s*=\s*\[(.*?)^\1\]",
     re.S | re.M,
 )
@@ -100,6 +104,10 @@ UNMEASURED_FROM_A_COPY = {
 }
 
 
+SELF_TEST_FLAG_TOKEN = re.compile(
+    r"(?<![\w-])--self(?:[-_]test|[-_]check)(?:-\w+)?")
+
+
 def self_test_flag(src: str) -> str:
     """The flag this tool's self-check is reached by, or "" if it has none.
 
@@ -114,14 +122,20 @@ def self_test_flag(src: str) -> str:
     compiler-side checks) carry only `--self-check`, and the census's
     two-spelling rule never asked any of them the question it answers -- so
     their "0 unguarded" was a green over a population it did not measure.
+
+    The match is a **complete token**, not a prefix.  Two flags in this tree
+    are longer than the spelling they contain -- `--self-check-refusals`
+    (`check_inimbc_writer_half.py`) and `--self-check-pins`
+    (`z3bounds_selfcheck_pins.py`) -- and a prefix match read both as
+    `--self-check`, so the probe passed a flag the tool never defines.  A tool
+    whose only flag is a longer one is still measured, through the token
+    pattern.
     """
-    if "--self-test" in src:
-        return "--self-test"
-    if "--selftest" in src:
-        return "--selftest"
-    if "--self-check" in src:
-        return "--self-check"
-    return ""
+    for flag in ("--self-test", "--selftest", "--self-check"):
+        if re.search(r"(?<![\w-])" + re.escape(flag) + r"(?![\w-])", src):
+            return flag
+    match = SELF_TEST_FLAG_TOKEN.search(src)
+    return match.group(0) if match else ""
 
 
 def tracked_names() -> set[str]:
@@ -263,7 +277,14 @@ def probe(path: Path, frozen_timeout: int = 120) -> dict:
     found = [f for f in CASE_LIST.findall(src) if f[1] in iterated]
     if not found:
         found = CASE_LIST.findall(src)
-    appends = re.findall(r"^\s*cases\.append\(.*?\)\s*$", src, re.M)
+    # The name is not pinned to `cases`: the tree names its list `checks`
+    # (`check_reconciliation.py`, measured 2026-12-03), and the appends branch
+    # used to recognise only `cases.append`, so a suite that builds its list
+    # by appending under a different name was reported NO-TABLE -- the same
+    # verdict, about a tool that has a table.
+    appends = re.findall(
+        r"^\s*(?:cases|tests|suites|checks|selftest\w*)\.append\(.*?\)\s*$",
+        src, re.M)
     if not found and not appends:
         # A self-test that counts with an explicit counter has no table to
         # empty -- the zero it must catch is "no assertion ran", not "an
@@ -320,6 +341,14 @@ def probe(path: Path, frozen_timeout: int = 120) -> dict:
             f"{indent}{name}{annotation} = [{body}{indent}]",
             f"{indent}{name}{annotation} = []", 1
         )
+    # A table may be grown after it is declared (`cells += dormant_cells`,
+    # measured 2026-12-03 in `aot_mir_surface.py`).  Emptying the literal alone
+    # leaves the growth to refill it, so a line that extends an emptied table
+    # is removed too -- otherwise the probe empties the table and the table
+    # fills itself back up, and the verdict describes a run it did not make.
+    for _indent, name, _annotation, _body in found:
+        empty = re.sub(r"^[ \t]*" + re.escape(name) + r" \+= .*$", "",
+                       empty, flags=re.M)
     r = run_copy(empty, path, flag, env)
     # A tool may keep a case outside its table.  Then emptying the table still
     # runs that case, and exit 0 is correct -- so the question is not only the

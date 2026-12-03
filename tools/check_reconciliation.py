@@ -421,6 +421,10 @@ def self_check():
         # harness passed while exit was 1 -- one of the two had to go
         print("FAIL -- %d of %d checks failed" % (len(failed), len(checks)))
         return 1
+    if not checks:
+        print("check_reconciliation self-check: FAIL -- 0 of 0 checks ran, "
+              "and the verdict would still have been printed")
+        return 1
     print("check_reconciliation self-check: ok (%d checks)" % len(checks))
     return 0
 
