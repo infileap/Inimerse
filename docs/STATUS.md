@@ -23100,3 +23100,58 @@ self-check (selftest) and no registered test reaches it`。
 - `check_self_test_registration --self-test`: `ok (7 cases)`
 - `cmake -S . -B build`: `Total Tests: 269`（`tools/gate.sh` 的 `EXP_CTEST` 与
   `docs/BOARD.md` 的 `recon.ctest-count` 同步为 269）
+
+### 10.310 排除表的理由，从散文变成可核对的声明
+
+**问题。** 人口比较器（`tools/check_census_populations.py`）的排除表
+`EXCLUSIONS` 里，每条理由都写了「哪个普查含它、哪个排除它」。但**没有任何东西
+核对那句话与实际人口是否一致**。它核对两件事：词表里有、普查不全数的工具若不在
+排除表里 ⇒ 报问题；过期排除（排除表里的工具每个普查都在数）⇒ 报问题。
+
+**实测。** 让 `check_empty_suites.py` 的理由改成
+「the verdict-audit census cannot be its own evidence」——**名字指错的普查**，
+而它实际被 registration 与 verdict-audit 两个普查数——检查器**仍报绿**。
+一句可核对的假话无人问。
+
+**修法。** 排除表现在带一份**结构化声明** `EXCLUDES_BY`：每个排除条目声明
+「谁跳它」（`skips registration` / `skips empty-suites` / `skips verdict-audit` /
+`skips empty-suites and verdict-audit` / `skips all`）。新增的 `reason_claims()`
+对每条排除核对三件事：
+
+1. 声明必须存在，且名出至少一个普查；
+2. **声明的普查集合必须等于测量出的跳过集合**（`[name for name in pops if tool not in pops[name]]`，
+   固定顺序 `registration, empty-suites, verdict-audit`）；
+3. 理由散文必须在**说跳过的句子**里提到该普查（按句子切分，句子含 `skip` 且含普查名）。
+
+第 3 条一开始写成「只要散文**提到**该普查就算」，mutation（把
+`The verdict audit skips it` 改成 `It is skipped`）**没被抓到**，因为同一段别处
+也提到该普查、只是说了别的角色。按句子切分、只在**说跳过的句子**里找，才咬住。
+
+**顺手补上的方向。** `accounted_differences()` 只做一个方向：词表里有、普查不全数。
+**反向方向**——普查数了、词表没看见的工具——以前没有被检查，**只是碰巧为空**。
+新增 `unmeasured_by_the_vocabulary()` 问这个方向：某普查数了、词表没看见，说明
+词表漏了它，或该普查用了一套词表没有的规则，而**没有任何排除能记账**。
+
+**自检从 3 条变 8 条**：新增 `probe_claim` 三条（理由没名任何普查 ⇒ problems、
+名错的普查 ⇒ problems、名对的普查 ⇒ none），以及反向方向两条
+（普查数了词表没看见的 ⇒ problems、只数词表看见的 ⇒ none）。
+
+**变异验证（两个方向都会咬）**：把 `EXCLUDES_BY` 里
+`dec_mirror_behavior_probe.py` 的声明改成 `skips empty-suites`（实为
+verdict-audit）⇒ `is excluded because empty-suites skips it, but the measurement
+says verdict-audit` + `the claim says empty-suites skips it, but the reason never
+says that empty-suite skips it`，rc=1。把理由里的跳过句去掉 ⇒
+`the claim says verdict-audit skips it, but the reason never says that verdict
+audit skips it`，rc=1。改回 ⇒ 绿。
+
+**读数**
+
+- `check_census_populations`: `3 census population(s); every difference between
+  them is accounted for`；`--self-test`: `ok (8 cases)`
+- `check_self_test_registration`: `52 self-check(s); 52 reached, 0 not run`
+- `check_empty_suites`: `49 suite(s) with a self-test flag; 48 guarded, 1 not
+  reachable, 0 without a case table, 0 not measured, 0 unguarded`；
+  `--self-test`: `ok (9 cases)`
+- `self_test_verdict_audit`: `98/98 check(s) passed`（20 shape note）
+- `check_word_refs`: `file-no-tree=87|baseline=87|verdict=PASS`
+- `ctest`: `Total Tests: 269`（本轮未新增测试，故计数不变）

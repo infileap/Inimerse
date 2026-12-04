@@ -2540,5 +2540,5 @@ set_tests_properties(census_populations_regression PROPERTIES WORKING_DIRECTORY 
 # call is (a call to a runner this file defines), and it reports the tool
 # NOT-RUN.  This registration makes the reach true.
 add_test(NAME census_populations_selfcheck
-         COMMAND ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/gated_run.py --shape "check_census_populations --self-test: ok \\(3 cases\\)" --exit 0 -- ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/check_census_populations.py --self-test)
+         COMMAND ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/gated_run.py --shape "check_census_populations --self-test: ok \\(8 cases\\)" --exit 0 -- ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/check_census_populations.py --self-test)
 set_tests_properties(census_populations_selfcheck PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR} TIMEOUT 120 LABELS "docs;regression")
