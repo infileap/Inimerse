@@ -23045,3 +23045,58 @@ run`，`gate_attr_readings.py` 正确地变成 **NOT-RUN**。
 - `gate_attr_readings --selftest`: `gate-attr-selftest: cases=5 red=0 green=5 -- none`
 - `check_empty_suites --self-test`: `ok (9 cases)`；`check_census_populations --self-test`: `ok (3 cases)`
 - `cmake -S . -B build`: `Total Tests: 268`（`tools/gate.sh` 的 `EXP_CTEST` 与 `docs/BOARD.md` 的 `recon.ctest-count` 同步为 268）
+
+### 10.309 一个「说自己跑了自己」的普查，被它自己的读法骗了
+
+**问题。** 注册普查（`tools/check_self_test_registration.py`）报
+`tools/check_census_populations.py` 的自检是
+`runs the self-check flag from inside itself`——**它自己跑了自己的自检**。
+但那个工具注册的 CTest 是**不带旗标**跑的（`--shape ... -- python3
+tools/check_census_populations.py`，没有 `--self-test`），而树里没有任何别的东西
+用 `--self-test` 跑它。它的 `--self-test` 分支**从来没有被走到过**。
+
+这和上一节修掉的 `tools/gate_attr_readings.py` 是同一个形状：普查报了一次
+**没有发生过的到达**。上一节的根因是「派发」被算成了测量路径；这一节的根因
+是**另一种**。
+
+**根因。** 普查判断「这个工具 spawn 了带自检旗标的进程」时，问的问题是
+「这个调用里有没有一个**含有**自检旗标的字符串」。这个问法太宽：
+
+- `ap.add_argument("--self-test", action="store_true")` 是**声明**，不跑任何东西；
+- `print("check_census_populations --self-test: FAIL -- no cases")` 是**消息**，
+  不跑任何东西；
+- `textwrap.dedent("...")` 里**引述**一个带该旗标的工具，也不跑任何东西。
+
+而**真正的 spawn** 长这样（`tools/ir_spec.test.py`）：文件里**自己定义**一个
+跑进程的函数（`def run(*args): return subprocess.run([...])`），然后
+`run("--self-check")`。**定义**是把 spawn 与提及分开的那个东西。
+
+**修法。** 普查现在问**这个调用是什么**：
+
+1. 被调者必须是**这个文件自己定义的**名字；
+2. 那个定义必须**真的起进程**（函数体里有 `subprocess.run` / `Popen` /
+   `call` / `check_output`，或 `os.system` / `os.exec*`）；
+3. 旗标必须是**传给它的参数**。
+
+修后 `spawns_self_check` 只在 `tools/ir_spec.test.py` 上还响；那个比较器读作
+空数组，普查随之报 `MISSED|check_census_populations.py|the tool has a
+self-check (selftest) and no registered test reaches it`。
+
+**让到达成为真的。** 普查说没人跑它之后，`tools/check_census_populations.py`
+的自检被注册成一条 CTest（`census_populations_selfcheck`）。它本来就有 3 条
+对照（无理由的差异、有理由的差异、过期排除），但**从来没被跑过**——现在跑，
+形状钉住 `ok (3 cases)`。
+
+**普查自己的自检也补了一条对照**：一个**只提到**旗标的工具（声明 + 一条消息），
+注册时**不带旗标**，必须读作 `NOT-RUN`。这条对照在修之前会读到 `REACHED`——
+它就是这次缺陷的形状。自检从 6 条变 **7 条**，`tools/check_self_test_registration.py`
+的 CTest 形状同步为 `ok (7 cases)`。
+
+**读数**
+
+- `check_self_test_registration`: `52 self-check(s); 51 reached, 1 not run`
+  （那 1 个是 `check_census_populations.py`，注册后变回 52 reached）
+- `check_census_populations --self-test`: `ok (3 cases)`
+- `check_self_test_registration --self-test`: `ok (7 cases)`
+- `cmake -S . -B build`: `Total Tests: 269`（`tools/gate.sh` 的 `EXP_CTEST` 与
+  `docs/BOARD.md` 的 `recon.ctest-count` 同步为 269）

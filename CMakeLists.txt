@@ -2484,7 +2484,7 @@ add_test(NAME self_test_registration_regression
          COMMAND ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/check_self_test_registration.py)
 set_tests_properties(self_test_registration_regression PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR} TIMEOUT 300 LABELS "docs;regression")
 add_test(NAME self_test_registration_selfcheck
-         COMMAND ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/gated_run.py --shape "check_self_test_registration --self-test: ok \\(6 cases\\)" --exit 0 -- ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/check_self_test_registration.py --self-test)
+         COMMAND ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/gated_run.py --shape "check_self_test_registration --self-test: ok \\(7 cases\\)" --exit 0 -- ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/check_self_test_registration.py --self-test)
 set_tests_properties(self_test_registration_selfcheck PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR} TIMEOUT 120 LABELS "docs;regression")
 
 # tools/check_obs_ledger.py reads the ledger above the ceiling constant in
@@ -2532,3 +2532,13 @@ set_tests_properties(gate_attr_readings_selfcheck PROPERTIES WORKING_DIRECTORY $
 add_test(NAME census_populations_regression
          COMMAND ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/gated_run.py --shape "check_census_populations: 3 census population" --exit 0 -- ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/check_census_populations.py)
 set_tests_properties(census_populations_regression PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR} TIMEOUT 300 LABELS "docs;regression")
+# The population checker's own self-check.  It was never registered, so
+# nothing in the tree ran it -- and the registration census reported its
+# self-check as "runs the self-check flag from inside itself", which was
+# false: the census read the tool's `add_argument("--self-test")` and the
+# text of its failure message as a spawn.  The census now asks what the
+# call is (a call to a runner this file defines), and it reports the tool
+# NOT-RUN.  This registration makes the reach true.
+add_test(NAME census_populations_selfcheck
+         COMMAND ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/gated_run.py --shape "check_census_populations --self-test: ok \\(3 cases\\)" --exit 0 -- ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/check_census_populations.py --self-test)
+set_tests_properties(census_populations_selfcheck PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR} TIMEOUT 120 LABELS "docs;regression")

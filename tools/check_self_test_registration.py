@@ -333,11 +333,36 @@ def spawns_self_check(src: str) -> list:
     it runs tools/ir_spec.py --self-check as its own first step.  The
     self-check is reached, but across a process boundary, so the census
     has to follow the spawn to see it.
+
+    A spawn is a CALL TO A RUNNER -- a function this file defines, whose
+    body starts a process -- with the self-check flag as an argument.
+    Measured 2026-12-04 (§10.308): the old reader asked only "is there a
+    string in this call that CONTAINS a self-check flag?".  That is true
+    of an `add_argument("--self-check", ...)` DECLARATION, of a
+    `print("... --self-test: FAIL -- no cases")` MESSAGE, and of a
+    `textwrap.dedent` STRING THAT QUOTES a tool that takes the flag --
+    none of which runs anything.  The reader answered "yes" for
+    `tools/check_census_populations.py`, and the census reported its
+    self-check "runs the self-check flag from inside itself".  It does
+    not: the registered test runs the tool WITHOUT the flag, and the
+    tool's `--self-test` branch is never taken by anything in the tree.
+    The census reported a reach that did not happen -- the same shape as
+    the false REACHED §10.308 found for `tools/gate_attr_readings.py`.
+
+    So the reader asks what the call is: the callee must be a NAME that
+    this file DEFINES, and the flag must be an ARGUMENT to it.  A
+    definition is what separates a spawn from a mention.
     """
     out = []
     tree = parse_tree(src)
+    runners = _local_runners(tree)
     for node in ast.walk(tree):
         if not isinstance(node, ast.Call):
+            continue
+        func = node.func
+        if not isinstance(func, ast.Name):
+            continue
+        if func.id not in runners:
             continue
         for arg in list(node.args) + [k.value for k in node.keywords]:
             if not isinstance(arg, ast.Constant):
@@ -348,6 +373,37 @@ def spawns_self_check(src: str) -> list:
                                                 "--self-check-refusals")):
                 continue
             out.append(arg.value)
+    return out
+
+
+def _local_runners(tree) -> set:
+    """The names this file defines that start a process.
+
+    A runner is a function whose body calls `subprocess.run`,
+    `subprocess.Popen`, `subprocess.call`, `os.system` or `os.exec*`.
+    Anything else -- a helper that only formats a string, an
+    `add_argument` declaration, a `print` -- is not a way to run
+    anything, and a flag mentioned inside it does not run the flag.
+    """
+    out = set()
+    for node in ast.walk(tree):
+        if not isinstance(node, ast.FunctionDef):
+            continue
+        for inner in ast.walk(node):
+            if not isinstance(inner, ast.Call):
+                continue
+            func = inner.func
+            if isinstance(func, ast.Attribute):
+                base = func.value
+                name = func.attr
+                if (isinstance(base, ast.Name) and base.id == "subprocess"
+                        and name in ("run", "Popen", "call", "check_output")):
+                    out.add(node.name)
+                elif (isinstance(base, ast.Name) and base.id == "os"
+                      and name.startswith(("system", "exec"))):
+                    out.add(node.name)
+            elif isinstance(func, ast.Name) and func.id == "system":
+                out.add(node.name)
     return out
 
 
@@ -538,6 +594,13 @@ def selftest() -> int:
         'add_test(NAME other\n'
         '         COMMAND python3 tools/other.py)\n'
         'set_tests_properties(other PROPERTIES LABELS "x")\n')
+    # The tool is registered, but the registration passes NO flag -- the
+    # shape of tools/check_census_populations.py, whose registered test
+    # runs it bare.
+    CMAKE_NO_FLAG = (
+        'add_test(NAME probe_regression\n'
+        '         COMMAND python3 tools/probe.py)\n'
+        'set_tests_properties(probe_regression PROPERTIES LABELS "x")\n')
 
     probe("a self-check reached by the flag", "REACHED",
           SRC_DIRECT, CMAKE_DIRECT)
@@ -571,6 +634,22 @@ def selftest() -> int:
         """)
     probe("a vehicle that is not registered reaches nothing", "NOT-RUN",
           SRC_SPAWNER, CMAKE_NONE)
+    # A tool that NAMES the flag without RUNNING it: it declares the flag
+    # and prints a message about it, and the census used to read both as
+    # a spawn.  Measured 2026-12-04 (§10.308): that is how
+    # tools/check_census_populations.py was reported as running its own
+    # self-check, when its registered test passes no flag at all.  A
+    # declaration is not a call, and a message is not a call.
+    SRC_NAMES_ONLY = textwrap.dedent(
+        """\
+        import argparse
+        def main():
+            ap = argparse.ArgumentParser()
+            ap.add_argument("--self-test", action="store_true")
+            print("probe --self-test: FAIL -- no cases")
+        """)
+    probe("a tool that only NAMES the flag runs nothing", "NOT-RUN",
+          SRC_NAMES_ONLY, CMAKE_NO_FLAG)
 
     if not cases:
         print("check_self_test_registration --self-test: FAIL -- no cases",
