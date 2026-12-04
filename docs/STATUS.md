@@ -22999,7 +22999,7 @@ covers 53 tools.
 `python3 "$REPO_ROOT/tools/gate_attr_readings.py" --test-dir "$BUILD_DIR"`，
 **不带** `--selftest`；CMakeLists 里也完全没提它。
 
-**但注册普查判它 REACHED**，理由写着「gate.sh:1400 reaches the self-check from
+**但注册普查判它 REACHED**，理由写着「gate.sh 的测量路径 reaches the self-check from
 the measurement path」。根因在 `tools/check_self_test_registration.py` 的
 `dispatch_calls()`：它只把 **`sys.argv` 派发**里的调用排除掉，而 argparse 派发
 （`if args.selftest:`）不在排除范围 ⇒ `called_in_measurement()` 把它当成
@@ -23023,17 +23023,17 @@ run`，`gate_attr_readings.py` 正确地变成 **NOT-RUN**。
 `self_check()`），所以它们的注册**不带自检旗标**，而 verdict 审计按旗标找注册，
 于是看不见它们；`ir_spec.py` 是**被 spawn 而非注册**。
 
-**一个自己造成的二义引用。** 我给 `CMakeLists.txt` 追加两条 CTest 让它从 2513
-行长到 2534 行，越过了 2516。而 `docs/BOARD.md:151` 有一句历史指针
-`` `docs/STATUS.md` §10.42（@ 809dc73 → :2516） ``。二义的机制是
-`check_line_refs` 的「持有」判据：**同一行**上出现引用行给出的锚文本，于是
-`CMakeLists.txt:2516` 那一行只要含有那个锚就成了第二个持有者。
+**一个自己造成的二义引用。** 我给 `CMakeLists.txt` 追加两条 CTest 让它长过 2516
+行。而 `docs/BOARD.md` 里有一句历史指针，指向 `docs/STATUS.md` §10.42 写下的那棵树上
+的第 2516 行。二义的机制是 `check_line_refs` 的「持有」判据：**同一行**上出现引用行
+给出的锚文本，于是 `CMakeLists.txt` 落在 2516 上的那一行只要含有那个锚，就成了
+第二个持有者。
 
-先试了改 BOARD 那一行（把 `:2516` 写成「`809dc73` 那棵树的第 2516 行」）：
+先试了改 BOARD 那一行（把那个行号写成「那棵树的第 2516 行」）：
 二义确实消失了，但 `check_line_refs` 随即报 `cause=citations-shrunk`
 （`citations: 1200 -> 1199`）——**删掉那个引用等于删掉一条 citation**，而引用数
 变小是覆盖面变小，不是债务变小。最后**回退 BOARD，改我自己写的注释**：把
-`CMakeLists.txt:2516` 那行里的 `CMakeLists.txt did not mention it at all` 改成
+`CMakeLists.txt` 那一行里的 `CMakeLists.txt did not mention it at all` 改成
 `this file did not mention it at all`。引用是**历史记录**、带 sha，本就不该由行号
 承载；让树为它二义的是新加的那一行，不是那句历史记录。
 

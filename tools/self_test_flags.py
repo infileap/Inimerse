@@ -34,6 +34,7 @@ way -- by dispatch shape, by registration, by the argument parser.  This
 module only answers "is this string a self-check flag at all", so that the
 three agree on the population before they disagree about the verdict.
 """
+import ast
 import re
 
 # A flag that names a self-check: `--self-test`, `--selftest`,
@@ -90,15 +91,56 @@ def own_flag(src: str) -> str:
     looks for either.  Neither accepts the other one: asked with a flag it
     does not define, a tool refuses the argument and exits non-zero, and a
     probe would have measured its argument parser instead of its zero guard.
+
+    The scan is over the SYNTAX TREE, not the text.  Measured 2026-12-04
+    (§10.308): a docstring in `tools/check_self_test_registration.py`
+    QUOTED the shape it was describing -- `ap.add_argument("--selftest", ...)`
+    -- and a text scan read that quotation as a declaration.  The tool
+    accepts `--self-test`; the reader answered `--selftest`; the census
+    asked the tool for a flag it refuses, the copy exited 2 on its argument
+    parser, and the census reported NOT-MEASURED with the reason "did not
+    pass their own self-test".  A quotation of a shape is not an instance of
+    it, and only the tree can tell them apart.
     """
-    for m in re.finditer(
-            r"add_argument\(\s*['\"](" + SELF_CHECK_FLAG.pattern + r")['\"]", src):
-        return m.group(1)
-    for m in re.finditer(
-            r"['\"](" + SELF_CHECK_FLAG.pattern + r")['\"]\s+in\s+"
-            r"(?:sys\.argv|argv|args)\b", src):
-        return m.group(1)
-    return ""
+    try:
+        tree = ast.parse(src)
+    except SyntaxError:
+        return ""
+    found = []
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Call):
+            func = node.func
+            if getattr(func, "attr", None) != "add_argument":
+                continue
+            for arg in node.args:
+                if (isinstance(arg, ast.Constant)
+                        and isinstance(arg.value, str)
+                        and SELF_CHECK_FLAG.fullmatch(arg.value)):
+                    found.append((node.lineno, arg.value))
+                    break
+        elif isinstance(node, ast.Compare):
+            # `if '--self-check' in args:` and `if '--self-check' in
+            # sys.argv:` are the same dispatch written two ways -- the
+            # tree does both (`tools/check_line_refs.py` binds
+            # `args = sys.argv[1:]` first).  What makes it a dispatch is
+            # that a self-check FLAG LITERAL is tested for membership in
+            # some variable, so the test has to be `in`, and both sides
+            # have to look like that shape.
+            if not any(isinstance(op, ast.In) for op in node.ops):
+                continue
+            variable = any(isinstance(n, (ast.Name, ast.Attribute, ast.Subscript))
+                           for n in ast.walk(node))
+            if not variable:
+                continue
+            for n in ast.walk(node):
+                if (isinstance(n, ast.Constant)
+                        and isinstance(n.value, str)
+                        and SELF_CHECK_FLAG.fullmatch(n.value)):
+                    found.append((getattr(node, "lineno", 0), n.value))
+                    break
+    if not found:
+        return ""
+    return min(found)[1]
 
 
 def has_self_check_function(src: str) -> bool:
