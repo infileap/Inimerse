@@ -2538,7 +2538,10 @@ set_tests_properties(census_populations_regression PROPERTIES WORKING_DIRECTORY 
 # false: the census read the tool's `add_argument("--self-test")` and the
 # text of its failure message as a spawn.  The census now asks what the
 # call is (a call to a runner this file defines), and it reports the tool
-# NOT-RUN.  This registration makes the reach true.
+# NOT-RUN.  This registration makes the reach true.  Its self-check grew
+# two more controls on 2026-12-05 (§10.311): the claim reader must refuse
+# a claim it cannot parse, and an exclusion must be about a tool the
+# shared vocabulary actually sees a self-check in.
 add_test(NAME census_populations_selfcheck
-         COMMAND ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/gated_run.py --shape "check_census_populations --self-test: ok \\(8 cases\\)" --exit 0 -- ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/check_census_populations.py --self-test)
+         COMMAND ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/gated_run.py --shape "check_census_populations --self-test: ok \\(10 cases\\)" --exit 0 -- ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/check_census_populations.py --self-test)
 set_tests_properties(census_populations_selfcheck PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR} TIMEOUT 120 LABELS "docs;regression")

@@ -28,6 +28,13 @@ and nothing said they had to agree, which is the same shape as the
 disagreement §10.307 found between three flag vocabularies: three answers
 to one question, and no rule to make them match.
 
+Re-measured 2026-12-05 (§10.311): the three populations are 52, 49 and
+49, and the reading above is kept as the measurement it was made on
+rather than rewritten to the number it has since become.  The checker
+measures the populations on every run; it does not measure its own
+docstring, which is why this number is a date and a section, and not a
+rule.
+
 So this checker asks the difference the other way round.  It does not
 demand that the populations be EQUAL -- they are answering different
 questions, and a checker that demanded equality would be wrong.  It
@@ -78,9 +85,12 @@ import self_test_flags as F  # noqa: E402
 # So the table says which census it means, in a form the checker can
 # read, and the checker reads it.  `CENSUS-NAMES` are the words a reason
 # uses to name a census; `EXCLUDES_BY` is what the reason says about that
-# census -- "skips" (the census does not count the tool) or "counts" (the
-# census counts it, and the tool is excluded from the comparison for
-# another reason).
+# census -- the word `skips`, then the censuses that do not count the
+# tool.  A claim is read by FORM and refused when it is not in that form
+# (Measured 2026-12-05, §10.311: the table's docstring once named a
+# second verb, "counts", that the reader did not implement, and a claim
+# in that form would have been read as the claim it looked like and
+# reported as saying "skips").
 EXCLUDES_BY = {
     "self_test_flags.py": "skips all",
     "z3bounds_selfcheck_pins.py": "skips all",
@@ -271,6 +281,15 @@ def reason_claims(pops: dict, vocab: set, exclusions: dict = None) -> list:
     A tool that every census counts is not excluded by anybody, and one
     that no census counts is excluded by all of them -- those are facts
     about the populations, and the table has to agree with them.
+
+    Two more facts the table has to agree with, added 2026-12-05 (§10.311):
+    the claim must be in a form the reader can parse (it is read by form,
+    and a claim in an unreadable form is refused rather than guessed at),
+    and the tool it is about must have a self-check for the exclusion to
+    excuse -- so a tool the shared vocabulary does not see is reported.
+    The `vocab` parameter was declared before this and never read, which
+    is how the second case went unreported; on this tree every entry is
+    in the vocabulary, so the gap was empty by luck, not by rule.
     """
     if exclusions is None:
         exclusions = EXCLUSIONS
@@ -282,7 +301,25 @@ def reason_claims(pops: dict, vocab: set, exclusions: dict = None) -> list:
                 "%s is excluded but no census is named as the one skipping "
                 "it, so the claim cannot be checked" % tool)
             continue
+        # The vocabulary is what decides that a tool HAS a self-check at
+        # all, so an exclusion for a tool it does not see is an entry
+        # about a self-check nobody can find, and it excuses nothing.
+        # The parameter was declared and never read, so this case went
+        # unreported; on this tree every entry is in the vocabulary, so
+        # the gap was empty by luck, not by rule.
+        if tool not in vocab:
+            problems.append(
+                "%s is listed as an exclusion but the shared vocabulary "
+                "does not see a self-check in it, so there is nothing to "
+                "excuse" % tool)
+            continue
         wanted = _claimed_censuses(claim)
+        if wanted is None:
+            problems.append(
+                "%s is excluded by a claim (%r) that is not in a form the "
+                "reader can parse, so the claim cannot be checked"
+                % (tool, claim))
+            continue
         if not wanted:
             problems.append(
                 "%s is excluded but its claim names no census" % tool)
@@ -340,15 +377,40 @@ def _prose_skips(text: str, name: str) -> bool:
     return False
 
 
-def _claimed_censuses(claim: str) -> list:
-    """The censuses a claim says skip the tool."""
-    if "skips all" in claim:
-        return ["registration", "empty-suites", "verdict-audit"]
-    out = []
-    for name in ("registration", "empty-suites", "verdict-audit"):
-        if name in claim:
-            out.append(name)
-    return out
+def _claimed_censuses(claim: str):
+    """The censuses a claim says skip the tool, or None if unreadable.
+
+    A claim is read by FORM, not by the names it contains.  The first
+    version asked "does this claim contain a census name?" and answered
+    with the names it found -- so a claim it could not parse was read as
+    the claim it looked like.  The table's own docstring names a second
+    verb ("counts": the census counts the tool and it is excluded for
+    another reason), and a claim in that form would have been reported
+    as saying "skips", with a message that said the claim says skips
+    when it says the opposite.  A reader that guesses is not a reader.
+
+    So the claim is parsed: the word `skips`, then a list of census
+    names joined by `and`, or `all`.  Anything else is refused, and the
+    caller reports that the claim is not in a form it can read.
+
+    Returns None when the claim is not readable at all, and [] when it
+    is readable but names no census.
+    """
+    NAMES = ("registration", "empty-suites", "verdict-audit")
+    claim = claim.strip().lower()
+    if claim == "skips all":
+        return list(NAMES)
+    parts = claim.split()
+    if not parts or parts[0] != "skips":
+        return None
+    names = []
+    for part in parts[1:]:
+        if part == "and":
+            continue
+        if part not in NAMES or part in names:
+            return None
+        names.append(part)
+    return names
 
 
 def unmeasured_by_the_vocabulary(pops: dict, vocab: set) -> list:
@@ -417,11 +479,12 @@ def selftest() -> int:
                 "verdict-audit": {"a.py", "b.py"}}
 
     def probe_claim(label: str, want: str, pops: dict, tool: str,
-                    reason: str, claim: str) -> None:
+                    reason: str, claim: str, vocab: set = None) -> None:
         saved = EXCLUDES_BY.get(tool)
         EXCLUDES_BY[tool] = claim
         try:
-            got = reason_claims(pops, {tool}, {tool: reason})
+            got = reason_claims(pops, vocab if vocab is not None else {tool},
+                                {tool: reason})
         finally:
             if saved is None:
                 EXCLUDES_BY.pop(tool, None)
@@ -441,6 +504,22 @@ def selftest() -> int:
     probe_claim("a reason that names the right census", "none", POP_SKIP,
                 "b.py", "the empty-suite census skips b.py",
                 "skips empty-suites")
+    # The reader parses a claim by form, so a claim in a form it does not
+    # implement must be REFUSED, not read as the claim it looks like.
+    # The reason names the censuses the measurement says skip the tool,
+    # so the prose check passes and the ONLY thing this control can catch
+    # is the parse: a reason that also failed would mask it, which is how
+    # this control first read green under a reader that guessed.
+    probe_claim("a claim the reader cannot parse", "problems", POP_SKIP,
+                "b.py", "the empty-suite census skips b.py",
+                "counts empty-suites")
+    # And an exclusion is an entry about a tool's self-check: a tool the
+    # vocabulary does not see has no self-check for the entry to excuse.
+    # Same discipline: the claim and the reason both match the
+    # measurement, so this control can only be caught by the vocabulary.
+    probe_claim("an exclusion whose tool the vocabulary does not see",
+                "problems", POP_SKIP, "b.py", "the empty-suite census skips b.py",
+                "skips empty-suites", vocab=set())
 
     # The second check is the reverse direction, and it was empty on
     # this tree.  A check that has only ever been seen green is one nobody
