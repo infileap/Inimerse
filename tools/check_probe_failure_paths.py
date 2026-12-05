@@ -73,7 +73,9 @@ from __future__ import annotations
 import glob
 import os
 import re
+import shutil
 import sys
+import tempfile
 
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
@@ -182,7 +184,12 @@ def audit(root: str = REPO_ROOT) -> tuple[list[dict], list[str]]:
 
 
 def self_test() -> int:
-    """Six controls, each one a claim this file makes."""
+    """Eight controls, each one a claim this file makes.
+
+    Six judge the classifier on hand-written sources; two exercise the READER
+    on a known tree, because a self-test that only tests the judgement cannot
+    tell a reader that stopped reading from a tree with nothing in it.
+    """
     cases = [
         (
             "a counter that is read decides the exit code",
@@ -232,6 +239,51 @@ def self_test() -> int:
         print("PROBE-FAILPATH-SELFTEST: the case table is empty, so nothing was "
               "measured; a suite that runs no cases reports success by "
               "arithmetic (docs/STATUS.md 10.293)")
+
+    # The READER, on a known tree.  Everything above tests the CLASSIFIER on
+    # hand-written sources; nothing above ran `probe_sources()`, so nothing
+    # above could notice that the reader stopped reading.  Measured
+    # 2026-12-05: emptying `probe_sources()`' glob made this tool print
+    # "0 probe source(s) read, 0 without a failure exit" and exit 0 -- every
+    # probe invisible, the tool green -- while this self-test still said
+    # "(6 cases)".  The self-test tested the judgement, not the eyes.
+    #
+    # So the reader is run on a KNOWN tree: a fixture holding one probe that
+    # can only report success.  The reader must find it, and the audit must
+    # call it weak -- one source, one defect, not zero.
+    #
+    # `red` is NOT reset here, and BOTH cases are appended.  Measured the same
+    # day, on this very block: it opened with `red = 0` and appended only the
+    # second case, so (a) a classifier case that failed above was erased by
+    # the block that followed it -- flipping one expectation still printed
+    # `cases=7|red=0|verdict=PASS` and exited 0 -- and (b) the verdict line
+    # printed two assertion lines while `cases=` grew by one.  A counter that
+    # starts over is two self-tests; one that under-counts its own lines is a
+    # count about something else (docs/STATUS.md 10.293).
+    fixture = tempfile.mkdtemp(prefix="probe-failpath-selftest-")
+    try:
+        src = os.path.join(fixture, "src", "weak_probe.c")
+        os.makedirs(os.path.dirname(src))
+        with open(src, "w", encoding="utf-8") as handle:
+            handle.write("int main(void){ return 0; }\n")
+        found = probe_sources(fixture)
+        ok = len(found) == 1
+        red += 0 if ok else 1
+        cases.append(ok)
+        print("PROBE-FAILPATH-SELFTEST|case=the-reader-finds-the-probe"
+              "|expected=1|got=%d|verdict=%s" % (len(found), "PASS" if ok else "FAIL"))
+        print("     the reader finds the probe source in a known tree")
+        defects, _notes = audit(fixture)
+        ok = len(defects) == 1
+        red += 0 if ok else 1
+        cases.append(ok)
+        print("PROBE-FAILPATH-SELFTEST|case=the-audit-judges-what-the-reader-found"
+              "|expected=1|got=%d|verdict=%s" % (len(defects), "PASS" if ok else "FAIL"))
+        print("     the audit calls the one probe it found weak")
+    finally:
+        shutil.rmtree(fixture, ignore_errors=True)
+
+    ok = red == 0 and len(cases) > 0
     print(
         "PROBE-FAILPATH-SELFTEST-VERDICT|cases=%d|red=%d|verdict=%s"
         % (len(cases), red, "PASS" if ok else "FAIL")

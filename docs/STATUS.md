@@ -23307,3 +23307,38 @@ set_tests_properties(op_hot_regression PROPERTIES ... PASS_REGULAR_EXPRESSION "o
 **读数。** `check_shape_counts` **67/67**（未动）；`check_word_refs` `file-no-tree=87` = baseline 87（未动）；`self_test_verdict_audit` 98/98；`check_empty_suites` 49 suite(s) 48 guarded 0 unguarded；`check_census_populations` accounted for；`check_self_test_registration` 52 reached；`check_line_refs` 三个 delta 未动；`check_obs_ledger` `verdict=PASS`；`check_reconciliation` `VERDICT|PASS|measured=5`；`check_baseline_counts` 11/11。**本轮未新增 CTest**，只把两条既有自检的形状从 `ok \(9 cases\)`/`cases=7` 改成 `ok \(13 cases\)`/`cases=9`，`EXP_CTEST` 与 `recon.ctest-count` 保持 **269**，tools 基线 **227** 不变。
 
 **诚实边界。** ①本轮修了**两个**检查器的读取器；用同样的办法量，树里还有 **31 个**带自检的检查器，其自检**不调用自己的读取器**（`check_baseline_counts.py`、`check_census_populations.py`、`check_encoding_damage.py`、`check_gate_readings.py`、`check_md_fences.py`、`check_measured_refs.py`、`check_python_asserts.py`、`check_required_for.py`、`check_scope_claims.py`、`check_section_refs.py`、`check_word_refs.py`（已修）、`self_test_verdict_audit.py`、`static_counts_census.py` 等）——**这份名单本轮只量出来，还没有普查**，是下一轮的素材。②`check_word_refs` 的新夹具只放了**一棵树**，没放多棵；`walk()` 的递归、`relative_to()` 的失败路径仍没有覆盖。③那 30 个没有被钉住的读数，本轮**一个也没有动**。
+
+### 10.316 自检里的第二个计数器：它把自己上一半的失败擦掉了
+
+**起点**：§10.315 的诚实边界①写着：树里还有 **31 个**带自检的检查器，其自检**不调用自己的读取器**，并点名 `check_probe_failure_paths.py`。工作区里留着一份未提交的草稿，正在做这件事——给这个检查器补两条「在**已知的树**上跑 `probe_sources()` / `audit()`」的对照。**方向是对的，写法有三处错**，三处都是本轮实测出来的，不是读出来的。
+
+**缺陷一：自检里的第二个计数器，把前一半的失败擦掉了。** 新增的那两块以 `red = 0` 开头。于是**分类器的六条对照里任何一条失败，都会被后面那块抹平**。实测：把「`main` 只有 `return 0`」那条的期望从 `no-exit` 改成 `ok`（分类器当场答 `no-exit` ⇒ 这一条必红），工具印
+
+    PROBE-FAILPATH-SELFTEST-VERDICT|cases=7|red=0|verdict=PASS
+
+**退出码 0**。同一个文件里两个自检、一个计数器被清零 ⇒ 前一个自检的判决不再进入 `verdict`。修法是把 `red = 0` 删掉：**两块是一条自检，两个计数器就是两条。**
+
+**缺陷二：`cases=` 少算了它自己印的断言行。** 那块印了**两行** `PROBE-FAILPATH-SELFTEST|case=…|verdict=…`，却只 `cases.append(ok)` **一次**；加上六条分类器对照，`cases=7` 而断言行有 **8** 行。两个数都「对」，差别只在它们数的是不是同一件事（§10.293 的那句「一个数字被印出来，而没有任何东西钉住它」的同族）。修法：两条各自 `append`，`cases` 从 7 变 **8**。
+
+**缺陷三：钉没跟上，这棵树上那条 CTest 是红的。** `CMakeLists.txt` 的 `probe_failure_paths_selfcheck` 钉的是 `cases=6`，而草稿报 `cases=7`。实测（不是推断）：
+
+    python3 tools/gated_run.py --shape "PROBE-FAILPATH-SELFTEST-VERDICT\|cases=6\|red=0\|verdict=PASS" --exit 0 -- python3 tools/check_probe_failure_paths.py --self-test
+    → gated_run: question 2 of 3: every shape clause matched .......... FAIL (0 of 1 matched)
+    → exit 1
+
+**这正是 §10.289 那条钉存在的理由**：一个只靠退出码的注册，在 `cases` 变了之后仍然绿。钉住了，它就在**当事的那棵树上**红了一次；而它红在草稿**还没提交**的时候，所以这次红是本轮自己的证据，不是别人的。
+
+**判据（三条对照，一条一个缺陷，全部实跑）。** 三条变异都在**同一次调用内**做（备份→变→跑→还原→再跑，否则沙箱的临时目录跨调用不共享，还原会失败——本轮踩过）：
+
+| 变异 | 期望 | 实测 |
+| --- | --- | --- |
+| 盲读取器 `PROBE_GLOBS` 改成永不命中 | 红，且**不止一条** | `cases=8\|red=2\|verdict=FAIL`，rc=1 |
+| 盲判定 `audit()` 的 `no-exit` 分支改 `if False` | 红，只有判定那条 | `cases=8\|red=1\|verdict=FAIL`，rc=1 |
+| 翻一条分类器期望（缺陷一那条） | 红（**清零的旧写法对它无反应**） | `cases=8\|red=1\|verdict=FAIL`，rc=1 |
+| 还原（控制） | 绿 | `cases=8\|red=0\|verdict=PASS`，rc=0 |
+
+**第三行是本轮的核心**：同一个变异在旧写法下印 `cases=7|red=0|verdict=PASS`（缺陷一），在新写法下印 `red=1`。**「加了对照」与「对照能判」是两件事。**
+
+**读数。** `check_probe_failure_paths` 回归 `0 probe source(s) read, 0 without a failure exit`（未动，仓里没有弱探针）；自检 `cases=8\|red=0\|verdict=PASS`；`check_empty_suites` 对它仍读 **GUARDED**，且详情行现在是 `cases=0|red=0|verdict=FAIL`（清空用例表 ⇒ 拒绝零，与 §10.313 修好的判定一致）；`check_shape_counts` **67/67**；`self_test_verdict_audit` 98/98；`check_census_populations` accounted for；`check_self_test_registration` 52 reached；`check_baseline_counts` 11/11；`check_line_refs` 三个 delta 未动。**本轮未新增 CTest**（只改一条既有 `--shape` 的 `cases=6` → `cases=8`），`EXP_CTEST` 与 `recon.ctest-count` 保持 **269**。
+
+**诚实边界。** ①本轮修的是**一个**检查器；§10.315 那份 31 个的名单**仍然只是名单**，本轮没有普查它，也没有把它钉给任何检查器——按本仓库的老规矩（`tools/check_orphan_fixtures.py` 的整个存在理由），**一份没有检查器读的名单不是一份清单**，它是下一轮的素材而不是本轮的交付。②新加的两条对照覆盖的是「读取器找得到/判定看得见」；`PROBE_GLOBS` 的**递归深度**、`audit()` 对**读不动**的文件（权限、编码）的行为仍没有覆盖——`open(..., errors="replace")` 让第三个方向永远不抛。③这两条对照用的是一棵**只有一层**的临时树；`src/**/*probe*.c` 的 `**` 是否穿透多层目录，本轮**没有**被这条对照证明（`glob(..., recursive=True)` 的语义来自库，不来自这条断言）。
