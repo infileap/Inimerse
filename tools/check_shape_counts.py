@@ -85,7 +85,7 @@ COUNTED_NUMBER = re.compile(
     re.I)
 
 
-def shape_clauses() -> list:
+def shape_clauses(text: "str | None" = None) -> list:
     """Every pin clause in CMakeLists.txt, with its test name.
 
     There are TWO ways to pin a test's output, and until 2026-12-05 this
@@ -100,8 +100,15 @@ def shape_clauses() -> list:
     So both spellings are read, and a clause is returned with the name of the
     property that carries it, because the report has to say which one it
     found blind.
+
+    The text is a parameter so that the self-test can read a KNOWN tree.
+    Until 2026-12-05 the self-test handed the judge hand-built clauses and
+    never ran this reader at all, so blinding the reader left the self-test
+    green: the checker tested its judgement, not its eyes.  A reader that
+    cannot be exercised is a reader that can silently stop reading.
     """
-    text = CMAKE.read_text(encoding="utf-8")
+    if text is None:
+        text = CMAKE.read_text(encoding="utf-8")
     out = []
     for m in re.finditer(r"add_test\(NAME (\S+)\n\s*COMMAND (.*?)\nset_tests_properties",
                          text, re.S):
@@ -303,6 +310,46 @@ def selftest() -> int:
         good = got == want
         cases.append(good)
         print(f"  {'ok  ' if good else 'FAIL'} {label}: want {want}, got {got}")
+
+    # The READER, on a known tree.  Everything above hands the judge a
+    # hand-built clause; nothing above ran `shape_clauses()`.  So a reader
+    # that stops reading one of the two pin worlds leaves every case above
+    # green -- measured 2026-12-05: blinding the `PASS_REGULAR_EXPRESSION`
+    # half of the reader left this self-test at "ok (11 cases)" while the
+    # census read 60/60 instead of 67/67.  The self-test tested the
+    # judgement, not the eyes.
+    #
+    # So the reader is exercised on a KNOWN tree, and the reader's own
+    # findings are judged by the same `judge()`.
+    known = (
+        'add_test(NAME probe_shape\n'
+        '         COMMAND ${INIMERSE_PYTHON} tools/gated_run.py '
+        '--shape "probe: cases=5" --exit 0 -- python3 tools/probe.py)\n'
+        'set_tests_properties(probe_shape PROPERTIES WORKING_DIRECTORY '
+        '${CMAKE_SOURCE_DIR} TIMEOUT 30 LABELS "docs;regression")\n'
+        'add_test(NAME probe_pre\n'
+        '         COMMAND ${INIMERSE_PYTHON} tools/probe.py)\n'
+        'set_tests_properties(probe_pre PROPERTIES WORKING_DIRECTORY '
+        '${CMAKE_SOURCE_DIR} TIMEOUT 30 LABELS "docs;regression" '
+        'PASS_REGULAR_EXPRESSION "probe: cases=([0-9]+) red=0")\n'
+    )
+    read = shape_clauses(known)
+    read_names = sorted((n, k) for n, _c, k in read)
+    want_read = [("probe_pre", "pass_regular_expression"),
+                 ("probe_shape", "shape")]
+    good = read_names == want_read
+    cases.append(good)
+    print(f"  {'ok  ' if good else 'FAIL'} the reader sees both pin worlds: "
+          f"want {want_read}, got {read_names}")
+    # And the clause the reader found in the OTHER world is judged MISSED,
+    # because it ranges over any number.
+    pre = [c for n, c, k in read if k == "pass_regular_expression"]
+    got = judge(pre[0], read, "probe_pre") if pre else "no clause"
+    good = got == "MISSED"
+    cases.append(good)
+    print(f"  {'ok  ' if good else 'FAIL'} the clause the reader found in the "
+          f"other world is judged: want MISSED, got {got}")
+
     if not cases:
         print("check_shape_counts --self-test: FAIL -- no cases", file=sys.stderr)
         return 1

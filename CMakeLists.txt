@@ -2006,7 +2006,7 @@ add_test(NAME shape_counts_regression
          COMMAND ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/check_shape_counts.py --report)
 set_tests_properties(shape_counts_regression PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR} TIMEOUT 300 LABELS "docs;regression")
 add_test(NAME shape_counts_selfcheck
-         COMMAND ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/gated_run.py --shape "check_shape_counts --self-test: ok \\(11 cases\\)" --exit 0 -- ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/check_shape_counts.py --self-test)
+         COMMAND ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/gated_run.py --shape "check_shape_counts --self-test: ok \\(13 cases\\)" --exit 0 -- ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/check_shape_counts.py --self-test)
 set_tests_properties(shape_counts_selfcheck PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR} TIMEOUT 300 LABELS "docs;regression")
 # Four tools carry a --self-test that no CTest runs.  Two are fixtures whose
 # MEASUREMENT path is deliberately excluded (ref_substitute_guard is "on demand,
@@ -2142,7 +2142,7 @@ set_tests_properties(pin_tree_selftest_regression PROPERTIES WORKING_DIRECTORY $
 # the checker's own checks are registered here for the same reason pin_tree's are:
 # a checker that has never been shown to go red is a checker nobody can quote.
 add_test(NAME word_refs_selftest_regression
-         COMMAND ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/gated_run.py --shape "WORD-REF-SELFTEST-VERDICT\\|cases=7\\|red=0\\|verdict=PASS" --exit 0 -- ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/check_word_refs.py --self-test)
+         COMMAND ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/gated_run.py --shape "WORD-REF-SELFTEST-VERDICT\\|cases=9\\|red=0\\|verdict=PASS" --exit 0 -- ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/check_word_refs.py --self-test)
 set_tests_properties(word_refs_selftest_regression PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR} TIMEOUT 120 LABELS "tools;regression")
 
 

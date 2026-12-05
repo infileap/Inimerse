@@ -23281,3 +23281,29 @@ set_tests_properties(op_hot_regression PROPERTIES ... PASS_REGULAR_EXPRESSION "o
 **读数。** `check_shape_counts` **67/67**（此前 60/60，且那 60 里没有一条是另一种钉）。`check_empty_suites` 49 suite(s) 48 guarded 0 unguarded（未动）；`self_test_verdict_audit` 98/98；`check_census_populations` accounted for；`check_self_test_registration` 52 reached；`check_line_refs` 三个 delta 未动；`check_obs_ledger` `verdict=PASS`；`check_reconciliation` `VERDICT|PASS|measured=5`；`check_baseline_counts` 11/11。**本轮未新增 CTest**（只把既有自检的形状从 `ok \(9 cases\)` 改 `ok \(11 cases\)`），`EXP_CTEST` 与 `recon.ctest-count` 保持 **269**，tools 基线 **227** 不变。
 
 **诚实边界。** ①本轮普查的是**两种钉里带计数词的那些**；一条不带计数词的钉（例如 `MIR-VERDICT\|PASS`）仍然不在这个普查的眼里，而它同样可能接受任何内容。②那 **55 条裸跑**的 CTest 里，仍然有 **30 条**的工具**印出的读数没有任何形状钉住**——`checker_scope`（3）、`docs_headings`（9）、`citations`（8）、`holds`（4）、`gate_attribution`（5）等，它们各自印 `cases=N` 而**没有一个数字被钉住**；**这份名单仍然没有被任何检查器钉住**，是下一轮的素材。③本轮只改了一个钉（`op_hot` 的）；那 30 个没被钉的数字，本轮**一个也没有动**。
+
+### 10.315 自检测的是判据，没测读取器
+
+**起点**：§10.314 末了说：普查读两种钉之后，「那 **55 条裸跑**的 CTest 里，仍然有 **30 条**的工具印出的读数没有任何形状钉住……**这份名单仍然没有被任何检查器钉住**」。本轮去查那份名单的**根**，结果撞见的是一处更普遍的东西。
+
+**撞见的。** `tools/check_shape_counts.py` 在 §10.314 里刚把读取器从「只读 `--shape`」加宽到「也读 `PASS_REGULAR_EXPRESSION`」。加宽之后，自检里补了两条对照（「另一个钉世界里的范围 ⇒ MISSED」「另一个钉世界里的数字 ⇒ CAUGHT」）——**但那两条是把手工造的子句喂给 `judge()`**，**没有任何一条真的跑过读取器**。
+
+**证明（变异）。** 把读取器里 `PASS_REGULAR_EXPRESSION` 那一支改成永假 ⇒ 读取器再也读不到第二种钉 ⇒ 普查读数回到 **60/60**（少掉 7 条子句），而**自检仍然报 `ok (11 cases)`**，退出码 0。
+
+**这就是「自检测的是判据，没测读取器」**：自检手里的子句是自己造的，判据再对，**读取器瞎了它也不知道**。一个读取器如果不能被行使，就可以在不发出任何声音的情况下停止读取。
+
+**修法（两个检查器，同一种病）。**
+
+1. **`tools/check_shape_counts.py`**：`shape_clauses()` 接受一个**可选的文本参数**（不给就读树）。自检于是可以在**一棵已知的树**上跑它——那棵树里有两条 `add_test`：一条带 `--shape`、一条带 `PASS_REGULAR_EXPRESSION`——然后断言读取器**两样都读到了**，并断言读取器在另一种世界里找到的那条子句**被判为 MISSED**（因为它 `([0-9]+)` 接受任何数字）。自检从 **11 条变 13 条**。
+   **变异验证（两个方向都咬）**：盲 `PASS_REGULAR_EXPRESSION` 那半 ⇒ `FAIL the reader sees both pin worlds: want [('probe_pre', 'pass_regular_expression'), ('probe_shape', 'shape')], got [('probe_shape', 'shape')]` + `FAIL the clause the reader found in the other world is judged: want MISSED, got no clause`，rc=1；盲 `--shape` 那半 ⇒ `got [('probe_pre', 'pass_regular_expression')]`，rc=1；改回 ⇒ `ok (13 cases)`。
+2. **`tools/check_word_refs.py`**：**同一个病，而且更贵**。它的自检是「在**手工造的**行上测分类器」，**从不跑 `collect()`**——而 `collect()` 才是那个**从树里读**的函数。
+   **证明（变异）**：把 `collect()` 里的 offender 判据改成永假 ⇒ 这个工具印 **`WORD-REF|lines=257|occ=365|with-tree=58|file-no-tree=0|…|verdict=PASS`**，**退出码 0**——**87 条债务全部消失，而它说 PASS**；而它的自检仍然报 `WORD-REF-SELFTEST-VERDICT|cases=7|red=0|verdict=PASS`。
+   **修法**：自检在**一棵已知的临时树**上跑 `collect()`：一份 markdown 里放三行——一行 offender（`tools/x.py` 第 12 行、无树）、一行**带树**的（`[obs: 9ecf88c]`）、一行**只有行号没有文件**的——断言读取器**恰好找到那一条** offender，且**恰好数出一个**。自检从 **7 条变 9 条**。
+   **变异验证**：`collect()` 盲掉 ⇒ `FAIL the reader finds the offender: want=[('a.md', 1)]|got=[]` + `FAIL the reader counts what it found: want=1|got=0`，`cases=9|red=2|verdict=FAIL`，rc=1；改回 ⇒ `ok (9 cases)`。
+   **踩坑**：`collect()` 的 offender 路径是 `p.relative_to(root)`，而 fixture 的根是**临时目录**、`docs` 在它下面 ⇒ 路径带上了 `docs/` 那一段而不是只有文件名 ⇒ 第一版断言写 `a.md` 红了；改成只取最后一段（`p.split("/")[-1]`）后绿。**教训**：夹具里的路径形状要按实际读数写，不要按想象写。
+
+**这类的名字。** §10.312 的「它的绿与它没量是同一个值」、§10.293 的「零条测量与零条缺陷共用一个通过值」、本轮的「自检测的是判据，没测读取器」——**是同一族病**：**一个检查器对自己的判定有把握，对自己的输入没有**。
+
+**读数。** `check_shape_counts` **67/67**（未动）；`check_word_refs` `file-no-tree=87` = baseline 87（未动）；`self_test_verdict_audit` 98/98；`check_empty_suites` 49 suite(s) 48 guarded 0 unguarded；`check_census_populations` accounted for；`check_self_test_registration` 52 reached；`check_line_refs` 三个 delta 未动；`check_obs_ledger` `verdict=PASS`；`check_reconciliation` `VERDICT|PASS|measured=5`；`check_baseline_counts` 11/11。**本轮未新增 CTest**，只把两条既有自检的形状从 `ok \(9 cases\)`/`cases=7` 改成 `ok \(13 cases\)`/`cases=9`，`EXP_CTEST` 与 `recon.ctest-count` 保持 **269**，tools 基线 **227** 不变。
+
+**诚实边界。** ①本轮修了**两个**检查器的读取器；用同样的办法量，树里还有 **31 个**带自检的检查器，其自检**不调用自己的读取器**（`check_baseline_counts.py`、`check_census_populations.py`、`check_encoding_damage.py`、`check_gate_readings.py`、`check_md_fences.py`、`check_measured_refs.py`、`check_python_asserts.py`、`check_required_for.py`、`check_scope_claims.py`、`check_section_refs.py`、`check_word_refs.py`（已修）、`self_test_verdict_audit.py`、`static_counts_census.py` 等）——**这份名单本轮只量出来，还没有普查**，是下一轮的素材。②`check_word_refs` 的新夹具只放了**一棵树**，没放多棵；`walk()` 的递归、`relative_to()` 的失败路径仍没有覆盖。③那 30 个没有被钉住的读数，本轮**一个也没有动**。

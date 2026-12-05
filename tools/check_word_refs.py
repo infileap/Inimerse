@@ -247,6 +247,49 @@ def self_test():
               % (name, want, got, "yes" if red else "no"))
         if red:
             bad.append(name)
+
+    # The READER, on a known tree.  Everything above tests the CLASSIFIER on
+    # hand-built lines; nothing above ran `collect()`, so nothing above could
+    # notice that the reader stopped reading.  Measured 2026-12-05: blinding
+    # the offender test inside `collect()` made this tool print
+    # `file-no-tree=0` -- all 87 debts gone -- and exit 0, while this
+    # self-test still said "ok (7 cases)".  The self-test tested the
+    # judgement, not the eyes.
+    #
+    # So the reader is run on a KNOWN tree: a fixture with one offending line
+    # and one line that names a tree.  The reader must find exactly the one
+    # offender -- one, not zero, not two.
+    fixture = Path(tempfile.mkdtemp(prefix="word-refs-selftest-"))
+    try:
+        docs = fixture / "docs"
+        docs.mkdir()
+        (docs / "a.md").write_text(
+            "- `tools/x.py` 第 12 行 印 BAD\n"
+            "- `tools/y.py` 第 13 行 印 GOOD [obs: 9ecf88c]\n"
+            "- 第 14 行没有文件\n", encoding="utf-8")
+        lines, occ, with_tree, offenders = collect(fixture)
+        got = [(p.split("/")[-1], ln) for p, ln, _s in offenders]
+        want = [("a.md", 1)]
+        red = got != want
+        cases.append("the reader finds the offender")
+        print("WORD-REF-SELFTEST|case=the-reader-finds-the-offender"
+              "|want=%s|got=%s|red=%s"
+              % (want, got, "yes" if red else "no"))
+        if red:
+            bad.append("the reader finds the offender")
+        # And the reader must not report a clean tree for a tree with a
+        # debt: the count it prints is the count it must print.
+        want_n = 1
+        red = len(offenders) != want_n
+        cases.append("the reader counts what it found")
+        print("WORD-REF-SELFTEST|case=the-reader-counts-what-it-found"
+              "|want=%d|got=%d|red=%s"
+              % (want_n, len(offenders), "yes" if red else "no"))
+        if red:
+            bad.append("the reader counts what it found")
+    finally:
+        shutil.rmtree(fixture, ignore_errors=True)
+
     ok = not bad and len(cases) > 0
     if not cases:
         print("WORD-REF-SELFTEST: the case list is empty, so a suite that runs "
