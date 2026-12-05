@@ -2315,6 +2315,23 @@ add_test(NAME probe_failure_paths_selfcheck
          COMMAND ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/gated_run.py --shape "PROBE-FAILPATH-SELFTEST-VERDICT\\|cases=8\\|red=0\\|verdict=PASS" --exit 0 -- ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/check_probe_failure_paths.py --self-test)
 set_tests_properties(probe_failure_paths_selfcheck PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR} TIMEOUT 120 LABELS "tools;tests;regression")
 
+# A self-test that never touches the tree is a judgement, not a control
+# (§10.317).  The instrument is a run-time trace: the tool's own self-check is
+# run with open/glob/walk/listdir/subprocess instrumented, and a self-check
+# that touches nothing while the tool's measurement DOES read the tree is the
+# defect.  Both halves are needed -- a tool that measures no tree at all
+# (tools/self_test_flags.py) is JUDGES-ITS-ARGUMENTS, not a finding.
+#
+# The shape pins the two numbers this round measured, so a census that stops
+# reading cannot report "0 do not" over an empty population: the population
+# itself is pinned at 55 and the exercising count at 39.
+add_test(NAME reader_exercise_regression
+         COMMAND ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/gated_run.py --shape "check_reader_exercise: 55 tool\\(s\\) with a self-check; 39 touch the tree when their self-check runs, 6 touch nothing, 0 could not be measured, 0 could not be read" --exit 0 -- ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/check_reader_exercise.py)
+set_tests_properties(reader_exercise_regression PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR} TIMEOUT 1800 LABELS "tools;tests;regression")
+add_test(NAME reader_exercise_selfcheck
+         COMMAND ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/gated_run.py --shape "READER-EXERCISE-SELFTEST-VERDICT\\|cases=5\\|red=0\\|verdict=PASS" --exit 0 -- ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/check_reader_exercise.py --self-test)
+set_tests_properties(reader_exercise_selfcheck PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR} TIMEOUT 600 LABELS "tools;tests;regression")
+
 # A Python `assert` is deleted by the compiler under PYTHONOPTIMIZE / `-O`
 # (§10.241), so a test whose only failure path is one reports success whatever
 # it found.  The checker reads the driven scripts and the modules they reach

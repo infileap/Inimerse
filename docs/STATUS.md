@@ -49,7 +49,7 @@ E0 概念 · E1 文字设计 · E2 静态样例 · E3 可运行原型 · E4 自�
 | 自举编译器 | `selfhost/` 49 个 `.im`、2,686 行 | `find selfhost -name '*.im'` |
 | 脚本规模 | 仓库 399 个 `.im`（根目录 149 个为回归测试；两条都数**被跟踪**的文件，因为在工作区里走文件系统会把 `website/scratch/.build/` 里的生成物也数进去——2026-11-29 实测那个数在 642 与 406 之间摆动） | `git ls-files '*.im'`（**被跟踪**的，不是工作区里走文件系统——后者会把 `website/scratch/.build/` 的生成物数进去） |
 | 测试注册 | `CMakeLists.txt` 中 `add_test(` 的个数**不写在这里**（它是 `grep -c 'add_test(' CMakeLists.txt` 的读数；**它不等于 `EXP_CTEST`** —— `EXP_CTEST` 是 `tools/gate.sh` 里那个常量，`stage_ctest` 用它断言输出里确有 `0 tests failed out of $EXP_CTEST`，量的是**跑起来的**条数；两者今天相等是巧合，不是约束。历史增量见各 §10.x）。**注册数不是任一平台的实跑数**：注册还受 `INIMERSE_NODE`（`:233` `find_program(INIMERSE_NODE node)`）、`INIMERSE_CLANG`（`:367`，条件为 `:368 if(INIMERSE_CLANG AND NOT WIN32)`）、`INIMERSE_PYTHON`（`:66`）三个**环境**条件裁剪，而它们都不是平台条件，所以平台间的差**无法只由 `CMakeLists.txt` 推出**（这四个行号已在合并树上复核）。Windows 的实测留痕是 `release/051-final` @ `c71ea00`（**导出树 `ab70a71` 与它逐字相同**，两个 sha 都要写）上 `ctest -N` 的 `Total Tests:` **131**（汇总分母 **122**、实跑 **120**；**`122 = 131 − 9`** —— `ctest -N` 印了 131 条 `Test #N:`，其中 9 条带 `(Disabled)` 不进汇总分母，2 条 `***Skipped` 仍在分母里；**`ctest -N` 不检查可执行文件是否存在**，所以它是**注册表读数**、不是实跑数；见 §10.81）。**`131` 就是 Windows 配置出的注册数** —— 它作为 **Windows 读数**的出处是 `docs/RELEASE_0.5.1.md:14`；在 `EXP_CTEST` 记账里的出处是 §10.81 的「计数 131 → 132」（`docs/STATUS.md` §10.81（@ 57ece55 → :3663）），与同一行的 CTest 序号 `#132` 同处一行（`#131` 在同日的另一节 §10.80），**同一个数字在两个语境里是两个角色**（平台注册数 / 记账增量），这正是它容易被读错的原因。**本条不要写成「零命中」**：引用它的每一行都是它的一次出现，写下结论这个动作本身就会让那个计数失效（`docs/AUDIT.md` §1.65 已按此更正） | — |
-| 工具 | `tools/` 227 个条目 | `ls -1 tools \| grep -cv '^tmp'`（**不是** `ls tools \| wc -l`：四个检查器在 `tools/` 里建临时目录，那个读数在两个值之间摆动） |
+| 工具 | `tools/` 228 个条目 | `ls -1 tools \| grep -cv '^tmp'`（**不是** `ls tools \| wc -l`：四个检查器在 `tools/` 里建临时目录，那个读数在两个值之间摆动） |
 | 性能（`sum(1..2000000)`） | 解释器 88 ms = 1.00x · AOT 打包 = 与解释器**等同**（分布中位 **0.98x**） · Wasm MVP 58 ms = 1.51x | [SELFHOST_BENCHMARK.md](archive/SELFHOST_BENCHMARK.md)（**2026-09-29** 的读数，不是本树的） |
 
 ### 2.1 复现命令
@@ -23342,3 +23342,37 @@ set_tests_properties(op_hot_regression PROPERTIES ... PASS_REGULAR_EXPRESSION "o
 **读数。** `check_probe_failure_paths` 回归 `0 probe source(s) read, 0 without a failure exit`（未动，仓里没有弱探针）；自检 `cases=8\|red=0\|verdict=PASS`；`check_empty_suites` 对它仍读 **GUARDED**，且详情行现在是 `cases=0|red=0|verdict=FAIL`（清空用例表 ⇒ 拒绝零，与 §10.313 修好的判定一致）；`check_shape_counts` **67/67**；`self_test_verdict_audit` 98/98；`check_census_populations` accounted for；`check_self_test_registration` 52 reached；`check_baseline_counts` 11/11；`check_line_refs` 三个 delta 未动。**本轮未新增 CTest**（只改一条既有 `--shape` 的 `cases=6` → `cases=8`），`EXP_CTEST` 与 `recon.ctest-count` 保持 **269**。
 
 **诚实边界。** ①本轮修的是**一个**检查器；§10.315 那份 31 个的名单**仍然只是名单**，本轮没有普查它，也没有把它钉给任何检查器——按本仓库的老规矩（`tools/check_orphan_fixtures.py` 的整个存在理由），**一份没有检查器读的名单不是一份清单**，它是下一轮的素材而不是本轮的交付。②新加的两条对照覆盖的是「读取器找得到/判定看得见」；`PROBE_GLOBS` 的**递归深度**、`audit()` 对**读不动**的文件（权限、编码）的行为仍没有覆盖——`open(..., errors="replace")` 让第三个方向永远不抛。③这两条对照用的是一棵**只有一层**的临时树；`src/**/*probe*.c` 的 `**` 是否穿透多层目录，本轮**没有**被这条对照证明（`glob(..., recursive=True)` 的语义来自库，不来自这条断言）。
+
+### 10.317 那份名单在同一个晚上被量了两次，两次都不成立
+
+**起点**：§10.316 的诚实边界①：「§10.315 那份 31 个的名单**仍然只是名单**，本轮没有普查它，也没有把它钉给任何检查器」。本轮去普查它。
+
+**第一件事：那份名单是读代码猜出来的，而它猜错了方向。** §10.315 判据的原话是「其自检**不调用自己的读取器**」。按字面量它（一个 AST 调用图探针）给出的答案是**名单里 12/13 个工具的自检确实调用了读树函数**。按变异量（挖空一个函数看自检变不变红）给出的答案是**名单里 13 个里有 11 个会被自检抓住**。**两个度量都否掉了同一份名单**，而它们否掉的是不同的东西：前者说「它调用了」，后者说「它依赖」。
+
+**第二件事：挖空也答不了这个问题。** 挖空 `f` 会**同时**改变测量路径与自检路径，所以「红」只说明两边相连，不说明是哪一边抓到的。三组合成工具（真行使读取器 / 只测判定 / 完全不调读取器）**任何基于挖空的规则都分不开**——这一条也是实测的，不是推理：第一版工具的三条对照里，`JUDGEMENT-ONLY` 那格当场答成 `EXERCISES`，红在它自己的自检上。
+
+**修法：把谓词收窄到一次运行能判定的事。** 运行自检时给 `open` / `pathlib.Path.open` / `glob.glob` / `os.walk` / `os.listdir` / `subprocess.Popen` 插桩，**自检开了几个文件、列了几个目录**是可以数的。于是判据变成合取：
+
+| 测量路径读树 | 自检读树 | 判据 |
+| --- | --- | --- |
+| 是 | 是 | **EXERCISES** |
+| 是 | 否 | **JUDGEMENT-ONLY** ← 缺陷 |
+| 否 | 否 | **JUDGES-ITS-ARGUMENTS**（不是缺陷） |
+
+**第三格是这轮最重要的读数**：第一版工具只问后半格，于是把 **19 个**报成 JUDGEMENT-ONLY，其中 5 个**根本不测量任何树**（`self_test_flags.py` 只判断旗标名）。**一个只问一半的判据，会把「无事可测」读成「有缺陷」。**
+
+**tracer 自己的盲区，当场被抓到一次。** 第一版 tracer 只插桩 Python 文件 API。于是 `check_line_refs.py` 被判 JUDGEMENT-ONLY ——而它的自检是通过 `git rev-parse` 读树的（`subprocess`）。**仪器的盲区被读成了关于工具的结论**，正是这一族病本身。补上 `subprocess.Popen` 之后它变成 `EXERCISES|touches=5|spawn:git,spawn:git,spawn:git`。
+
+**读数（`c2eb6c70` 之后的树，2026-12-06）。** 人口 **55** 个带自检旗标的工具：**39 行使读取器、6 只测判定、10 判自己的参数、0 不可测、0 不可读**。六个真缺陷：`check_builtin_allowlist`、`check_mir_vtest_parity`、`check_preset_tables`、`check_scope_claims`、`check_shared_tmp`、`check_try_region_enters`——**它们每一个的 docstring 都诚实写着「夹具是按真实形状写的」，而没有一个是把真读取器跑一遍的**。与 §10.315 那份名单**只重叠 1 个**（`check_preset_tables`）。
+
+**上限与分母（两个都是棘轮，两个方向都咬）。** 六个不是被豁免，而是被**命名**：`KNOWN_JUDGEMENT_ONLY = 6`。**第 7 个是红，修好一个而不降这个数也是红**——一个只挡住增长的上限，会在数字降到零时仍然报同一个绿。人口同样被钉（`EXPECTED_POPULATION = 55`）：一个停止枚举的普查会在一份它从未数过的人口上报「0 个不读树」。两个方向的变异都实测过：
+
+    KNOWN_JUDGEMENT_ONLY=5  -> JUDGEMENT-ONLY=6 > ceiling 5        rc=1
+    EXPECTED_POPULATION=60  -> 55 tool(s) read, 60 expected        rc=1
+    还原                     -> rc=0
+
+**自检五条对照，一条一个错法。** 真行使读取器 ⇒ EXERCISES；只测判定 ⇒ JUDGEMENT-ONLY；自检本来就红 ⇒ **UNMEASURABLE**（不是通过）；打开文件也算 ⇒ EXERCISES；**测量路径也不读树 ⇒ JUDGES-ITS-ARGUMENTS**（不是缺陷）。第三与第五条是本轮从错误里长出来的。
+
+**计数。** 新增两条 CTest（`reader_exercise_regression`、`reader_exercise_selfcheck`），`EXP_CTEST` **269 → 271**，`docs/BOARD.md` 的 `recon.ctest-count` 同步 271；`cmake` 重配后 `ctest -N` 也是 271（`check_reconciliation` 在重配前正确地红了一次，报的是 `add_test=271|ctest-N=269|three-numbers-disagree` ——**它先抓到了我**）。`reader_exercise_regression` 的形状钉住那一整行读数（55 / 39 / 6 / 0 / 0），所以一个停止读取的普查不会靠「0 个不读」通过。
+
+**诚实边界。** ①**六条缺陷一个也没修**，只被命名与钉住。修一个意味着给它造一条驱动真实测量路径的对照，那是每个工具一轮的活。②「自检碰了文件系统」**不等于**「自检判了它读到的东西」。本轮证明的是**读取器被走到**，不是**读到的值被断言**——后者是 `tools/check_probe_assertions.py` 与 `tools/self_test_verdict_audit.py` 的题目，本工具刻意不重复它，绿在这里不能当那里用。③tracer 认的是**进程内可插桩的那几条路**：`os.stat`、`mmap`、C 扩展自己的 IO 不在其中；一个用 `ctypes` 直接 `open(2)` 的工具会被读成「没碰树」。④`JUDGES-ITS-ARGUMENTS` 是「无参运行也没碰树」，而一个**必须带参数才能测量**的工具落在这里（`NO-DEFAULT-PATH` 只覆盖了 tracer 抛异常的情形），这一格本轮没有被单独量过。⑤六条缺陷的**人口是今天的**：一个新工具加进来而它只测判定，上限会红——这是有意的，但它也意味着**这条棘轮每次都要有人付账**，而不是自动跟上。
