@@ -2295,11 +2295,18 @@ endforeach()
 # A probe whose assert() is compiled out (§10.239) exits 0 whatever the engine
 # does, and a probe that cannot reach a non-zero exit (§10.240) reports its
 # failure as success; CTest calls both green.  Each checker has controls.
+# The regression test pins the checker's READING, not just its exit code: until
+# 2026-12-05 it ran the tool bare, and the tool returns 0 both when the probes
+# are fine and when the rule examined nothing at all -- three separate
+# mutations of the discovery each reported the same clean green.  The shape
+# pins a floor of one on `targets`, which is the same condition the checker
+# itself now refuses, so an empty measurement cannot match it (docs/STATUS.md
+# 10.312).
 add_test(NAME probe_assertions_regression
-         COMMAND ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/check_probe_assertions.py)
+         COMMAND ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/gated_run.py --shape "PROBE-ASSERT\\|targets=[1-9][0-9]*\\|ndebug=[0-9]+\\|compiled_out=0\\|verdict=PASS" --exit 0 -- ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/check_probe_assertions.py)
 set_tests_properties(probe_assertions_regression PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR} TIMEOUT 300 LABELS "tools;tests;regression")
 add_test(NAME probe_assertions_selfcheck
-         COMMAND ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/gated_run.py --shape "PROBE-ASSERT-SELFTEST-VERDICT\\|cases=6\\|red=0\\|verdict=PASS" --exit 0 -- ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/check_probe_assertions.py --self-test)
+         COMMAND ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/gated_run.py --shape "PROBE-ASSERT-SELFTEST-VERDICT\\|cases=8\\|red=0\\|verdict=PASS" --exit 0 -- ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/check_probe_assertions.py --self-test)
 set_tests_properties(probe_assertions_selfcheck PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR} TIMEOUT 120 LABELS "tools;tests;regression")
 add_test(NAME probe_failure_paths_regression
          COMMAND ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/check_probe_failure_paths.py)

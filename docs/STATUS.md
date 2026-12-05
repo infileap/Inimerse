@@ -23172,3 +23172,34 @@ audit skips it`，rc=1。改回 ⇒ 绿。
 **自检的两条对照，以及它们第一次的假绿。** 给 `selftest()` 加了两条对照：一条**读不懂的声明**、一条**词表看不见的对象**。**踩坑**：第一版的两条对照**都报绿**，变异测试**没能咬住**——因为它们的**理由**（`b.py is a driver`）**本身不名任何普查**，散文检查**先**就报了问题，**盖住了**该对照要抓的那条。一条被别的判据盖住的对照，证明不了任何东西。**修法**：两条对照的**理由都改成精确名出测量说跳过它的那个普查**，让散文检查通过，使该对照**只能**被它要抓的那条判据抓住。重跑变异：**两条各自都咬住了**（读法改回猜 ⇒ 「读不懂的声明」报 `want problems, got none`；参数改回不用 ⇒ 「词表看不见的对象」报 `want problems, got none`），改回 ⇒ `ok (10 cases)`。
 
 **读数。** `check_census_populations`：`3 census population(s); every difference between them is accounted for`；`--self-test`：`ok (10 cases)`（3 差分 + 3 声明 + 2 反向 + **2 条本轮新加**）。`CMakeLists.txt` 的 `census_populations_selfcheck` 形状从 `ok \(8 cases\)` 改 `ok \(10 cases\)`；**本轮未新增测试**，`EXP_CTEST` 与 `recon.ctest-count` 保持 **269**，`ctest -N` 仍报 269。**另修**：模块 docstring 里记的 §10.308 测量（51/49/47）已过期（现在是 52/49/49），同笔改口并写明「该数字是**写的时候**的读数；检查器每次跑都重测人口，但它**不测自己的 docstring**」。**本轮不写任何行号引用，也不写任何观测指针**，obs-markers 的 `pointer delta +231 (ceiling 231)` 一字未动。
+
+### 10.312 一个只能被看见绿的检查器：它量了什么，没人钉住
+
+**起点。** HEAD `679c8beb`（§10.311 已推送、与远端逐字相同），工作树干净，门禁 33/33，ctest 269/269。上一轮把「普查的排除表」从散文变成可核对的声明，本轮把目光转到**另一个检查器**：`tools/check_probe_assertions.py`。
+
+**它守的是什么。** `CMakeLists.txt` 里六个探针用 `assert()` 陈述期望，而 `-DNDEBUG` 会把 `assert()` 编成空语句——探针因此**无论引擎做什么都退出 0**，CTest 把它叫绿。这个检查器问的是一个机械问题：**CTest 跑的目标里，有没有哪个在 `NDEBUG` 生效时被编译、而它的源码用了 `assert()`**。两个半边都从**构建树**读（旗标的顺序、目标实际编译的源文件），而不是从「我们希望是当前的」源码读。
+
+**缺陷：它的绿，与它没量，是同一个值。** 检查器**只返回缺陷列表**，`main()` 只在有缺陷时返回 1，否则返回 0。而它的回归 CTest 是**裸跑**——`add_test(NAME probe_assertions_regression COMMAND … check_probe_assertions.py)`，**没有形状、没有 `--exit 0` 之外任何东西**。于是：**「探针都是好的」与「规则什么都没量」都返回 0，而 0 是那个测试的通过值。**
+
+**证明（不是论证，是三笔变异，每一笔都报同一个绿）。**
+
+| 变异 | 检查器读数 | 退出码 |
+|---|---|---|
+| `ctest_targets` 返回空列表 | `0 target(s) run by CTest, 0 with assert() compiled out.` | **0** |
+| `target_flags` 恒返回空串（所有目标都被当成「断言活着」） | `38 target(s) run by CTest, 0 with assert() compiled out.` | **0** |
+| `assert_count` 恒返回 0（所有源码都被当成「没有 assert」） | `38 target(s) run by CTest, 0 with assert() compiled out.` | **0** |
+
+**三笔不同的「规则被关掉」，报的是同一句绿。** 这就是 §10.293 那个病的另一种形状：不是「零未受保护没被测过」，而是「**零条测量与零条缺陷共用一个通过值**」。
+
+**修法（两半，都在检查器与它的注册里）。**
+
+1. **让测量本身成为读数。** `audit()` 改返回 `(defects, targets, examined)`——`targets` 是 CTest 跑的目标数，`examined` 是其中 **`NDEBUG` 生效**、规则真正看过的目标数。`main()` 打印一行机器可读的读数：`PROBE-ASSERT|targets=38|ndebug=5|compiled_out=0|verdict=PASS`。**规则的判据不再是只有结论，而是带着它量过什么。**
+2. **零条测量不许报绿。** `main()` 在 `targets == 0` 时**拒绝**返回 0，改返回 **2**（与「构建树读不到」同一个码），并写明「CTest 在这个构建树里没跑任何可执行文件，所以规则什么都没量；那不是干净的一次运行」。**「没量」与「量了、没发现问题」是两个答案，必须分开。**
+
+**回归 CTest 钉住读数，而不是只钉退出码。** `probe_assertions_regression` 从裸跑改成经 `gated_run.py --shape` 钉形状，形状是 `PROBE-ASSERT\|targets=[1-9][0-9]*\|ndebug=[0-9]+\|compiled_out=0\|verdict=PASS`。**`targets` 钉的是 `[1-9][0-9]*`——下限是 1，不是 `[0-9]+`。** 这条下限就是检查器自己那条「零条测量不许报绿」的判据在 CTest 里的镜像：**空测量无法匹配它。** 验证：把那条判据改回永假、同时让 `ctest_targets` 返回空 ⇒ `probe_assertions_regression` **红**（形状不匹配）；改回 ⇒ 绿。
+
+**自检补上规则本身。** 直到本轮，`self_test()` **从未调用过 `audit()`**——它测的是两个**读取器**（`effective_ndebug` 的旗标顺序、`assert_count` 的注释剔除），而把它们串起来的**规则**只在真实构建上被见过，而那条回归**不钉任何读数**。现在 `audit()` 多了一个 `targets` 参数（为的是**不必有构建树也能测规则**），自检在临时目录里搭一个假的目标目录，**直接调用规则**：一个 `NDEBUG` 生效、源码带 `assert()` 的目标必须被报出来（`found=1 targets=1 examined=1`），而**空目标列表必须被报成空**（`targets=0 examined=0`）。变异验证：把 `examined += 1` 改成 `examined += 0` ⇒ 自检红在 `the rule did not find the one probe with assert() compiled out (found=1 targets=1 examined=0)`；改回 ⇒ `ok (8 cases)`（4 旗标 + 2 文件 + **2 条规则**）。`probe_assertions_selfcheck` 的形状从 `cases=6` 改 `cases=8`。
+
+**读数。** `check_probe_assertions`：`PROBE-ASSERT|targets=38|ndebug=5|compiled_out=0|verdict=PASS`（**本轮首次出现这行读数**，此前只有散文句）。**本轮未新增 CTest**（只是把既有回归改成钉形状），`EXP_CTEST` 与 `recon.ctest-count` 保持 **269**，`ctest -N` 仍报 269，tools 基线 **227** 不变。其他检查器全绿：`check_shape_counts` 60/60、`self_test_verdict_audit` 98/98、`check_empty_suites` 49 suite(s) 全 guarded、`check_self_test_registration` 52 reached、`check_line_refs` 三个 delta 未动、`check_word_refs` 87 = baseline、`check_obs_ledger` `verdict=PASS`、`check_baseline_counts` 11/11。
+
+**诚实边界。** ①`ndebug` 是**构建树此刻**的旗标读数，不是源码里的声明；构建树被重新配置后它会变，而形状只钉**下限**、不钉具体数字，正是为此。②本轮只修了**这一个**检查器；**同形状的裸回归是否还有别的**，本轮没有普查——`check_shape_counts` 量的是「形状里有没有计数词」，不量「这条 CTest 有没有钉任何读数」。

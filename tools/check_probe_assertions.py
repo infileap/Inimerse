@@ -69,7 +69,10 @@ Honest bounds:
     true and useless.  That is the other half of a test, and it is out of
     scope here.
 
-Exit codes: 0 clean, 1 a defect was found, 2 the build tree could not be read.
+Exit codes: 0 clean, 1 a defect was found, 2 the measurement could not
+happen -- the build tree could not be read, or CTest runs no executable in
+it, so the rule examined nothing.  Those are measurement faults, not
+findings about the probes, and they are not reported as a clean run.
 """
 
 from __future__ import annotations
@@ -198,11 +201,29 @@ def assert_count(path: str) -> int:
     return len(re.findall(r"\bassert\s*\(", text))
 
 
-def audit(build_dir: str) -> tuple[list[dict], list[str]]:
-    """Return (defects, unreadable)."""
+def audit(build_dir: str, targets: list[str] | None = None) -> tuple[list[dict], int, int]:
+    """Return (defects, targets, examined).
+
+    `targets` is the list of executables CTest runs; it is a parameter so
+    the rule can be exercised without a build tree, which is how the
+    self-test covers it.  `examined` is how many of them have NDEBUG in
+    effect -- the population the rule actually looks at.
+
+    Both counts are returned because `0 defects` means two different
+    things depending on which of them is zero, and only one of them is a
+    finding about the probes: a rule that looked at nothing has not found
+    that the probes are fine, it has not looked.  Until 2026-12-05 the
+    defect list was the only thing returned and the only thing the
+    regression test could see, and the test pinned no reading at all -- so
+    three separate mutations of the discovery (an empty target list, a
+    `target_flags` that read nothing, an `assert_count` that counted
+    nothing) each reported the same clean green (docs/STATUS.md 10.312).
+    """
     defects: list[dict] = []
-    unreadable: list[str] = []
-    for target in ctest_targets(build_dir):
+    if targets is None:
+        targets = ctest_targets(build_dir)
+    examined = 0
+    for target in targets:
         flags = target_flags(build_dir, target)
         if flags is None:
             # No flags.make: the target was not compiled here (or was
@@ -211,6 +232,7 @@ def audit(build_dir: str) -> tuple[list[dict], list[str]]:
             continue
         if not effective_ndebug(flags):
             continue  # assertions are live here; nothing to report
+        examined += 1
         sources = target_sources(build_dir, target)
         if not sources:
             continue
@@ -226,7 +248,7 @@ def audit(build_dir: str) -> tuple[list[dict], list[str]]:
                 "flags": flags,
             }
         )
-    return defects, unreadable
+    return defects, len(targets), examined
 
 
 def self_test() -> int:
@@ -263,10 +285,45 @@ def self_test() -> int:
             print("FAIL -- a real assert() was not counted")
             failures += 1
 
-    # The `+ 2` is the two file-based assertions below the table, and it made
-    # an emptied `cases` report `cases=2 ... PASS` -- a count that was printed
-    # and could never be zero.  Both halves are named now.
-    total = len(cases) + 2
+    # The rule itself, not just its two readers.  Until 2026-12-05 the
+    # self-test never called `audit`: the readers were covered and the rule
+    # that puts them together was only ever seen through the real build,
+    # whose regression test pins no reading at all -- so a rule that stopped
+    # examining anything reported the same green (docs/STATUS.md 10.312).
+    # The target list is passed in, which is what makes the rule testable
+    # without a build tree.
+    with tempfile.TemporaryDirectory() as tmp:
+        obj = os.path.join(tmp, "CMakeFiles", "weak_probe.dir")
+        os.makedirs(obj)
+        with open(os.path.join(obj, "flags.make"), "w", encoding="utf-8") as handle:
+            handle.write("C_FLAGS = -O3 -DNDEBUG -std=gnu11\n")
+        with open(os.path.join(tmp, "weak_probe.c"), "w", encoding="utf-8") as handle:
+            handle.write("int main(void){ assert(1); return 0; }\n")
+        # The object file CMake would have written, named after the source.
+        open(os.path.join(obj, "weak_probe.c.o"), "w").close()
+
+        found, targets, examined = audit(tmp, ["weak_probe"])
+        if len(found) != 1 or targets != 1 or examined != 1:
+            print("FAIL -- the rule did not find the one probe with assert() "
+                  "compiled out (found=%d targets=%d examined=%d)"
+                  % (len(found), targets, examined))
+            failures += 1
+
+        # And the empty measurement: an empty target list is not a clean
+        # run, and the numbers have to be present for that to be visible.
+        found, targets, examined = audit(tmp, [])
+        if found or targets != 0 or examined != 0:
+            print("FAIL -- an empty target list was not reported as empty "
+                  "(found=%d targets=%d examined=%d)"
+                  % (len(found), targets, examined))
+            failures += 1
+
+    # The `+ 2 + 2` is the two file-based assertions below the table (a
+    # commented assert() is not counted, a real one is) plus the two `audit`
+    # controls added 2026-12-05, and it made an emptied `cases` report
+    # `cases=2 ... PASS` -- a count that was printed and could never be zero.
+    # Both halves are named now.
+    total = len(cases) + 2 + 2
     ok = failures == 0 and len(cases) > 0
     if not cases:
         print("PROBE-ASSERT-SELFTEST: the case table is empty, so only the two "
@@ -289,9 +346,18 @@ def main(argv: list[str]) -> int:
               "configure it first, or pass --build-dir" % build_dir)
         return 2
     try:
-        defects, _unreadable = audit(build_dir)
+        defects, targets, examined = audit(build_dir)
     except RuntimeError as exc:
         print("check_probe_assertions: %s" % exc)
+        return 2
+
+    if targets == 0:
+        # Not "no defect": the rule examined nothing, and a green that says
+        # nothing is the failure this file exists to prevent.  Exit 2, the
+        # same code as an unreadable build tree, because both are
+        # measurement faults rather than findings about the probes.
+        print("check_probe_assertions: CTest runs no executable in %s, so the "
+              "rule examined nothing; that is not a clean run" % build_dir)
         return 2
 
     for defect in defects:
@@ -304,8 +370,13 @@ def main(argv: list[str]) -> int:
               "_probe the -UNDEBUG it needs; this one did not get it, so the "
               "target name or the discovery block is what to look at")
 
+    # The reading a CTest can pin.  The rule's own numbers, not just its
+    # verdict: a rule that stopped examining anything has to change this
+    # line, and a pinned shape makes that visible instead of silent.
+    print("PROBE-ASSERT|targets=%d|ndebug=%d|compiled_out=%d|verdict=%s"
+          % (targets, examined, len(defects), "PASS" if not defects else "FAIL"))
     print("check_probe_assertions: %d target(s) run by CTest, %d with assert() "
-          "compiled out." % (len(ctest_targets(build_dir)), len(defects)))
+          "compiled out." % (targets, len(defects)))
     return 1 if defects else 0
 
 
