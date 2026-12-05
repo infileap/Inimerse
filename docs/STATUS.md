@@ -23242,3 +23242,42 @@ EMPTY-SUITE|GUARDED|check_inimbc_writer_half.py|IndentationError: expected an in
 **读数。** `check_empty_suites`：**49 suite(s) with a self-test flag; 48 guarded, 1 with a case outside its table (zero not reachable), 0 without a case table, 0 not measured, 0 whose emptied run crashed so the guard was never exercised, 0 unguarded**——**新增的那一栏在本轮之前是 0，因为崩溃被算成了 guarded；修好之后它先是 2，再被两个真零保护拿掉。** 自检 `ok (11 cases)`。**本轮未新增 CTest**（只把既有自检的形状从 9 改 11），`EXP_CTEST` 与 `recon.ctest-count` 保持 **269**，tools 基线 **227** 不变。其他检查器全绿：`check_shape_counts` 60/60、`self_test_verdict_audit` 98/98、`check_census_populations` accounted for、`check_self_test_registration` 52 reached、`check_line_refs` 三个 delta 未动、`check_word_refs` 87 = baseline、`check_obs_ledger` `verdict=PASS`、`check_baseline_counts` 11/11。
 
 **诚实边界。** ①BROKEN 这一栏只认**输出里出现 Python 错误形状**的运行；一个工具若用 `try/except` 把错误吞掉再退出 0，普查仍读 GUARDED——那要看它自己的判定行，本轮没有普查这种形状。②本轮修的是**普查自己的编辑与判定**；§10.312 记下的那个更大的问题——「同形状的裸回归是否还有别的」——**仍然没有普查**：`check_shape_counts` 量的是「形状里有没有计数词」，不量「这条 CTest 有没有钉任何读数」。本轮查过：`CMakeLists.txt` 里 138 条 `add_test`，其中 **22 个工具没有任何一条带 `--shape` 的注册**——但那 22 个里多数是「同一工具另有一条带形状的自检注册」，且**它们印出的读数里多数带 `cases=N`**；这份名单本身还没有被任何检查器钉住，仍是下一轮的素材。
+
+### 10.314 普查只读一种钉，于是另一种钉上的那个范围，从来没有被看见
+
+**起点**：§10.313 末了说：「`CMakeLists.txt` 里 138 条 `add_test`，其中 **22 个工具没有任何一条带 `--shape` 的注册**——但那 22 个里多数是『同一工具另有一条带形状的自检注册』，且**它们印出的读数里多数带 `cases=N`**；这份名单本身还没有被任何检查器钉住，仍是下一轮的素材。」本轮去查那份名单。
+
+**查出来的东西。** `CMakeLists.txt` 里跑 `tools/*.py` 的 `add_test` 共 **123** 条，其中 **68** 条经 `gated_run.py --shape` 钉形状，**55** 条**裸跑**——不钉形状，只靠退出码。裸跑的 55 条里有 **25** 条的工具**印出一个可数的读数**（`cases=N` / `checks=N` / `ok (N checks)`），也就是说：**一个数字被印出来了，而没有任何东西钉住它。**
+
+**那 25 个里有一个范围钉。**
+
+```
+set_tests_properties(op_hot_regression PROPERTIES ... PASS_REGULAR_EXPRESSION "op_hot: cases=([0-9]+) red=0")
+```
+
+**`([0-9]+)` 接受任何数字。** 而 `tools/op_hot.test.py` 有 **10** 个 `@case`，它印 `op_hot: cases=10 red=0 green=10`。
+
+**证明（变异，不是论证）。** 把 `op_hot.test.py` 的**最后一个** `@case` 装饰去掉（那个函数还在，只是不再算一条用例）⇒ 工具印 `op_hot: cases=9 red=0 green=9`，退出码仍是 0，**`op_hot_regression` 仍然 Passed**（`1/1 Test #177: op_hot_regression ... Passed`）。**少了一条用例的测试，绿。**
+
+**根因：钉有两种写法，普查只读一种。**
+
+| 钉法 | 写法 | 树里多少条 |
+|---|---|---|
+| 经 `gated_run.py` | `--shape "…"` | **134** 条子句 |
+| 经 CTest 自己的属性 | `PASS_REGULAR_EXPRESSION "…"` | **30** 条子句 |
+
+`tools/check_shape_counts.py` 的 `shape_clauses()` **只读第一种**。它读不到 `PASS_REGULAR_EXPRESSION`，于是 `op_hot_regression` 那条「接受任何数字」的钉**对它是不可见的**——它报 `60/60`，而那件事正在发生。
+
+**修法（三处）。**
+
+1. **普查读两种钉。** `shape_clauses()` 现在也读 `PASS_REGULAR_EXPRESSION`，并把承载它的那条属性所属的**测试名**一并带出来（属性可能单独成行，所以测试名要**从上一个 `add_test(NAME …)` 继承**）。两种钉走**同一套判据**——承载它的是哪个属性，不改变这条钉声称了什么。
+2. **那个范围钉钉住数字。** `op_hot: cases=([0-9]+) red=0` → **`op_hot: cases=10 red=0`**。**变异重跑**：去掉一个 `@case` ⇒ 工具印 `cases=9` ⇒ `op_hot_regression` **红**（`Required regular expression not found. Regex=[op_hot: cases=10 red=0`）。**踩坑**：改 `CMakeLists.txt` 的属性后必须**重新 `cmake -S . -B build`**，否则 CTest 还在用旧的属性，变异仍然「绿」。
+3. **普查的自检补两条对照。** 自检从 **9 条变 11 条**：一条「另一个钉世界里的范围 ⇒ MISSED」，一条「另一个钉世界里的数字 ⇒ CAUGHT」。**这两条走的是同一个 `judge()`**，所以它们证明的是「判据对两种钉一视同仁」，而不是「判据在两个地方各写了一遍」。
+
+**普查的读数从 60 变 67。** 67 是**两种钉合起来的子句数**——此前 60 只数了 `--shape` 那一种。读数：`check_shape_counts: 67/67 count-pinning shape(s) name their number or say why it may range`。
+
+**变异验证（普查自己）。** 把 `PASS_REGULAR_EXPRESSION` 那支的读取条件改成永假 ⇒ 读数回到 **60/60**（**少掉 7 条子句，因为那 7 条都是带计数的钉**），而 `op_hot` 那条范围钉**重新变成不可见**——这正是本轮开始时它的样子。改回 ⇒ 67/67。
+
+**读数。** `check_shape_counts` **67/67**（此前 60/60，且那 60 里没有一条是另一种钉）。`check_empty_suites` 49 suite(s) 48 guarded 0 unguarded（未动）；`self_test_verdict_audit` 98/98；`check_census_populations` accounted for；`check_self_test_registration` 52 reached；`check_line_refs` 三个 delta 未动；`check_obs_ledger` `verdict=PASS`；`check_reconciliation` `VERDICT|PASS|measured=5`；`check_baseline_counts` 11/11。**本轮未新增 CTest**（只把既有自检的形状从 `ok \(9 cases\)` 改 `ok \(11 cases\)`），`EXP_CTEST` 与 `recon.ctest-count` 保持 **269**，tools 基线 **227** 不变。
+
+**诚实边界。** ①本轮普查的是**两种钉里带计数词的那些**；一条不带计数词的钉（例如 `MIR-VERDICT\|PASS`）仍然不在这个普查的眼里，而它同样可能接受任何内容。②那 **55 条裸跑**的 CTest 里，仍然有 **30 条**的工具**印出的读数没有任何形状钉住**——`checker_scope`（3）、`docs_headings`（9）、`citations`（8）、`holds`（4）、`gate_attribution`（5）等，它们各自印 `cases=N` 而**没有一个数字被钉住**；**这份名单仍然没有被任何检查器钉住**，是下一轮的素材。③本轮只改了一个钉（`op_hot` 的）；那 30 个没被钉的数字，本轮**一个也没有动**。

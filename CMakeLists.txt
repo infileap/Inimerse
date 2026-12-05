@@ -1806,7 +1806,7 @@ set_tests_properties(ir_spec_regression PROPERTIES WORKING_DIRECTORY ${CMAKE_SOU
 # end of src/vm/vm.c for the same reason.
 add_test(NAME op_hot_regression
          COMMAND ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/op_hot.test.py)
-set_tests_properties(op_hot_regression PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR} TIMEOUT 120 LABELS "vm;regression" PASS_REGULAR_EXPRESSION "op_hot: cases=([0-9]+) red=0")
+set_tests_properties(op_hot_regression PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR} TIMEOUT 120 LABELS "vm;regression" PASS_REGULAR_EXPRESSION "op_hot: cases=10 red=0")
 
 # One program, three backends (tools/three_way_parity.test.py): the interpreter,
 # the AOT backend and the wasm backend must agree on (exit status, last line of
@@ -2006,7 +2006,7 @@ add_test(NAME shape_counts_regression
          COMMAND ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/check_shape_counts.py --report)
 set_tests_properties(shape_counts_regression PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR} TIMEOUT 300 LABELS "docs;regression")
 add_test(NAME shape_counts_selfcheck
-         COMMAND ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/gated_run.py --shape "check_shape_counts --self-test: ok \\(9 cases\\)" --exit 0 -- ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/check_shape_counts.py --self-test)
+         COMMAND ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/gated_run.py --shape "check_shape_counts --self-test: ok \\(11 cases\\)" --exit 0 -- ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/check_shape_counts.py --self-test)
 set_tests_properties(shape_counts_selfcheck PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR} TIMEOUT 300 LABELS "docs;regression")
 # Four tools carry a --self-test that no CTest runs.  Two are fixtures whose
 # MEASUREMENT path is deliberately excluded (ref_substitute_guard is "on demand,

@@ -86,14 +86,40 @@ COUNTED_NUMBER = re.compile(
 
 
 def shape_clauses() -> list:
-    """Every `--shape` clause in CMakeLists.txt, with its test name."""
+    """Every pin clause in CMakeLists.txt, with its test name.
+
+    There are TWO ways to pin a test's output, and until 2026-12-05 this
+    checker read only one of them.  `--shape` (through `gated_run.py`) and
+    `PASS_REGULAR_EXPRESSION` (through CTest's own property) are both pins;
+    a census that reads one of them is blind to the other.  Measured
+    2026-12-05: `op_hot_regression` pins with `PASS_REGULAR_EXPRESSION
+    "op_hot: cases=([0-9]+) red=0"`, which accepts ANY number of cases --
+    deleting one of `op_hot.test.py`'s ten cases left the test green, and
+    this checker reported 60/60 while it happened.
+
+    So both spellings are read, and a clause is returned with the name of the
+    property that carries it, because the report has to say which one it
+    found blind.
+    """
     text = CMAKE.read_text(encoding="utf-8")
     out = []
     for m in re.finditer(r"add_test\(NAME (\S+)\n\s*COMMAND (.*?)\nset_tests_properties",
                          text, re.S):
         name, cmd = m.group(1), m.group(2)
         for sm in re.finditer(r'--shape "([^"]*)"', cmd):
-            out.append((name, sm.group(1)))
+            out.append((name, sm.group(1), "shape"))
+    # A `PASS_REGULAR_EXPRESSION` lives on the `set_tests_properties` line of
+    # the test it belongs to, so the property block is read with its test
+    # name.  A property may be set on a line of its own, so the name is
+    # carried forward from the last `add_test(NAME ...)` seen.
+    last = ""
+    for line in text.splitlines():
+        nm = re.search(r"add_test\(NAME (\S+)", line)
+        if nm:
+            last = nm.group(1)
+        pm = re.search(r'PASS_REGULAR_EXPRESSION\s+"([^"]*)"', line)
+        if pm and last:
+            out.append((last, pm.group(1), "pass_regular_expression"))
     return out
 
 
@@ -133,7 +159,7 @@ def per_case_pinned(test: str, clauses: list) -> bool:
     (26 checks)` -- and it must name a NUMBER, not a range.  A range in the
     other clause does not pin the population.
     """
-    for _name, clause in clauses:
+    for _name, clause, _kind in clauses:
         if _name != test:
             continue
         if not any(w in clause for w in COUNT_WORDS):
@@ -156,7 +182,7 @@ def machine_reason(clause: str) -> "str | None":
 def audit() -> list:
     results = []
     clauses = shape_clauses()
-    for name, clause in clauses:
+    for name, clause, kind in clauses:
         if not is_count_clause(clause):
             continue
         if RANGE.search(clause) or PER_CASE_RANGE.search(clause):
@@ -235,9 +261,11 @@ def selftest() -> int:
     cases = []
     # A test whose clauses pin a case count, so the PER-CASE direction has
     # something to be right about.
-    pinned = [("probe", "cases=5"),
-              ("probe", 'NEGCTL\\|case=[a-z-]+\\|expected=[0-9]/[0-9]/[0-9]')]
-    unpinned = [("probe", 'NEGCTL\\|case=[a-z-]+\\|expected=[0-9]/[0-9]/[0-9]')]
+    pinned = [("probe", "cases=5", "shape"),
+              ("probe", 'NEGCTL\\|case=[a-z-]+\\|expected=[0-9]/[0-9]/[0-9]',
+               "shape")]
+    unpinned = [("probe", 'NEGCTL\\|case=[a-z-]+\\|expected=[0-9]/[0-9]/[0-9]',
+                 "shape")]
     probes = (
         ("a clause that names the number",
          'OK \\(5 cases\\)', "CAUGHT", pinned),
@@ -257,6 +285,18 @@ def selftest() -> int:
          'NEGCTL\\|case=[a-z-]+\\|expected=[0-9]/[0-9]/[0-9]', "CAUGHT", pinned),
         ("a per-case range with nothing pinning its population",
          'NEGCTL\\|case=[a-z-]+\\|expected=[0-9]/[0-9]/[0-9]', "MISSED", unpinned),
+        # The two pin worlds.  A clause that reaches the checker through
+        # `PASS_REGULAR_EXPRESSION` is judged by the SAME rules as one that
+        # reaches it through `--shape`: the property that carries it does not
+        # change what the pin claims.  Measured 2026-12-05: the census read
+        # only `--shape`, so `op_hot_regression`'s
+        # `PASS_REGULAR_EXPRESSION "op_hot: cases=([0-9]+) red=0"` -- which
+        # accepts ANY number of cases -- was invisible, and deleting one of
+        # `op_hot.test.py`'s ten cases left the test green.
+        ("a range in the other pin world, judged the same way",
+         'op_hot: cases=([0-9]+) red=0', "MISSED", pinned),
+        ("a number in the other pin world, judged the same way",
+         'op_hot: cases=10 red=0', "CAUGHT", pinned),
     )
     for label, clause, want, siblings in probes:
         got = judge(clause, siblings)
