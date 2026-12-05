@@ -424,6 +424,15 @@ def self_check():
           "IR-AOT-PIN-TREE|tree=%s|resolves=yes|refs=0|reachable=no|head=h" % fx["dangling"])
     check("a field that names nothing is refused", len(pin_tree.problems("", ROOT)), 1)
 
+    # A self-check that ran nothing is the same failure as one that ran and
+    # found nothing wrong: `ok (0 checks)` is a green made by arithmetic, not
+    # by a check.  Measured 2026-12-05 -- the empty-suite census froze
+    # `checks[0] += 1`, the count stayed 0, and this line still printed `ok`.
+    if checks[0] == 0:
+        print("aot_cover self-check: FAIL -- no check ran, and the verdict would "
+              "still have been printed", file=sys.stderr)
+        return 1
+
     print("aot_cover self-check: ok (%d checks)" % checks[0])
     return 0
 

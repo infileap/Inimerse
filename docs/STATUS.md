@@ -23203,3 +23203,42 @@ audit skips it`，rc=1。改回 ⇒ 绿。
 **读数。** `check_probe_assertions`：`PROBE-ASSERT|targets=38|ndebug=5|compiled_out=0|verdict=PASS`（**本轮首次出现这行读数**，此前只有散文句）。**本轮未新增 CTest**（只是把既有回归改成钉形状），`EXP_CTEST` 与 `recon.ctest-count` 保持 **269**，`ctest -N` 仍报 269，tools 基线 **227** 不变。其他检查器全绿：`check_shape_counts` 60/60、`self_test_verdict_audit` 98/98、`check_empty_suites` 49 suite(s) 全 guarded、`check_self_test_registration` 52 reached、`check_line_refs` 三个 delta 未动、`check_word_refs` 87 = baseline、`check_obs_ledger` `verdict=PASS`、`check_baseline_counts` 11/11。
 
 **诚实边界。** ①`ndebug` 是**构建树此刻**的旗标读数，不是源码里的声明；构建树被重新配置后它会变，而形状只钉**下限**、不钉具体数字，正是为此。②本轮只修了**这一个**检查器；**同形状的裸回归是否还有别的**，本轮没有普查——`check_shape_counts` 量的是「形状里有没有计数词」，不量「这条 CTest 有没有钉任何读数」。
+
+### 10.313 普查自己的编辑把两个工具改成了不能跑的文件，而它把崩溃读成了「有保护」
+
+**起点**：§10.312 的诚实边界写着「同形状的裸回归是否还有别的，本轮没有普查」。本轮去找那批裸回归，先撞见了一件更近的事：`check_empty_suites.py` 的**读数**里有两条**不是保护，是崩溃**。
+
+**普查读数里的两条。**
+
+```
+EMPTY-SUITE|GUARDED|aot_cover.test.py|NameError: name 'samples' is not defined
+EMPTY-SUITE|GUARDED|check_inimbc_writer_half.py|IndentationError: expected an indented block after 'else' statement on line 193
+```
+
+**GUARDED 的含义是「清空用例表后这个工具拒绝零」**。而这两条的详情是**Python 错误**——它们没有「拒绝零」，它们**根本没跑到自己的判定**。
+
+**根因一：表识别的正则把两种形状混成了一种。** `CASE_LIST` 原本以 `^\1]`（一行缩进相同、后面跟 `]`）作为表的结束标志。`aot_cover.test.py` 的计数器声明成 `checks = [0]`——**字面量在它自己那一行就闭合了**，于是正则继续往下扫，扫到**三十行之后**下一个 `    ]`，那是 `samples` 这张表的收尾括号。于是「清空这张表」实际做的是：把 `checks = [0]` 到 `samples` 结束之间的**全部内容**替换成 `checks = []`。`check()` 那个 helper 一起没了，文件**不再能跑**，死在 `NameError: name 'samples' is not defined`。
+
+**根因二：非零退出码被当成了保护。** `_verdict` 写的是 `if r.returncode != 0: return "GUARDED"`。而**崩溃也是非零退出**。所以一次**探针自己弄坏的运行**，被读成「这个工具拒绝了零」。**探针的破坏，被说成了工具的判决。**
+
+**第三处：删掉 `append` 会留下空块。** `check_inimbc_writer_half.py` 的用例是 `cases.append(...)` 拼出来的。清空的做法是把那些 `append` 行**删掉**——但其中两行是 `if` 的**唯一 body**，删掉就留下一个没有语句的块 ⇒ `IndentationError`。而它的自检在零用例时仍然 `ok = True`、`cases=0|verdict=PASS`、**退出 0**：**一份由算术而非由检查造出的绿。**
+
+**修法（三处，都在普查里）。**
+
+1. **表的正则只认「`[` 在行尾」的形状。** `[` 后面若还有内容（`checks = [0]`），这张表**不是普查会清空的那种表**，普查应当**说它不认**，而不是猜一个。改完后 `aot_cover.test.py` 与 `check_stage_count.py` 这两张表不再被误吞。
+2. **崩溃有自己的判定：BROKEN。** `_verdict` 现在先看输出里有没有 Python 错误的形状（`Traceback (most recent call last):`，或以 `NameError:` / `IndentationError:` / `SyntaxError:` 这类结尾的行开头），有就返回 **BROKEN** 而不是 GUARDED。**一次崩溃不携带关于「零保护」的任何信息**，必须与「拒绝零」分开。
+3. **删 `append` 改为替换成 `pass`。** 块的缩进保留，文件仍能解析，探针问的仍然是「这个套件拒不拒绝零」，而不是「这个文件还解析不解析」。
+
+**普查自己的自检补两条对照。** 原来的十一条里没有任何一条走 BROKEN 这一支，也没有任何一条覆盖「`[` 不在行尾」这个形状。新增：
+- **J**：`checks = [0]` 在上、`cases = [...]` 在下、工具带真保护 ⇒ 必须读 **GUARDED**（旧的贪婪正则会吞掉下面那张表、文件崩掉 ⇒ BROKEN）。
+- **K**：工具用 `len(cases)` 做除法 ⇒ 清空后必然 `ZeroDivisionError` ⇒ 必须读 **BROKEN**。
+
+自检从 **9 条变 11 条**；`empty_suites_selfcheck_regression` 的形状 `ok \(9 cases\)` → `ok \(11 cases\)`。
+
+**两个真缺陷：零保护。** 把上面三处修好之后，普查第一次**如实**读出了两个从未被保护的工具——它们此前一直靠崩溃「通过」：
+- `tools/aot_cover.test.py`：`checks[0] == 0` 时打印 FAIL 并 `return 1`（通过形状 `aot_cover self-check: ok (26 checks)` **一字未变**）。
+- `tools/check_inimbc_writer_half.py`：`not cases` 时打印 `NEGCTL|no-case-ran|…` 并 `return 1`（通过形状 `NEGCTL-VERDICT|cases=4|verdict=PASS` **一字未变**）。
+
+**读数。** `check_empty_suites`：**49 suite(s) with a self-test flag; 48 guarded, 1 with a case outside its table (zero not reachable), 0 without a case table, 0 not measured, 0 whose emptied run crashed so the guard was never exercised, 0 unguarded**——**新增的那一栏在本轮之前是 0，因为崩溃被算成了 guarded；修好之后它先是 2，再被两个真零保护拿掉。** 自检 `ok (11 cases)`。**本轮未新增 CTest**（只把既有自检的形状从 9 改 11），`EXP_CTEST` 与 `recon.ctest-count` 保持 **269**，tools 基线 **227** 不变。其他检查器全绿：`check_shape_counts` 60/60、`self_test_verdict_audit` 98/98、`check_census_populations` accounted for、`check_self_test_registration` 52 reached、`check_line_refs` 三个 delta 未动、`check_word_refs` 87 = baseline、`check_obs_ledger` `verdict=PASS`、`check_baseline_counts` 11/11。
+
+**诚实边界。** ①BROKEN 这一栏只认**输出里出现 Python 错误形状**的运行；一个工具若用 `try/except` 把错误吞掉再退出 0，普查仍读 GUARDED——那要看它自己的判定行，本轮没有普查这种形状。②本轮修的是**普查自己的编辑与判定**；§10.312 记下的那个更大的问题——「同形状的裸回归是否还有别的」——**仍然没有普查**：`check_shape_counts` 量的是「形状里有没有计数词」，不量「这条 CTest 有没有钉任何读数」。本轮查过：`CMakeLists.txt` 里 138 条 `add_test`，其中 **22 个工具没有任何一条带 `--shape` 的注册**——但那 22 个里多数是「同一工具另有一条带形状的自检注册」，且**它们印出的读数里多数带 `cases=N`**；这份名单本身还没有被任何检查器钉住，仍是下一轮的素材。

@@ -84,7 +84,21 @@ CASE_LIST = re.compile(
     # `cells` is a sixth: measured 2026-12-03, `aot_mir_surface.py` names its
     # table `cells` and grows it with `+=`; without it the census reports
     # NO-TABLE about a tool that has one.
-    r"[Ss][Ee][Ll][Ff][Tt][Ee][Ss][Tt])\w*)((?:\s*:\s*[^=\n]*?)?)\s*=\s*\[(.*?)^\1\]",
+    r"[Ss][Ee][Ll][Ff][Tt][Ee][Ss][Tt])\w*)((?:\s*:\s*[^=\n]*?)?)\s*=\s*\["
+    # The `[` must END its line, and the table must close on a line of its own
+    # indent followed by `]`.  Without the first half the two shapes are
+    # conflated, and the conflation DELETES CODE rather than emptying a table:
+    # measured 2026-12-05, `aot_cover.test.py` declares its counter as
+    # `checks = [0]`, whose literal closes on its own line, so the regex kept
+    # scanning to the next line that was `    ]` -- the closing bracket of the
+    # `samples` table 30 lines later -- and "emptying the table" replaced
+    # everything from `checks = [0]` through that bracket with `checks = []`.
+    # The `check()` helper went with it, and the run died on
+    # `NameError: name 'samples' is not defined`: the probe edited the file into
+    # something that could not run, then read the non-zero exit as GUARDED.
+    # A same-line literal is not a table this census knows how to empty; it
+    # must say so, not guess.
+    r"[ \t]*(?:#[^\n]*)?(\n.*?)^\1\]",
     re.S | re.M,
 )
 
@@ -268,8 +282,20 @@ def _ran(out: str) -> int | None:
     return int(m.group(1) or m.group(2)) if m else None
 
 
+# A run that ends on a Python error did not reach the tool's own verdict.  The
+# three shapes the tree actually produces: a runtime traceback ends on
+# `NameError: ...`; a file that no longer compiles ends on `IndentationError:
+# ...` / `SyntaxError: ...` with no `Traceback` line at all; and anything caught
+# and re-raised ends on `SomeError: ...` too.  All three start the final line at
+# column 0 with a name ending in `Error` or `Exception` followed by `: `.
+_CRASH = re.compile(
+    r"^(?:[A-Za-z_][\w.]*(?:Error|Exception): |Traceback \(most recent call last\):)",
+    re.M,
+)
+
+
 def _verdict(r: subprocess.CompletedProcess, out: str) -> str:
-    """GUARDED / NOT-REACHABLE / UNGUARDED for a run of an emptied suite.
+    """GUARDED / NOT-REACHABLE / UNGUARDED / BROKEN for a run of an emptied suite.
 
     The exit code is not the whole question: a tool may keep a case outside
     the table it was emptied of, or count from somewhere the probe did not
@@ -282,6 +308,15 @@ def _verdict(r: subprocess.CompletedProcess, out: str) -> str:
     said the opposite of what the tool printed.
     """
     if r.returncode != 0:
+        # A non-zero exit is the tool refusing zero only if the tool reached its
+        # own verdict.  A traceback is not a verdict: it says the probe broke
+        # the file, so the run carries no information about the guard.  Measured
+        # 2026-12-05: `aot_cover.test.py` and `check_inimbc_writer_half.py` both
+        # died -- `NameError` and `IndentationError` -- and the census counted
+        # both as GUARDED.  A guard that is really a crash is the same lie as
+        # reading zero cases as a pass, and it is counted separately.
+        if _CRASH.search(out):
+            return "BROKEN"
         return "GUARDED"
     ran = _ran(out)
     if ran is not None and ran > 0:
@@ -527,7 +562,17 @@ def probe(path: Path, frozen_timeout: int = 120) -> dict:
         # The list is built by appending, so emptying it means removing the
         # appends; the list literal is already empty.
         for line in appends:
-            empty = empty.replace(line + "\n", "", 1)
+            # Removing the append can leave a block with no statement in it
+            # (`if os.path.isfile(good):` whose only body was the append) and
+            # the syntax error that follows is the probe's edit, not the tool's
+            # verdict -- measured 2026-12-05, `check_inimbc_writer_half.py`,
+            # whose emptied run died on `IndentationError: expected an indented
+            # block after 'else' statement`, and the census called that GUARDED.
+            # A `pass` at the append's own indent keeps the file runnable, so
+            # the question stays "does this suite refuse zero" instead of
+            # becoming "does this file still parse".
+            indent = line[: len(line) - len(line.lstrip())]
+            empty = empty.replace(line + "\n", indent + "pass\n", 1)
         r = run_copy(empty, path, flag, env)
         out = (r.stdout or "") + (r.stderr or "")
         # The emptied table has to be the one the self-test counts from.  If
@@ -839,6 +884,60 @@ def selftest() -> int:
                 import sys
                 selftest()
             """), "NO-TABLE", {}),
+        # The two shapes the table regex conflated until 2026-12-05.  A counter
+        # declared as a one-element list closes on its own line, so the pattern
+        # that closes a table at `^\1]` kept scanning to the next such line --
+        # the closing bracket of a table thirty lines later -- and "emptying the
+        # table" replaced everything in between.  The file no longer ran, and
+        # the census read the non-zero exit as GUARDED.
+        #
+        # J puts the same-line `checks = [0]` ABOVE the table it must not
+        # swallow, and gives the tool a real guard.  GUARDED is only reachable
+        # if the emptied file still runs; the conflated regex yields BROKEN.
+        ("check_probe_j.py", textwrap.dedent(
+            """\
+            import sys
+
+            def self_check():
+                checks = [0]
+                cases = [
+                    (1, 2),
+                    (3, 4),
+                ]
+                for a, b in cases:
+                    checks[0] += 1
+                if checks[0] == 0:
+                    print('probe-j self-check: FAIL -- no check ran', file=sys.stderr)
+                    return 1
+                print('probe-j self-check: ok (%d checks)' % checks[0])
+                return 0
+
+            if __name__ == '__main__':
+                if '--self-test' in sys.argv[1:]:
+                    sys.exit(self_check())
+            """), "GUARDED", {}),
+        # K ends on a Python error when emptied: it divides by the number of
+        # cases, so zero cases is a ZeroDivisionError, not a refusal.  A crash
+        # is not evidence of a zero guard, and the census has to say so instead
+        # of counting the non-zero exit.
+        ("check_probe_k.py", textwrap.dedent(
+            """\
+            import sys
+
+            def self_check():
+                cases = [
+                    ('a', 1),
+                    ('b', 2),
+                ]
+                mean = sum(v for _, v in cases) / len(cases)
+                print('probe-k self-check: ok (%d checks, mean %s)'
+                      % (len(cases), mean))
+                return 0
+
+            if __name__ == '__main__':
+                if '--self-test' in sys.argv[1:]:
+                    sys.exit(self_check())
+            """), "BROKEN", {}),
     ):
         path = tmpdir / name
         try:
@@ -882,15 +981,30 @@ def main() -> int:
     unreachable = [x for x in results if x["outcome"] == "NOT-REACHABLE"]
     no_table = [x for x in results if x["outcome"] == "NO-TABLE"]
     unmeasured = [x for x in results if x["outcome"] == "NOT-MEASURED"]
+    broken = [x for x in results if x["outcome"] == "BROKEN"]
     print(
         f"check_empty_suites: {len(results)} suite(s) with a self-test flag; "
-        f"{len(results) - len(unguarded) - len(no_table) - len(unreachable) - len(unmeasured)} "
+        f"{len(results) - len(unguarded) - len(no_table) - len(unreachable) - len(unmeasured) - len(broken)} "
         f"guarded, {len(unreachable)} with a case outside its table (zero not "
         f"reachable), {len(no_table)} without a case table, "
-        f"{len(unmeasured)} not measured, {len(unguarded)} unguarded"
+        f"{len(unmeasured)} not measured, {len(broken)} whose emptied run "
+        f"crashed so the guard was never exercised, {len(unguarded)} unguarded"
     )
     for name, why in sorted(UNMEASURED_FROM_A_COPY.items()):
         print(f"check_empty_suites: {name} not measured from a copy -- {why}")
+    if broken:
+        print(
+            "check_empty_suites: "
+            + ", ".join(x["tool"] for x in broken)
+            + " ended on a Python error with the case table emptied, so the run "
+            "says nothing about their zero guard: that is the probe's edit, not "
+            "the tool's verdict.  Counting them as guarded is the same lie as "
+            "reading zero cases as a pass, so they are named here instead and "
+            "their guard stays unproven until the emptied run reaches the "
+            "tool's own verdict line",
+            file=sys.stderr,
+        )
+        return 1
     if unmeasured:
         print(
             "check_empty_suites: "
