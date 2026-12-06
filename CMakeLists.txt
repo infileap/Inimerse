@@ -1925,6 +1925,19 @@ set_tests_properties(shared_tmp_selftest_regression PROPERTIES WORKING_DIRECTORY
 add_test(NAME tracked_dotfiles_regression
          COMMAND ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/gated_run.py --shape "check_tracked_dotfiles: [0-9]+ tracked path\\(s\\) in the tree; 0 dotted without an exemption" --exit 0 -- ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/check_tracked_dotfiles.py)
 set_tests_properties(tracked_dotfiles_regression PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR} TIMEOUT 120 LABELS "tools;regression;hygiene")
+# The near-duplicate census.  Two rounds measured this by hand with two
+# different criteria and each had a flaw that hid exactly one pair (§10.327):
+# a byte-size filter that could only miss, and a line gate applied to the
+# DE-DUPLICATED line set so a 20-line file with 16 distinct lines fell out.
+# The reading is reported, not failed on: the three classes in HYGIENE.md
+# (mirrors, pre-removal snapshots, deliberate sibling benchmarks) are all
+# legitimate, so this is a census, not a judgement.
+add_test(NAME near_duplicates_regression
+         COMMAND ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/gated_run.py --shape "check_near_duplicates: [0-9]+ tracked source file\\(s\\); 17 pair\\(s\\) at or above 80% shared distinct lines with >= 20 total lines" --exit 0 -- ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/check_near_duplicates.py)
+set_tests_properties(near_duplicates_regression PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR} TIMEOUT 300 LABELS "tools;regression;hygiene")
+add_test(NAME near_duplicates_selfcheck
+         COMMAND ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/gated_run.py --shape "NEAR-DUP-SELFTEST-VERDICT\\|cases=4\\|red=0\\|verdict=PASS" --exit 0 -- ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/check_near_duplicates.py --self-test)
+set_tests_properties(near_duplicates_selfcheck PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR} TIMEOUT 120 LABELS "tools;regression;hygiene")
 add_test(NAME tracked_dotfiles_selfcheck
          COMMAND ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/gated_run.py --shape "TRACKED-DOTFILE-SELFTEST-VERDICT\\|cases=8\\|red=0\\|verdict=PASS" --exit 0 -- ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/check_tracked_dotfiles.py --self-test)
 set_tests_properties(tracked_dotfiles_selfcheck PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR} TIMEOUT 120 LABELS "tools;regression;hygiene")
@@ -2052,7 +2065,11 @@ set_tests_properties(try_region_enters_selfcheck PROPERTIES WORKING_DIRECTORY ${
 # case count -- so this looks at the exit code, not the output.
 add_test(NAME empty_suites_regression
          COMMAND ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/check_empty_suites.py --report)
-set_tests_properties(empty_suites_regression PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR} TIMEOUT 300 LABELS "docs;regression")
+# 300 s measured at 2m30 s solo; this suite runs every other tool's self-check
+# TWICE, so under ctest -j it competes with the whole rest (§10.327).  The
+# timeout is the harness's patience, not the criterion: raising it changes no
+# verdict, while a flake here trains readers to re-run the gate.
+set_tests_properties(empty_suites_regression PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR} TIMEOUT 900 LABELS "docs;regression")
 add_test(NAME empty_suites_selfcheck_regression
          COMMAND ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/gated_run.py --shape "check_empty_suites --self-test: ok \\(11 cases\\)" --exit 0 -- ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/check_empty_suites.py --self-test)
 set_tests_properties(empty_suites_selfcheck_regression PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR} TIMEOUT 300 LABELS "docs;regression")
@@ -2341,7 +2358,7 @@ set_tests_properties(probe_failure_paths_selfcheck PROPERTIES WORKING_DIRECTORY 
 # reading cannot report "0 do not" over an empty population: the population
 # itself is pinned at 55 and the exercising count at 39.
 add_test(NAME reader_exercise_regression
-         COMMAND ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/gated_run.py --shape "check_reader_exercise: 56 tool\\(s\\) with a self-check; 53 touch the tree when their self-check runs, 0 touch nothing, 0 could not be measured, 0 could not be read" --exit 0 -- ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/check_reader_exercise.py)
+         COMMAND ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/gated_run.py --shape "check_reader_exercise: 57 tool\\(s\\) with a self-check; 54 touch the tree when their self-check runs, 0 touch nothing, 0 could not be measured, 0 could not be read" --exit 0 -- ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/check_reader_exercise.py)
 set_tests_properties(reader_exercise_regression PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR} TIMEOUT 1800 LABELS "tools;tests;regression")
 add_test(NAME reader_exercise_selfcheck
          COMMAND ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/gated_run.py --shape "READER-EXERCISE-SELFTEST-VERDICT\\|cases=5\\|red=0\\|verdict=PASS" --exit 0 -- ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/check_reader_exercise.py --self-test)
