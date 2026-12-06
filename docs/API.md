@@ -250,7 +250,7 @@ grep -a -oE 'vm_register_builtin(_full|_safe)?\s*\(\s*\w+\s*,\s*"[^"]+"' <文件
 | 装载 API | `void mod_load_all(VM*, const char *mod_dir);` / `void mod_load_by_name(VM*, const char *mod_dir, const char *name);` | `src/mod/mod.h` |
 | Windows 装载 | `LoadLibrary` + `GetProcAddress(h, "mod_init")`，调用 `void (*)(VM*)`；有 `script` 则 `vm_exec_script_file` | `src/mod/mod.c` |
 | POSIX 装载 | `dlopen(p, RTLD_NOW\|RTLD_LOCAL)` + `dlsym(handle, "mod_init")`，句柄存静态 `g_native_handles[128]`（满则跳过，无 `mod_init` 则 `dlclose`）；`mod_load_all` 用 `opendir` 跳过 `.` 开头项 | `src/mod/mod_posix.c` |
-| 仓库内实际模组 | `mods/utils`（`main.im` + `mod.st`）、`mods/debug`（`main.im` + `debug_mod.c` + 若干 `.dll` 历史副本）、`mods/build`（`build_mod.c` + `mod.st`） | `ls mods/` |
+| 仓库内实际模组 | `mods/utils`（`main.im` + `mod.st`）、`mods/debug`（`main.im` + `debug_mod.c`；`.dll` 历史副本**不入库**，被忽略规则挡住）、`mods/build`（`build_mod.c` + `mod.st`） | `git ls-files mods/`（**不是** `ls mods/`：工作区里的 `.dll` 副本是构建产物，`ls` 会数进去；2026-12-06 实测 `mods/debug` 曾有 5 个 `mod.st.*` 手工变体被**跟踪**，§10.322 已删） |
 
 ### 6.2 IDL 与绑定生成（bindgen）
 

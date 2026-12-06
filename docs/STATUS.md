@@ -23557,4 +23557,14 @@ set_tests_properties(op_hot_regression PROPERTIES ... PASS_REGULAR_EXPRESSION "o
 
 **读数。** `tools/` 条目 `ls -1 tools/ | grep -cv '^tmp'` = **228（未变）**；`check_empty_suites` **50 suites / 47 guarded / 0 unguarded**（未变）；`check_baseline_counts` 11/11（未变）；`check_docs_headings` 未动。**未新增 CTest**，`EXP_CTEST` 与 `recon.ctest-count` 保持 **271**。
 
-**诚实边界。** ①**这不是「我修了一个缺陷」，是「我删掉了一次提交事故的残留」。** 事故本身（一次 `git add -A` 把点文件卷进一个主题无关的提交里，正是 `fdcdb10`/`88a2109` 那种形状）**没有防护**：`tools/check_orphan_fixtures.py` 查的是「没有任何测试跑的 fixture」，点前缀文件对它不可见。要防下一次，需要一条「被跟踪的点文件」检查器 —— 本轮**没有写**，因为我不想在没有量过「树里还有多少被跟踪的垃圾」之前，先造一个只钉住这一种的检查器。②我删的是 33 个点文件，**没有普查 `docs/`、`src/`、仓库根**下的同类残留；那份名单仍然只是「我知道 `src/mod/gui_mod.c.bak2_*` 已被 `backup-files-removed` 处理过，其它的没查」。③本轮的探针（`--self-test` vs 完整普查）是一次真实的方法错误，记在这里而不只是修掉：**用一个只跑一部分路径的探针，去证明一个只在另一部分路径上发生的事不存在。**
+**第二批：同一类东西还有 6 个。** 删完 `tools/` 之后按**一类文件**（不是一种命名）扫全仓：
+
+    git ls-files | grep -Ei '\.(bak|orig|rej|swp|backup|old|save)[0-9_]*$|~$|/\.'
+
+7 个命中，其中 6 个是 `.gitignore`/`.gitkeep`（正常配置），**1 个是真的残留**：`mods/debug/mod.st.orig`。顺着它看 `mods/debug/`，还有 4 个：`mod.st.dev`、`mod.st.dev28`、`mod.st.dev29`、`mod.st.hold5`——**同一份 `{"name":"debug",…}` 的五个手工变体**。
+
+**为什么它们是残留而不是配置**：引擎只读 `mod.st`（`src/mod/mod_posix.c:19`、`src/mod/mod.c:39` 逐字拼 `"mod.st"`，两处在 `5b392723` 上读）[obs: HEAD]，而 `mods/debug/mod.st` **在 `git log --all` 里从来没有出现过**（`--diff-filter=A` 零命中）——这五个变体就是那份配置的全部，`.` 分隔的后缀是手工调试留下的版本标签，引擎永远读不到它们。`gate.sh`、`CMakeLists.txt`、`tools/*.py` 对它们**零命中**，没有测试跑 `mods/debug`。
+
+**删了 5 个**（`mod.st.dev`、`.dev28`、`.dev29`、`.hold5`、`.orig`），保留 `main.im` 与 `debug_mod.c`——`docs/API.md:253` 早就把 `mods/debug` 描述成「`main.im` + `debug_mod.c` + 若干 `.dll` 历史副本」，**从未把它算作有 `mod.st` 的模块**，所以删掉之后它的形状才第一次与文档一致 [obs: HEAD]。那一行顺带改了读数命令：`ls mods/` → `git ls-files mods/`（工作区里的 `.dll` 副本是构建产物，`ls` 会把它们数进去）。
+
+**诚实边界。** ①**这不是「我修了一个缺陷」，是「我删掉了一次提交事故的残留」。** 事故本身（一次 `git add -A` 把点文件卷进一个主题无关的提交里，正是 `fdcdb10`/`88a2109` 那种形状）**没有防护**：`tools/check_orphan_fixtures.py` 查的是「没有任何测试跑的 fixture」，点前缀文件对它不可见。要防下一次，需要一条「被跟踪的点文件」检查器 —— 本轮**没有写**，因为我不想在没有量过「树里还有多少被跟踪的垃圾」之前，先造一个只钉住这一种的检查器。②本轮**做了**全仓普查（上一条的那个 `git ls-files | grep -Ei`），7 个命中里 6 个是正常配置、1 个是真残留；加上 `mods/debug` 的 5 个变体，本轮共删 **39** 个文件。但那个正则只认**后缀形状**（`.bak/.orig/.old/~`）与**点前缀**：一个改了名字的副本（`foo_copy.py`、`foo2.py`）它看不见，而 §10.322 开头那 33 个正是这种形状（`.probe283b.py` 是被点前缀抓住的，不是被「副本」抓住的）。**所以「按形状」的普查证明的是「这一种形状没有了」，不是「没有残留」。**③本轮的探针（`--self-test` vs 完整普查）是一次真实的方法错误，记在这里而不只是修掉：**用一个只跑一部分路径的探针，去证明一个只在另一部分路径上发生的事不存在。**
