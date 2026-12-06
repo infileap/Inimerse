@@ -175,6 +175,77 @@ def containment_pairs(root: str = REPO_ROOT, threshold: float = THRESHOLD,
     return sorted(found, key=lambda row: -row["contained"])
 
 
+def record_pairs(root: str = REPO_ROOT, threshold: float = THRESHOLD,
+                 min_lines: int = MIN_LINES) -> list[tuple]:
+    """The containment pairs whose longer side is a RECORD, as (quoted, record).
+
+    The classification that matters is not "contained" but "contained in a
+    transcript": a `*_transcript.md` is a record by construction, and the
+    question for it is whether the copy inside it is faithful.  Derived from
+    the scan rather than hand-listed, so a new transcript pair is covered the
+    day it appears.
+    """
+    pairs = []
+    for row in containment_pairs(root, threshold, min_lines):
+        a, b = row["a"], row["b"]
+        for quoted, record in ((a, b), (b, a)):
+            if "transcript" in os.path.basename(record) and \
+                    "transcript" not in os.path.basename(quoted):
+                pairs.append((quoted, record))
+                break
+    return sorted(set(pairs))
+
+
+def quoter_and_quoted(root: str = REPO_ROOT, pairs=None) -> list[dict]:
+    """For each containment pair that is a RECORD, does the quote match exactly?
+
+    §10.328 classified 11 containment pairs as "a transcript quoting the source
+    it records" and its honest bound said it had NOT verified the quoted copy
+    against the standalone file.  This is that check (§10.329).
+
+    Two readings, because one is not enough:
+      whole       -- is the file's text present verbatim as one contiguous run?
+      lines       -- how many of its NON-TRIVIAL lines are missing?
+
+    The first version of this check used only a fenced-block regex and reported
+    `zero_denom_criteria.md` as NOT quoted, although all 2498 of its characters
+    appear contiguously -- the fence there is written differently.  A
+    regex-shaped reading measures the regex, not the transcript.
+    """
+    import difflib
+    pairs = pairs or []
+    out = []
+    for probe, transcript in pairs:
+        probe_path = os.path.join(root, probe)
+        transcript_path = os.path.join(root, transcript)
+        if not (os.path.isfile(probe_path) and os.path.isfile(transcript_path)):
+            out.append({"probe": probe, "transcript": transcript,
+                        "status": "MISSING"})
+            continue
+        with open(probe_path, encoding="utf-8", errors="replace") as fh:
+            source = fh.read()
+        with open(transcript_path, encoding="utf-8", errors="replace") as fh:
+            record = fh.read()
+        whole = source in record
+        longest = difflib.SequenceMatcher(None, source, record,
+                                          autojunk=False)\
+            .find_longest_match(0, len(source), 0, len(record)).size
+        quoted = whole or longest >= 0.99 * max(len(source), 1)
+        missing = [line for line in source.splitlines()
+                   if line.strip() and line not in record.splitlines()
+                   and line not in ("---", "```")]
+        out.append({
+            "probe": probe,
+            "transcript": transcript,
+            "status": "QUOTED-EXACTLY" if quoted and not missing
+                      else "DOES-NOT-MATCH",
+            "whole": whole,
+            "contiguous": round(100 * longest / max(len(source), 1), 1),
+            "missing": len(missing),
+        })
+    return out
+
+
 def self_test() -> int:
     """The classifier on a synthetic tree, plus the two flaws this file fixes.
 
@@ -270,6 +341,36 @@ def self_test() -> int:
         import shutil
         shutil.rmtree(root, ignore_errors=True)
 
+        # 8. THE QUOTE CHECK.  A transcript that carries its source verbatim
+        #    must read QUOTED-EXACTLY.
+        fenced = "header\n```js\n" + "body line\n" * 30 + "```\ntail\n"
+        write("rec/x_probe.js", "body line\n" * 30)
+        write("rec/x_transcript.md", fenced)
+        rows = quoter_and_quoted(root, [("rec/x_probe.js", "rec/x_transcript.md")])
+        ok = rows and rows[0]["status"] == "QUOTED-EXACTLY"
+        cases.append(("a faithful quote reads QUOTED-EXACTLY", bool(ok)))
+
+        # 9. ...and a transcript whose copy has DRIFTED must not.  Without this
+        #    the check would pass on any transcript at all.
+        write("rec/y_probe.js", "body line\n" * 30)
+        write("rec/y_transcript.md",
+              "header\n```js\n" + "body line\n" * 29 + "drifted line\n```\ntail\n")
+        rows = quoter_and_quoted(root, [("rec/y_probe.js", "rec/y_transcript.md")])
+        ok = rows and rows[0]["status"] != "QUOTED-EXACTLY"
+        cases.append(("a drifted quote does not read QUOTED-EXACTLY", bool(ok)))
+
+        # 10. ...and the fence SPELLING must not decide it.  The first version
+        #     of this check used a ```-block regex and reported a real, faithful
+        #     transcript as unquoted; here the source sits inside a fence the
+        #     regex would not match, and the reading must still see it.
+        write("rec/z_probe.js", "body line\n" * 30)
+        write("rec/z_transcript.md",
+              "header\n~~~js\n" + "body line\n" * 30 + "~~~\ntail\n")
+        rows = quoter_and_quoted(root, [("rec/z_probe.js", "rec/z_transcript.md")])
+        ok = rows and rows[0]["status"] == "QUOTED-EXACTLY"
+        cases.append(("a different fence spelling does not change the reading",
+                      bool(ok)))
+
     red = 0
     for label, ok in cases:
         red += 0 if ok else 1
@@ -303,16 +404,25 @@ def main(argv: list[str]) -> int:
               % (row["a"], row["b"], row["shared"],
                  "yes" if row["identical"] else "no", *row["lines"]))
     contained = containment_pairs(REPO_ROOT, args.threshold, args.min_lines)
+    records = quoter_and_quoted(REPO_ROOT, record_pairs(REPO_ROOT, args.threshold,
+                                                        args.min_lines))
     for row in contained:
         print("NEAR-CONTAINED|%s|%s|contained=%.3f|similarity=%.3f|lines=%d/%d"
               % (row["a"], row["b"], row["contained"], row["similarity"],
                  *row["lines"]))
     population = len([p for p in tracked(REPO_ROOT) if p.endswith(SUFFIXES)])
+    for row in records:
+        print("NEAR-QUOTED|%s|%s|status=%s|contiguous=%.1f%%|missing=%d"
+              % (row["probe"], row["transcript"], row["status"],
+                 row.get("contiguous", 0.0), row.get("missing", -1)))
     print("check_near_duplicates: %d tracked source file(s); %d pair(s) at or "
           "above %.0f%% shared distinct lines with >= %d total lines; %d "
           "containment pair(s) the similarity reading cannot see"
           % (population, len(found), args.threshold * 100, args.min_lines,
              len(contained)))
+    faithful = sum(1 for row in records if row["status"] == "QUOTED-EXACTLY")
+    print("check_near_duplicates: %d record pair(s); %d quote their source "
+          "byte-for-byte" % (len(records), faithful))
     if not population:
         print("check_near_duplicates: no tracked source files were read, so "
               "nothing was measured (docs/STATUS.md 10.293)", file=sys.stderr)
