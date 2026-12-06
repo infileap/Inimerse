@@ -1914,6 +1914,21 @@ add_test(NAME shared_tmp_selftest_regression
          COMMAND ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/gated_run.py --shape "SHARED-TMP-SELFTEST-VERDICT\\|cases=17\\|red=0\\|verdict=PASS" --exit 0 -- ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/check_shared_tmp.py --self-test)
 set_tests_properties(shared_tmp_selftest_regression PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR} TIMEOUT 120 LABELS "tools;regression")
 
+# A dotfile under tools/ that git tracks is not a tool (docs/STATUS.md §10.322).
+# On 2026-11-28 a commit swept 33 of them in and nothing noticed for eight days:
+# the tree's own convention says a dot-prefixed name there is not content
+# (check_empty_suites excludes them, run_copy depends on them being invisible to
+# a *.py glob), so a rule said "not content" while git tracked them.  The shape
+# is `e2d3539d`, and the self-check reads that commit as its known tree -- a
+# classifier tested on hand-written paths could not tell a reader that stopped
+# reading from a tree with nothing dotted in it.
+add_test(NAME tracked_dotfiles_regression
+         COMMAND ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/gated_run.py --shape "check_tracked_dotfiles: [0-9]+ tracked path\\(s\\) in tools/; 0 dotted without an exemption" --exit 0 -- ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/check_tracked_dotfiles.py)
+set_tests_properties(tracked_dotfiles_regression PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR} TIMEOUT 120 LABELS "tools;regression;hygiene")
+add_test(NAME tracked_dotfiles_selfcheck
+         COMMAND ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/gated_run.py --shape "TRACKED-DOTFILE-SELFTEST-VERDICT\|cases=7\|red=0\|verdict=PASS" --exit 0 -- ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/check_tracked_dotfiles.py --self-test)
+set_tests_properties(tracked_dotfiles_selfcheck PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR} TIMEOUT 120 LABELS "tools;regression;hygiene")
+
 
 # The second front end: C generated from the MIR (src/compiler/mir.h) instead of
 # from the AST.  Its corpus is aot_native's own equivalence list, so "accepted"
@@ -2326,7 +2341,7 @@ set_tests_properties(probe_failure_paths_selfcheck PROPERTIES WORKING_DIRECTORY 
 # reading cannot report "0 do not" over an empty population: the population
 # itself is pinned at 55 and the exercising count at 39.
 add_test(NAME reader_exercise_regression
-         COMMAND ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/gated_run.py --shape "check_reader_exercise: 55 tool\\(s\\) with a self-check; 52 touch the tree when their self-check runs, 0 touch nothing, 0 could not be measured, 0 could not be read" --exit 0 -- ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/check_reader_exercise.py)
+         COMMAND ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/gated_run.py --shape "check_reader_exercise: 56 tool\\(s\\) with a self-check; 53 touch the tree when their self-check runs, 0 touch nothing, 0 could not be measured, 0 could not be read" --exit 0 -- ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/check_reader_exercise.py)
 set_tests_properties(reader_exercise_regression PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR} TIMEOUT 1800 LABELS "tools;tests;regression")
 add_test(NAME reader_exercise_selfcheck
          COMMAND ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/gated_run.py --shape "READER-EXERCISE-SELFTEST-VERDICT\\|cases=5\\|red=0\\|verdict=PASS" --exit 0 -- ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/check_reader_exercise.py --self-test)
