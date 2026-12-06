@@ -191,6 +191,79 @@ def self_test() -> int:
         print("check_mir_vtest_parity: self-test FAILED (%d)" % len(failures))
         return 1
     print("  ok   load notices are stripped and a real difference survives")
+
+    # THE READER, on known trees (docs/STATUS.md 10.319).  Everything above
+    # drives `payload()` on a string; nothing above ran `measure()`, which is
+    # the function that globs `vtest/*.im` and shells out to the tool.
+    # Measured 2026-12-06: this file's self-check opened no file and ran no
+    # subprocess, which the tree's census called JUDGEMENT-ONLY.
+    #
+    # `measure()` needs `build/aot-mir`, so a fixture cannot satisfy it the way
+    # check_preset_tables' fixture does.  What the fixture CAN exercise is the
+    # reader's REFUSAL, and that is the direction that matters: this checker's
+    # whole output is a count of programs that agree, so a missing binary or an
+    # empty corpus that returned "0 differ" would be a green over nothing.
+    # Both guards are measured, in the order they run.
+    def refusal_of(directory):
+        try:
+            measure(directory)
+        except RuntimeError as error:
+            return str(error)
+        except BaseException as error:  # noqa: BLE001 - the type is the finding
+            return "WRONG-TYPE:" + type(error).__name__
+        return None
+
+    ran += 1
+    empty_tree = tempfile.mkdtemp(prefix="mir-vtest-selftest-")
+    try:
+        said = refusal_of(empty_tree)
+        if said is None:
+            failures.append(
+                "a tree with no build/ must NOT return a reading: an empty "
+                "corpus would look like 'every program agrees'")
+        elif said.startswith("WRONG-TYPE:"):
+            failures.append(
+                "a tree with no build/ must raise RuntimeError, not %s"
+                % said.split(":", 1)[1])
+        elif "inimerse" not in said and "aot-mir" not in said:
+            failures.append(
+                "the refusal must NAME the missing tool: got %r" % (said,))
+
+        # The SECOND guard, reached only when the binaries exist: a tree with
+        # the binaries and no vtest programs must refuse too.  A symlink farm
+        # is enough -- `measure()` only checks `os.path.isfile`.
+        ran += 1
+        build = os.path.join(empty_tree, "build")
+        os.makedirs(build)
+        for name in ("inimerse", "aot-mir"):
+            source = os.path.join(REPO_ROOT, "build", name)
+            if os.path.isfile(source):
+                os.symlink(source, os.path.join(build, name))
+            else:
+                open(os.path.join(build, name), "w").close()
+        said = refusal_of(empty_tree)
+        if said is None:
+            failures.append(
+                "a tree with no vtest/*.im must NOT return a reading: the "
+                "empty program set is not 'no differences'")
+        elif said.startswith("WRONG-TYPE:"):
+            failures.append(
+                "a tree with no vtest/*.im must raise RuntimeError, not %s"
+                % said.split(":", 1)[1])
+        elif "vtest" not in said:
+            failures.append(
+                "the empty-corpus refusal must name vtest: got %r" % (said,))
+    finally:
+        import shutil
+        shutil.rmtree(empty_tree, ignore_errors=True)
+
+    if failures:
+        for line in failures:
+            print("  FAILED  %s" % line)
+        print("check_mir_vtest_parity: self-test FAILED (%d)" % len(failures))
+        return 1
+    print("  ok   a tree with no build/ refuses by name, not with a reading")
+    print("  ok   a tree with no vtest/*.im refuses by name too")
     if ran == 0:
         print("check_mir_vtest_parity: self-test FAILED -- no check ran",
               file=sys.stderr)

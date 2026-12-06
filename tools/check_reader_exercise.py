@@ -64,24 +64,20 @@ sys.path.insert(0, TOOLS)
 import self_test_flags as F  # noqa: E402
 
 # A CEILING, in the shape §10.242 used for its homograph bucket and
-# tools/check_preset_tables.py uses for its name disagreement.  Measured
-# 2026-12-06 on the tree this file was added to: six tools measure the tree
-# and answer their own self-check without reading a byte of it --
-# check_builtin_allowlist, check_mir_vtest_parity, check_preset_tables,
-# check_scope_claims, check_shared_tmp, check_try_region_enters.
+# tools/check_preset_tables.py uses for its name disagreement.
 #
-# They are NOT excused here.  Each one's self-test is written against a
-# hand-made fixture, and each one's docstring says so honestly ("a fixture
-# written the way vm.c is written", "a line copied from a real run").  What
-# none of them does is run the reader it ships.  Fixing one means building a
-# control that drives the real measurement path, which is a per-tool round and
-# not a side effect of adding this census.
+# The count went 6 -> 3 -> 0 across three rounds in 2026-12-06, and the way it
+# got to zero is worth keeping: the last tool was reported JUDGEMENT-ONLY for a
+# round AFTER its self-test had been given a control that calls measure() --
+# because this tracer did not instrument `os.path.isfile`, which was the only
+# filesystem call that control made.  The instrument's blind spot read as a
+# finding about the tool, for the SECOND time (the first was `subprocess`,
+# which hid check_line_refs).  A census of "does X touch the tree" is only as
+# honest as its list of ways to touch it.
 #
-# The number is a ratchet in both directions: a seventh is a red, and so is
-# fixing one without lowering this constant.  That is deliberate -- a ceiling
-# that only stops growth would let the count fall to zero and still report the
-# same green, which is the shape this whole family of sections is about.
-KNOWN_JUDGEMENT_ONLY = 3
+# Zero is a ratchet like any other: a tool that stops exercising is a red, and
+# so is a population that shrank.
+KNOWN_JUDGEMENT_ONLY = 0
 
 # The denominator, pinned for the same reason the self-test counts are: a
 # census that stopped reading would report "0 do not exercise" over a
@@ -131,6 +127,40 @@ def traced_listdir(path=".", *a, **k):
     touched.append("listdir:" + str(path))
     return _real_listdir(path, *a, **k)
 os.listdir = traced_listdir
+
+# `os.path.isfile` is how a tool asks "is the thing I measure there at all",
+# and it IS a read of the tree: gate_readings_mutation_audit and
+# check_try_region_enters reach the filesystem only through it.  Measured
+# 2026-12-06: without these four, check_try_region_enters was still reported
+# JUDGEMENT-ONLY after its self-test had been given a control that calls
+# measure() -- the instrument could not see the only call the control made.
+# Second time this tracer's blind spot read as a finding about a tool; the
+# first was `subprocess` (check_line_refs).
+_real_exists = os.path.exists
+_real_isfile = os.path.isfile
+_real_isdir = os.path.isdir
+_real_stat = os.stat
+
+def traced_exists(path, *a, **k):
+    touched.append("exists:" + str(path))
+    return _real_exists(path, *a, **k)
+
+def traced_isfile(path, *a, **k):
+    touched.append("isfile:" + str(path))
+    return _real_isfile(path, *a, **k)
+
+def traced_isdir(path, *a, **k):
+    touched.append("isdir:" + str(path))
+    return _real_isdir(path, *a, **k)
+
+def traced_stat(path, *a, **k):
+    touched.append("stat:" + str(path))
+    return _real_stat(path, *a, **k)
+
+os.path.exists = traced_exists
+os.path.isfile = traced_isfile
+os.path.isdir = traced_isdir
+os.stat = traced_stat
 
 # A tool can read the tree without opening a file: `git ls-files`, `git
 # show`, `ctest -N` and `grep` all read it through a subprocess.  Measured

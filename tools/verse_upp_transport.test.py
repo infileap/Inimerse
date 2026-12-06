@@ -294,6 +294,74 @@ def self_check():
     n += 1
     if first_difference([], []) != -1:
         bad.append("case 5: the empty pair must still compare equal (that is the trap)")
+
+    # THE READER, on a known tree (docs/STATUS.md 10.319).  Everything above
+    # drives `first_difference()` on lists; nothing ran `run_client()`, which
+    # is the function that WRITES a scenario file and SPAWNS the client.  That
+    # is the whole mechanism under test -- a comparator proven on lists says
+    # nothing about whether the transcripts it compares were produced at all.
+    # Measured 2026-12-06: this file's self-check opened no file and ran no
+    # subprocess, which the tree's census called JUDGEMENT-ONLY.
+    #
+    # A fake client is enough: it echoes the scenario file it was handed, which
+    # is exactly the contract `run_client` relies on (one line per request).
+    # The control proves the reader writes the file, passes the root and the
+    # mode, and reads the lines back.
+    global CLIENT, SERVER
+    saved_client = CLIENT
+    directory = tempfile.mkdtemp(prefix="upp-transport-selftest-")
+    try:
+        fake = os.path.join(directory, "fake-client.sh")
+        with open(fake, "w", encoding="utf-8") as fh:
+            fh.write(
+                "#!/bin/sh\n"
+                "# The scenario file is the LAST argument; echo it back, one\n"
+                "# line per request, the way the real client answers.\n"
+                "for arg in \"$@\"; do last=\"$arg\"; done\n"
+                "cat \"$last\"\n"
+                "exit 0\n"
+            )
+        os.chmod(fake, 0o755)
+        CLIENT = fake
+        n += 1
+        proc, lines = run_client(os.path.join(directory, "root"),
+                                 ["hello", "bye"], upp=False)
+        if proc.returncode != 0:
+            bad.append("case 6: the fake client exited %d" % proc.returncode)
+        elif lines != ["hello", "bye"]:
+            bad.append(
+                "case 7: run_client must write the scenario and read back one "
+                "line per request: got %r" % (lines,))
+        # And that the mode flag reaches the command line, which is the only
+        # thing that distinguishes the two transports being compared.
+        n += 1
+        seen = os.path.join(directory, "seen.txt")
+        with open(fake, "w", encoding="utf-8") as fh:
+            fh.write("#!/bin/sh\n"
+                     "# Record every argument, so the control can look for the\n"
+                     "# mode flag wherever run_client puts it.\n"
+                     "printf '%s\\n' \"$@\" > \"$SEEN_OUT\"\n"
+                     "for arg in \"$@\"; do last=\"$arg\"; done\n"
+                     "cat \"$last\"\nexit 0\n")
+        saved_env = os.environ.get("SEEN_OUT")
+        os.environ["SEEN_OUT"] = seen
+        try:
+            run_client(os.path.join(directory, "root2"), ["x"], upp=True)
+        finally:
+            if saved_env is None:
+                os.environ.pop("SEEN_OUT", None)
+            else:
+                os.environ["SEEN_OUT"] = saved_env
+        argv = (open(seen, encoding="utf-8").read().splitlines()
+                if os.path.isfile(seen) else [])
+        if "--upp" not in argv:
+            bad.append(
+                "case 8: upp=True must reach the client as --upp, got argv %r"
+                % (argv,))
+    finally:
+        CLIENT = saved_client
+        shutil.rmtree(directory, ignore_errors=True)
+
     if bad:
         print("verse_upp_transport self-check: %d checks, %d FAILURES" % (n, len(bad)))
         for b in bad:

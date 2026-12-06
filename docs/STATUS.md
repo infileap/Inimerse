@@ -23417,3 +23417,38 @@ set_tests_properties(op_hot_regression PROPERTIES ... PASS_REGULAR_EXPRESSION "o
 **读数。** `check_builtin_allowlist` 自检 3 条 → **5 条**；`check_preset_tables` 7 条 → **9 条**；`check_shared_tmp` 14 条 → **17 条**。三个回归各自仍绿（`allowlist_regression` 在真树上仍 `promised_blind=0 hidden=0`，`preset_tables_regression` 仍 `4 problem line(s)` ≤ 上限，`shared_tmp_regression` 仍 `186 *.py scanned`）。**本轮未新增 CTest**，`EXP_CTEST` 与 `recon.ctest-count` 保持 **271**。
 
 **诚实边界。** ①**六条里还剩三条没修**，而且它们不是「懒」：`check_mir_vtest_parity` 与 `check_try_region_enters` 的自检要驱动编译器，一个夹具目录给不出 `build/aot-mir`；`check_scope_claims` 要一个**已暂存改动**的 git 仓库，造它意味着在一个自检里 `git init` + `git add`，那是另一种工具（`check_required_for.py` 就在做那件事，而它自己的自检被本轮量成 **EXERCISES**，说明那条路走得通——**留着给下一轮，是有理由的，不是没看见**）。②三个已修的工具证明的都是**「读取器被走到了」**，不是**「读到的值被判对了」**；`check_builtin_allowlist` 的新对照确实断言了点名的名字，另外两个只断言 `rc` 与长度。③`check_shared_tmp` 的三条 `main()` 对照改的是 `sys.argv` 全局状态，`finally` 里还原；一个在 `main()` 里另起线程的工具会踩到这条，本工具不是那种形状。
+
+### 10.319 上限降到零：三条缺陷的修法是「量它的拒绝」，而仪器又瞎了两次
+
+**起点**：§10.318 的诚实边界①说剩下三条「不是懒」——`check_mir_vtest_parity` 与 `check_try_region_enters` 要 `build/aot-mir`，`check_scope_claims` 要「一个已暂存改动的仓库」。本轮逐条去验这句话，**三条里两句话是错的**。
+
+**错在哪里。** `check_scope_claims` 的自检真正需要的不是 git，是一个**含 `REQUIRED_SCOPES=(` 的 `tools/gate.sh`**——`rows_with_claims()` 只开这一个文件。而 `measure()` 里那个需要暂存改动的 `required_for()` 是**另一个函数**。上一轮把「整个工具的入口需要什么」当成了「它的读取器需要什么」。两条要编译器的**倒是真的**，但那不构成不修的理由：一个需要编译器的读者，**它的拒绝路径不需要编译器**。
+
+**修法：量「树不完整时必须点名拒绝」。** 这是本族病最要紧的那个方向——`misfire == 0` 正是一个缺失二进制会产生的读数。
+
+| 工具 | 新增对照 | 变异（两条方向各咬一次） |
+| --- | --- | --- |
+| `check_try_region_enters` | 空树 ⇒ `RuntimeError` 且**点名 `aot-mir`** | 守卫改成 `return 0, [], {...}` ⇒ `must NOT return a reading` 红；拒绝但不点名 ⇒ `must NAME the missing tool` 红 |
+| `check_mir_vtest_parity` | 空树 ⇒ 点名；**有二进制但无 `vtest/*.im`** ⇒ 也点名 `vtest` | 删第一个守卫 ⇒ 红；删第二个 ⇒ `must NOT return a reading` 红 |
+| `check_scope_claims` | 夹具 `gate.sh` ⇒ 读到**恰好两行**带 claim，且**无 claim 的行不返回** | 盲化 `rows_with_claims` ⇒ 找到 0 行红；收进全部行 ⇒ 4 行红 |
+| `verse_upp_transport.test.py` | 假客户端 ⇒ `run_client` 写 scenario、读回一行、`--upp` 到达 argv | 不写文件 ⇒ 红；不传 `--upp` ⇒ 红 |
+
+**第四个是这条链上被漏掉的一个。** 前三条修完，普查还剩 **1** 个（`verse_upp_transport.test.py`）。它的自检把 `first_difference()` 在列表上测了五遍——而它真正要证明的事情是**那两份 transcript 被生产出来了**。给它补一个假客户端（回显 scenario 文件，正是 `run_client` 的契约），两条变异各自红。
+
+**仪器又瞎了两次，第二次就在本轮。** 前三条修完时 `check_try_region_enters` **仍然报 JUDGEMENT-ONLY**，而它的自检已经调用了 `measure()`。原因是 tracer 只插桩 `open`/`glob`/`walk`/`listdir`/`subprocess`，而这个读者的唯一一次文件系统调用是 **`os.path.isfile`**。补上 `os.path.exists/isfile/isdir` 与 `os.stat` 之后它读成 `EXERCISES|touches=3|aot-mir,...`。
+
+**这是同一个盲区第二次咬人**（第一次是 `subprocess`，藏掉了 `check_line_refs`）。结论写进了 tracer 的注释：**「X 有没有碰树」这个普查，只和它列出的碰法一样诚实。**
+
+**读数（三轮，同一天）。**
+
+    §10.317  55 个自检: 39 行使读取器 /  6 只测判定
+    §10.318             : 42 /  3
+    §10.319             : 52 /  0
+
+`KNOWN_JUDGEMENT_ONLY` 沿 **6 → 3 → 0** 走完全程。**零也是一个棘轮**：一个工具不再行使读取器是红，人口缩水也是红。`reader_exercise_regression` 钉的形状改成 `52 touch the tree … 0 touch nothing …`。
+
+**顺带同步的四条形状钉**（都是本轮改动的数，不改就红在不点名的地方）：`check_try_region_enters` 3→**4** checks、`check_mir_vtest_parity` 4→**6**、`check_scope_claims` 7→**10** cases、`verse_upp_transport` 6→**8** checks。
+
+**计数。** **未新增 CTest**，`EXP_CTEST` 与 `recon.ctest-count` 保持 **271**。
+
+**诚实边界。** ①「自检碰了树」**仍然不等于**「自检判对了读到的东西」。本轮四条新对照里，`check_scope_claims` 与 `verse_upp_transport` 断言的是**内容**（读到哪两行、argv 里有没有 `--upp`），另两条断言的是**错误文本**。②`check_mir_vtest_parity` 与 `check_try_region_enters` 的**正向**测量（真的跑一遍 `vtest/` 语料）依然不在自检里——它要 `build/` 且要几十秒，那是 CTest 回归的活，不是自检的。自检证明的是**读不到时它会喊**，不是**读到时会算对**。③`known` 归零不等于这一族病绝迹：本工具认的仍是**进程内可插桩**的调用，`os.stat` 已经在里面，`mmap`、C 扩展、`ctypes` 直调 `open(2)` 仍不在——第四次盲区还会再来，而它仍然会先表现为一次「某工具只测判定」。④`check_shared_tmp` 的三条对照改 `sys.argv` 全局，本轮没有复测那条的线程安全性。

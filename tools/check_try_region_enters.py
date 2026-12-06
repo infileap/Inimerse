@@ -269,8 +269,55 @@ def self_test() -> int:
             print("  FAILED  %s" % line)
         print("check_try_region_enters: self-test FAILED (%d)" % len(failures))
         return 1
-    print("  ok   a real refusal line parses to (src, region_start, region_end, target)")
-    print("  ok   try-escapes and unrelated refusals do not parse as try-enters")
+    for line in (
+        "a real refusal line parses to (src, region_start, region_end, target)",
+        "try-escapes and unrelated refusals do not parse as try-enters",
+    ):
+        print("  ok   %s" % line)
+
+    # THE READER, on known trees (docs/STATUS.md 10.319).  Everything above
+    # drives `region_of()` on a string; nothing above ran `measure()`, which is
+    # the function that finds the tool and walks the corpus.  Measured
+    # 2026-12-06: this file's self-check opened no file at all and ran no
+    # subprocess, which the tree's census called JUDGEMENT-ONLY.
+    #
+    # `measure()` needs `build/aot-mir`, so it cannot be run on a fixture the
+    # way check_preset_tables is.  What CAN be exercised without a compiler is
+    # its REFUSAL: a tree that is missing the tool must raise a named error,
+    # not return a clean reading.  That is the direction that matters most
+    # here -- this whole family of sections is about a measurement that
+    # reports a green over an input it never read, and `misfire == 0` is
+    # precisely what a missing tool would produce if the guard were absent.
+    ran += 1
+    directory = tempfile.mkdtemp(prefix="try-enters-selftest-")
+    try:
+        try:
+            measure(directory)
+        except RuntimeError as error:
+            named = str(error)
+        except BaseException as error:  # noqa: BLE001 - any other type is a defect
+            named = None
+            failures.append(
+                "a tree with no build/ must raise RuntimeError, not %s"
+                % type(error).__name__)
+        else:
+            named = None
+            failures.append(
+                "a tree with no build/aot-mir must NOT return a reading: the "
+                "empty corpus would look like 'no misfires'")
+        if named is not None and "aot-mir" not in named:
+            failures.append(
+                "the refusal must NAME the missing tool: got %r" % (named,))
+    finally:
+        import shutil
+        shutil.rmtree(directory, ignore_errors=True)
+
+    if failures:
+        for line in failures:
+            print("  FAILED  %s" % line)
+        print("check_try_region_enters: self-test FAILED (%d)" % len(failures))
+        return 1
+    print("  ok   a tree with no build/aot-mir refuses by name, not with a reading")
     checks = ran
     if checks == 0:
         print("check_try_region_enters: self-test FAILED -- no check ran",

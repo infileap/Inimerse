@@ -35,8 +35,10 @@ from __future__ import annotations
 
 import os
 import re
+import shutil
 import subprocess
 import sys
+import tempfile
 
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 GATE = os.path.join(REPO_ROOT, "tools", "gate.sh")
@@ -275,6 +277,77 @@ def self_test() -> int:
         "an empty pattern has no witness",
     ):
         print("  ok   %s" % line)
+
+    # THE READER, on a known tree (docs/STATUS.md 10.319).  Everything above
+    # drives `claims_of()` -- a LOCAL function defined inside this self-test --
+    # on hand-written comments.  Nothing above ran `rows_with_claims()`, which
+    # is the function that opens `tools/gate.sh` and walks its registry.
+    # Measured 2026-12-06: this file's self-check opened no file at all, which
+    # the tree's census called JUDGEMENT-ONLY.
+    #
+    # `rows_with_claims()` needs only a `tools/gate.sh` with a `REQUIRED_SCOPES=(`
+    # block, so a fixture directory is enough -- no git, no build.  What cannot
+    # be exercised this way is `required_for()`, which shells out to the gate
+    # with a staged change; that half stays unmeasured here and is named in the
+    # section rather than papered over.
+    checks = 0
+    fixture = tempfile.mkdtemp(prefix="scope-claims-selftest-")
+    try:
+        tools_dir = os.path.join(fixture, "tools")
+        os.makedirs(tools_dir)
+        with open(os.path.join(tools_dir, "gate.sh"), "w", encoding="utf-8") as fh:
+            fh.write(
+                "REQUIRED_SCOPES=(\n"
+                '  # tools/*.py -- python-asserts reads every one of them\n'
+                '  "tools/*|python-asserts"\n'
+                "  # .github/* -- no reader and NO stage: CI is CI's own business\n"
+                '  ".github/*|-"\n'
+                '  # src/* -- build ctest fuzz and 3 more stages\n'
+                '  "src/*|build ctest fuzz and 3 more"\n'
+                '  # docs/*.md -- links reads every one of them\n'
+                '  "docs/*.md|links"\n'
+                ")\n"
+            )
+        rows = rows_with_claims(fixture)
+        checks += 1
+        if len(rows) != 2:
+            failures.append(
+                "the reader must find the two rows that carry a claim, not "
+                "%d: %r" % (len(rows), [r[0] for r in rows]))
+        # And the claims it read must be the ones written, by kind.
+        checks += 1
+        by_pattern = {r[0]: [c[0] for c in r[3]] for r in rows}
+        want = {
+            ".github/*": ["no-stage"],
+            "src/*": ["n-stage"],
+        }
+        for pattern, kinds in want.items():
+            if pattern not in by_pattern:
+                failures.append("the reader missed the row %r" % pattern)
+            elif by_pattern[pattern] != kinds:
+                failures.append(
+                    "the reader read %r as %r, wrote %r"
+                    % (pattern, by_pattern[pattern], kinds))
+        # A row whose comment makes NO claim must be absent, not present with an
+        # empty list: "no claim" and "a claim about nothing" would report the
+        # same verdict, and the reader's own docstring gives the force-reading
+        # as the reason this distinction is load-bearing.
+        checks += 1
+        for silent in ("docs/*.md", "tools/*"):
+            if silent in by_pattern:
+                failures.append(
+                    "a row whose comment makes no claim must not be returned: "
+                    "%r came back with %r" % (silent, by_pattern[silent]))
+    finally:
+        shutil.rmtree(fixture, ignore_errors=True)
+
+    if failures:
+        for line in failures:
+            print("  FAILED  %s" % line)
+        print("check_scope_claims: self-test FAILED (%d)" % len(failures))
+        return 1
+    print("  ok   the reader walks a gate.sh registry and reads the claims")
+
     if not cases:
         print(
             "check_scope_claims: self-test FAILED -- no cases. A self-test "
@@ -283,7 +356,7 @@ def self_test() -> int:
             file=sys.stderr,
         )
         return 1
-    print("check_scope_claims: self-test OK (%d cases)" % len(cases))
+    print("check_scope_claims: self-test OK (%d cases)" % (len(cases) + checks))
     return 0
 
 
