@@ -125,11 +125,12 @@ EXP_OBS_BASE = os.environ.get("EXP_OBS_BASE", "e3e97c71e51ba491cf28d4b7a064ecbec
 #
 # The number is not a constant of this repository, and it must not be copied
 # from anywhere else: it read 156 at e8bddcd, 154 after 83a3829 turned two
-# pointers into records, 162 at 60f0572, 211 at d36f1ba, 223 at 73c7f0e5, and
-# 231 here -- six readings, six ordinary docs/ edits.  Taking it and writing it
-# must be the same commit, or the number on the page describes a tree that no
-# longer exists.  Only docs/ moves it (this file walks `docs/**/*.md`), so the
-# tools/ and CI edits in the same commit are invisible to it.
+# pointers into records, 162 at 60f0572, 211 at d36f1ba, 223 at 73c7f0e5, 231 at
+# 6d002fbc, and 170 here -- seven readings, six ordinary docs/ edits and one
+# PAYMENT.  Taking it and writing it must be the same commit, or the number on
+# the page describes a tree that no longer exists.  Only docs/ moves it (this
+# file walks `docs/**/*.md`), so the tools/ and CI edits in the same commit are
+# invisible to it.
 #
 # The fourth reading is the one worth keeping.  The stage was written on a branch
 # based at 60f0572, and 162 was taken there, correctly, in the commit that
@@ -137,6 +138,23 @@ EXP_OBS_BASE = os.environ.get("EXP_OBS_BASE", "e3e97c71e51ba491cf28d4b7a064ecbec
 # wrong with either measurement: the base is a fixed sha, so the delta is
 # measured from that sha to HEAD, and HEAD is not the branch's tree.  main moved
 # three commits while the branch was written, and those three added 49 pointers.
+#
+# The SEVENTH reading is the first one that goes DOWN without a merge forcing it.
+# Measured 2026-12-06 (§10.332): 231 was the ceiling and 231 was the delta, so
+# the next bare citation would have been red -- the debt was fully drawn.  Four
+# files were anchored (`THREADS_V06.md` 27 lines, `PLAN_V06.md` 9, two
+# `docs/streams/dec-formal-bounds*` 7) and one DRIFTED pair was corrected while
+# anchoring it (`THREADS_V06.md` cited the atomic registrations at
+# `runtime.c:1920-1922` and `runtime_posix.c:1275-1277`; they are at
+# `1974-1976` and `1348-1350`, which a reader that prints the cited line made
+# visible).  The reading is 170 here (delta 231 -> 170), so the ceiling moves
+# with it in the same commit:
+# a ceiling left at 231 after removing 61 pointers is 61 slots of headroom that
+# nobody earned, and the next lane would spend them without noticing.
+#
+# The re-taking rule is unchanged: this number and the pointers it counts move
+# in one commit, or the number on the page describes a tree that no longer
+# exists.  Only docs/ moves it.
 # A ceiling taken on a branch is a ceiling taken on a tree that is not the merge
 # tree, so the value is re-taken after the merge, in the merge commit; the
 # re-taking costs nothing, because this file is not under docs/.
@@ -154,7 +172,7 @@ EXP_OBS_BASE = os.environ.get("EXP_OBS_BASE", "e3e97c71e51ba491cf28d4b7a064ecbec
 # now name their tree.  Those pages state their tree once, in their own 树号 section;
 # the other 32 stay pointers on purpose, and paying it down means turning them
 # into records and lowering this number in the same commit.
-EXP_OBS_POINTERS_DELTA_MAX = int(os.environ.get("EXP_OBS_POINTERS_DELTA_MAX", "231"))
+EXP_OBS_POINTERS_DELTA_MAX = int(os.environ.get("EXP_OBS_POINTERS_DELTA_MAX", "170"))
 
 # Which classes may exempt a citation from the HEAD check.  A record is the
 # only one: it names its own tree.

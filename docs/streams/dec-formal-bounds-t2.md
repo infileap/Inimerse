@@ -43,7 +43,7 @@ T1 证的是索引算术；T2 要先回答两个更前置的问题：**栈平衡
 
 块的终止边界取三者的最早者：下一个 label 行、下一个 `case OP_`、缩进小于 label 的 `}`。
 这条边界不是装饰——第一版没加它，最后一个 label 的块一直吃到文件尾，
-把 `src/vm/vm.c:4806` 与 `:4983` 的复位写进了某个 op 的效应里，读数因此虚高。
+把 `src/vm/vm.c:4806` 与 `:4983` 的复位写进了某个 op 的效应里，读数因此虚高。 [obs: HEAD]
 
 ## 3. 判据的形状：先印规则，再印读数
 
@@ -52,7 +52,7 @@ T1 证的是索引算术；T2 要先回答两个更前置的问题：**栈平衡
 - 方向一（去重吃掉真形态）：`t->sp--` 与 `t->sp--]` 被旧归一化当成两种形状去重 ⇒ 少数（19 而非 20）。
 - 方向二（子串吃进假形态）：`nt->sp = -1;` 不加词边界就被 `t->sp` 匹配吃进 ⇒ 多数（7 而非 3）。
 
-同一个病在次腿又出现一次：`OP_POP_REG` 只出现在 `src/compiler/bytecode.h:20` 的注释里
+同一个病在次腿又出现一次：`OP_POP_REG` 只出现在 `src/compiler/bytecode.h:20` 的注释里 [obs: HEAD]
 （`/* 29 is a hole: OP_POP_REG used to sit here.  The numbering after it is`），
 不做注释剥离就会报「编译得出、执行不了」——最危险的那一类结论。**形状没印出来的读数，读者无法复核。**
 
@@ -201,7 +201,7 @@ T1 证的是索引算术；T2 要先回答两个更前置的问题：**栈平衡
 - 新增：`tools/z3bounds/extract_stack_effects.py`、`tools/z3bounds/reconcile_emit_dispatch.py`、本页。
   未改 `src/`、`selfhost/`、门禁脚本与 CTest 计数；本页不引门禁 TARGET 文件名，避免把本页纳入比对输入集。
 - 姊妹页：T3 的探针表（三前端读数从源码重生成）见 `docs/streams/dec-formal-bounds-t3.md`。
-- 没做：栈平衡命题的建模与求解（等 A-FRAME 的上界那一半被接受）；`src/vm/vm.c:3025` 起的执行器外框（线程/任务切换路径）的枚举；
+- 没做：栈平衡命题的建模与求解（等 A-FRAME 的上界那一半被接受）；`src/vm/vm.c:3025` 起的执行器外框（线程/任务切换路径）的枚举； [obs: HEAD]
   A4（`sp` 自身值域）的写入点全集——A-FRAME 的写点已枚举（2 处、都存 `t->sp`），仍标 asserted 的是 A4 本身。
 - 自查命令（改被引文件时先跑）：`git grep -nE 'extract_stack_effects[.]py:' -- docs/ | wc -l` ⇒ 期望 0；非 0 就要改指并搬引文。  模式里拿 `[.]` 写那个点是刻意的：直接写点号，这一行自己就会成为命中，命令永远报 1——判据不能把自己算进去。
 
