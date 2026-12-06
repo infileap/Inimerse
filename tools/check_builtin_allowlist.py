@@ -43,7 +43,9 @@ from __future__ import annotations
 
 import os
 import re
+import shutil
 import sys
+import tempfile
 
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SRC = os.path.join(REPO_ROOT, "src", "compilation", "aot_mir.c")
@@ -195,6 +197,64 @@ def self_test() -> int:
         "a handler with no name in the message is visible",
     ):
         print("  ok   %s" % line)
+
+    # THE READER, on a known tree (docs/STATUS.md 10.318).  Everything above
+    # drives `message_names()` and the two regexes with hand-made strings;
+    # nothing above ran `measure()`, so nothing above could notice that the
+    # reader stopped reading.  Measured 2026-12-06: this file's self-test
+    # opened no file at all, which the tree's census called JUDGEMENT-ONLY.
+    #
+    # The fixture is the SAME builder the three checks above use, written to a
+    # tree `measure()` can walk -- writing a second builder would have tested
+    # a second builder.
+    def read_a_tree(extra_in_message="", extra_arm=""):
+        directory = tempfile.mkdtemp(prefix="allowlist-selftest-")
+        try:
+            src_dir = os.path.join(directory, "src", "compilation")
+            os.makedirs(src_dir)
+            with open(os.path.join(src_dir, "aot_mir.c"), "w",
+                      encoding="utf-8") as handle:
+                handle.write(fixture(extra_in_message, extra_arm))
+            return measure(directory)
+        finally:
+            shutil.rmtree(directory, ignore_errors=True)
+
+    # The damaging direction, through the reader: a name in the message that
+    # nothing handles must come back as a red that NAMES it.
+    ran += 1
+    try:
+        rc, problems, _stats = read_a_tree(extra_in_message=", ghost")
+    except RuntimeError as error:
+        failures.append("the reader could not read a known tree: %s" % error)
+        rc, problems = None, []
+    if rc != 1:
+        failures.append(
+            "a name the message promises and nothing handles must be a red: "
+            "rc=%r problems=%r" % (rc, problems))
+    elif not any("ghost" in problem for problem in problems):
+        failures.append("the red must NAME the promised name: %r" % (problems,))
+
+    # And the control in the other direction: when the three agree, the reader
+    # must say so.  Without this, a reader that always reddened would pass the
+    # check above.
+    ran += 1
+    try:
+        rc, problems, _stats = read_a_tree()
+    except RuntimeError as error:
+        failures.append("the agreeing fixture could not be read: %s" % error)
+        rc, problems = None, []
+    if rc != 0:
+        failures.append(
+            "a fixture whose three lists agree must read clean: rc=%r "
+            "problems=%r" % (rc, problems))
+
+    if failures:
+        for line in failures:
+            print("  FAILED  %s" % line)
+        print("check_builtin_allowlist: self-test FAILED (%d)" % len(failures))
+        return 1
+    print("  ok   the reader reads a known tree and names the promised name")
+    print("  ok   a fixture whose three lists agree reads clean")
     if ran == 0:
         print("check_builtin_allowlist: self-test FAILED -- no check ran",
               file=sys.stderr)

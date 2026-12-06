@@ -43,8 +43,10 @@ from __future__ import annotations
 
 import os
 import re
+import shutil
 import subprocess
 import sys
+import tempfile
 
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
@@ -276,6 +278,70 @@ def self_test() -> int:
         "a name registered after the loop is counted",
     ):
         print("  ok   %s" % line)
+
+    # THE READER, on a known tree (docs/STATUS.md 10.318).  Everything above
+    # drives `effective_names()` on a string in memory; nothing above ran
+    # `measure()`, which is the function that opens the three source files.
+    # Measured 2026-12-06: this file's self-test opened no file at all, which
+    # the tree's census called JUDGEMENT-ONLY.
+    #
+    # The fixture writes the THREE files TABLES names, each with the same two
+    # presets, so a reader that walks the registry must report the agreement.
+    # A second pass removes one name from one file and must report it.
+    def read_a_tree(drop_from_second=False):
+        directory = tempfile.mkdtemp(prefix="preset-selftest-")
+        try:
+            for index, (_label, rel, anchor, end, loop_pat) in enumerate(TABLES):
+                names = '"A", "B"' if not (drop_from_second and index == 1) else '"A"'
+                width = 2 if not (drop_from_second and index == 1) else 1
+                body = (
+                    "%s%d] = { %s };\n"
+                    "for (int i = 0; i < %d; i++) { }\n" % (anchor, width + 1,
+                                                           names, width)
+                )
+                path = os.path.join(directory, rel)
+                os.makedirs(os.path.dirname(path), exist_ok=True)
+                with open(path, "w", encoding="utf-8") as handle:
+                    handle.write(body)
+            return measure(directory)
+        finally:
+            shutil.rmtree(directory, ignore_errors=True)
+
+    ran += 1
+    try:
+        red, problems, results = read_a_tree()
+    except (RuntimeError, OSError) as problem:
+        failures.append("the reader could not read a known tree: %s" % problem)
+        red, problems, results = None, [], []
+    if red != 0:
+        failures.append(
+            "three files that register the same presets must read clean: "
+            "red=%r problems=%r" % (red, problems))
+    ran += 1
+    if len(results) != len(TABLES):
+        failures.append(
+            "the reader must walk every table in TABLES: read %d of %d"
+            % (len(results), len(TABLES)))
+
+    # And the direction that matters: a file that lost a name must be found.
+    ran += 1
+    try:
+        red, problems, _results = read_a_tree(drop_from_second=True)
+    except (RuntimeError, OSError) as problem:
+        failures.append("the disagreeing fixture could not be read: %s" % problem)
+        red, problems = None, []
+    if red != 1:
+        failures.append(
+            "a file that registers one preset fewer must be a red: red=%r "
+            "problems=%r" % (red, problems))
+
+    if failures:
+        for line in failures:
+            print("  FAILED  %s" % line)
+        print("check_preset_tables: self-test FAILED (%d)" % len(failures))
+        return 1
+    print("  ok   the reader walks every table in a known tree")
+    print("  ok   a file that lost a preset is found by the reader")
     if ran == 0:
         print("check_preset_tables: self-test FAILED -- no check ran",
               file=sys.stderr)

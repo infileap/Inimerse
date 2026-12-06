@@ -1911,7 +1911,7 @@ set_tests_properties(mir_express_regression PROPERTIES WORKING_DIRECTORY ${CMAKE
 # no PASS_REGULAR_EXPRESSION, because the report a matcher would be pointed at
 # carries the program's own output.
 add_test(NAME shared_tmp_selftest_regression
-         COMMAND ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/gated_run.py --shape "SHARED-TMP-SELFTEST-VERDICT\\|cases=14\\|red=0\\|verdict=PASS" --exit 0 -- ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/check_shared_tmp.py --self-test)
+         COMMAND ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/gated_run.py --shape "SHARED-TMP-SELFTEST-VERDICT\\|cases=17\\|red=0\\|verdict=PASS" --exit 0 -- ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/check_shared_tmp.py --self-test)
 set_tests_properties(shared_tmp_selftest_regression PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR} TIMEOUT 120 LABELS "tools;regression")
 
 
@@ -2326,7 +2326,7 @@ set_tests_properties(probe_failure_paths_selfcheck PROPERTIES WORKING_DIRECTORY 
 # reading cannot report "0 do not" over an empty population: the population
 # itself is pinned at 55 and the exercising count at 39.
 add_test(NAME reader_exercise_regression
-         COMMAND ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/gated_run.py --shape "check_reader_exercise: 55 tool\\(s\\) with a self-check; 39 touch the tree when their self-check runs, 6 touch nothing, 0 could not be measured, 0 could not be read" --exit 0 -- ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/check_reader_exercise.py)
+         COMMAND ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/gated_run.py --shape "check_reader_exercise: 55 tool\\(s\\) with a self-check; 42 touch the tree when their self-check runs, 3 touch nothing, 0 could not be measured, 0 could not be read" --exit 0 -- ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/check_reader_exercise.py)
 set_tests_properties(reader_exercise_regression PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR} TIMEOUT 1800 LABELS "tools;tests;regression")
 add_test(NAME reader_exercise_selfcheck
          COMMAND ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/gated_run.py --shape "READER-EXERCISE-SELFTEST-VERDICT\\|cases=5\\|red=0\\|verdict=PASS" --exit 0 -- ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/check_reader_exercise.py --self-test)
@@ -2394,7 +2394,7 @@ add_test(NAME builtin_allowlist_regression
          COMMAND ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/check_builtin_allowlist.py)
 set_tests_properties(builtin_allowlist_regression PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR} TIMEOUT 120 LABELS "aot;compiler;regression")
 add_test(NAME builtin_allowlist_selfcheck
-         COMMAND ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/gated_run.py --shape "check_builtin_allowlist: self-test OK \\(3 checks\\)" --exit 0 -- ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/check_builtin_allowlist.py --self-test)
+         COMMAND ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/gated_run.py --shape "check_builtin_allowlist: self-test OK \\(5 checks\\)" --exit 0 -- ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/check_builtin_allowlist.py --self-test)
 set_tests_properties(builtin_allowlist_selfcheck PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR} TIMEOUT 120 LABELS "aot;compiler;regression")
 
 # §10.255: three files hold the preset global list and one says in a comment they
@@ -2404,7 +2404,7 @@ add_test(NAME preset_tables_regression
          COMMAND ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/check_preset_tables.py)
 set_tests_properties(preset_tables_regression PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR} TIMEOUT 120 LABELS "aot;compiler;regression")
 add_test(NAME preset_tables_selfcheck
-         COMMAND ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/gated_run.py --shape "check_preset_tables: self-test OK \\(6 checks\\)" --exit 0 -- ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/check_preset_tables.py --self-test)
+         COMMAND ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/gated_run.py --shape "check_preset_tables: self-test OK \\(9 checks\\)" --exit 0 -- ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/check_preset_tables.py --self-test)
 set_tests_properties(preset_tables_selfcheck PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR} TIMEOUT 120 LABELS "aot;compiler;regression")
 
 # §10.258: a name in the compiler's builtin table and in no registry anywhere --

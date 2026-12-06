@@ -23373,6 +23373,47 @@ set_tests_properties(op_hot_regression PROPERTIES ... PASS_REGULAR_EXPRESSION "o
 
 **自检五条对照，一条一个错法。** 真行使读取器 ⇒ EXERCISES；只测判定 ⇒ JUDGEMENT-ONLY；自检本来就红 ⇒ **UNMEASURABLE**（不是通过）；打开文件也算 ⇒ EXERCISES；**测量路径也不读树 ⇒ JUDGES-ITS-ARGUMENTS**（不是缺陷）。第三与第五条是本轮从错误里长出来的。
 
-**计数。** 新增两条 CTest（`reader_exercise_regression`、`reader_exercise_selfcheck`），`EXP_CTEST` **269 → 271**，`docs/BOARD.md` 的 `recon.ctest-count` 同步 271；`cmake` 重配后 `ctest -N` 也是 271（`check_reconciliation` 在重配前正确地红了一次，报的是 `add_test=271|ctest-N=269|three-numbers-disagree` ——**它先抓到了我**）。`reader_exercise_regression` 的形状钉住那一整行读数（55 / 39 / 6 / 0 / 0），所以一个停止读取的普查不会靠「0 个不读」通过。
+**计数。** 新增两条 CTest（`reader_exercise_regression`、`reader_exercise_selfcheck`），`EXP_CTEST` **269 → 271**，`docs/BOARD.md` 的 `recon.ctest-count` 同步 271；`cmake` 重配后 `ctest -N` 也是 271（`check_reconciliation` 在重配前正确地红了一次，报的是 `add_test=271|ctest-N=269|three-numbers-disagree` ——**它先抓到了我**）。`reader_exercise_regression` 的形状钉住那一整行读数（55 / 42 / 3 / 0 / 0 —— 本节写下时是 55 / 39 / 6 / 0 / 0，§10.318 修掉三条之后改成今天这组），所以一个停止读取的普查不会靠「0 个不读」通过。
 
 **诚实边界。** ①**六条缺陷一个也没修**，只被命名与钉住。修一个意味着给它造一条驱动真实测量路径的对照，那是每个工具一轮的活。②「自检碰了文件系统」**不等于**「自检判了它读到的东西」。本轮证明的是**读取器被走到**，不是**读到的值被断言**——后者是 `tools/check_probe_assertions.py` 与 `tools/self_test_verdict_audit.py` 的题目，本工具刻意不重复它，绿在这里不能当那里用。③tracer 认的是**进程内可插桩的那几条路**：`os.stat`、`mmap`、C 扩展自己的 IO 不在其中；一个用 `ctypes` 直接 `open(2)` 的工具会被读成「没碰树」。④`JUDGES-ITS-ARGUMENTS` 是「无参运行也没碰树」，而一个**必须带参数才能测量**的工具落在这里（`NO-DEFAULT-PATH` 只覆盖了 tracer 抛异常的情形），这一格本轮没有被单独量过。⑤六条缺陷的**人口是今天的**：一个新工具加进来而它只测判定，上限会红——这是有意的，但它也意味着**这条棘轮每次都要有人付账**，而不是自动跟上。
+
+### 10.318 六条缺陷里修掉三条：修法不是「补一行」，是「让夹具能被读取器走过」
+
+**起点**：§10.317 的诚实边界①：「六条缺陷一个也没修，只被命名与钉住。修一个意味着给它造一条驱动真实测量路径的对照，那是每个工具一轮的活」。本轮去付这笔账，先量它的价钱。
+
+**价钱的一半是白付的。** 六个里 **三个** 的读取器只读文件、不需要编译器：`check_builtin_allowlist` 读一个 `aot_mir.c`，`check_preset_tables` 读三个 C 文件，`check_shared_tmp` 走 `tools/*.py`。它们的自检全部可以用**一棵自己造的树**驱动真实入口——不是复制入口里的循环，是喂它一棵树。另外三个不行：`check_mir_vtest_parity` 与 `check_try_region_enters` 驱动 `build/aot-mir` 与 `build/inimerse`（**读的是编译器的输出，不是文件**），`check_scope_claims` 要 `tools/gate.sh --required-for`，而那需要**一个有 stage 注册表、还有已暂存改动的仓库**。
+
+**修法一：复用已有的夹具构造器，不要造第二个。** `check_builtin_allowlist` 的自检里**本来就有**一个 `fixture()`，按真实源码的形状拼出多段相邻字符串字面量。第一版修法我在旁边又写了一个 `_fixture_source()`——**那会测到一个第二个构造器**。改成把 `fixture()` 的输出写进一棵 `src/compilation/` 的树，再喂给 `measure()`。
+
+**修法二：两个方向都要有，否则「永远红」也能通过。** 三个工具各自补了两条：
+
+| 工具 | 干净的树必须绿 | 坏的树必须红 |
+| --- | --- | --- |
+| `check_builtin_allowlist` | 三张表一致 ⇒ `rc=0` | 消息里多一个没人处理的 `ghost` ⇒ `rc=1` 且**点名它** |
+| `check_preset_tables` | 三文件注册同样两个 preset ⇒ `rc=0`，且 `results` 长度等于 `TABLES` 长度 | 第二个文件少一个 ⇒ `rc=1` |
+| `check_shared_tmp` | 一个干净文件 ⇒ `scanned=1\|failures=0` | 一个 `/tmp/fixed-name` ⇒ `rc=1`；**空目录 ⇒ `rc=1`**（有东西可查才算通过） |
+
+**修法三：驱动 `main()`，不是复制它的循环。** `check_shared_tmp` 的 `main()` 本来就为这件事接受 `--root`（注释写着「两个方向无需改动 stage 所指的那棵树就能演示」）。自检于是设 `sys.argv` 调 `main()`，捕获 `stdout`/`stderr` 断言那行 verdict —— **那一条走的是和门禁完全相同的代码路径**。
+
+**变异验证（三个工具各两条，全部实跑）。**
+
+| 变异 | 期望 | 实测 |
+| --- | --- | --- |
+| `measure()` 不读文件（`listed` 写成常量） | 红 | `FAILED a name the message promises and nothing handles must be a red: rc=0 problems=[]` |
+| `measure()` 永远红 | 红 | `FAILED a fixture whose three lists agree must read clean: rc=1` |
+| `_read(path)` 返回空串 | 红 | `FAILED the reader could not read a known tree: could not find the preset table in src/vm/vm.c` |
+| `if len(problems) > KNOWN…` 改 `if True` | 红 | `FAILED three files that register the same presets must read clean: red=1` |
+| 三条 `main()` 对照（真实入口） | 各自如实 | 17 条自检全绿，其中 3 条是新加的 |
+
+**读数的变化是棘轮两侧都咬的证据。** 修完三个之后：
+
+    check_reader_exercise: 55 tool(s) with a self-check; 42 touch the tree
+    when their self-check runs, 3 touch nothing, 0 could not be measured, 0 could not be read
+
+**39 → 42**、**6 → 3**。而 `KNOWN_JUDGEMENT_ONLY` 立刻**在我还没改它的时候红了**：`JUDGEMENT-ONLY=0 < ceiling 6` / `=1 < ceiling 6`（逐工具核对时）。这正是 §10.317 那句「修好一个而不降这个数也是红」在**它自己身上**生效的一次——上限从 **6 降到 3**，钉住的读数同步（`reader_exercise_regression` 的形状改成 42 / 3）。
+
+**顺带同步的钉。** `check_shared_tmp` 的自检从 **14 条变 17 条**，`SHARED-TMP-SELFTEST-VERDICT` 的形状 `cases=14` → **`cases=17`**。这一条不是顺手改的：那个形状钉的正是本轮改过的数，不改它，门禁会红在一个不点名本轮改动的地方。
+
+**读数。** `check_builtin_allowlist` 自检 3 条 → **5 条**；`check_preset_tables` 7 条 → **9 条**；`check_shared_tmp` 14 条 → **17 条**。三个回归各自仍绿（`allowlist_regression` 在真树上仍 `promised_blind=0 hidden=0`，`preset_tables_regression` 仍 `4 problem line(s)` ≤ 上限，`shared_tmp_regression` 仍 `186 *.py scanned`）。**本轮未新增 CTest**，`EXP_CTEST` 与 `recon.ctest-count` 保持 **271**。
+
+**诚实边界。** ①**六条里还剩三条没修**，而且它们不是「懒」：`check_mir_vtest_parity` 与 `check_try_region_enters` 的自检要驱动编译器，一个夹具目录给不出 `build/aot-mir`；`check_scope_claims` 要一个**已暂存改动**的 git 仓库，造它意味着在一个自检里 `git init` + `git add`，那是另一种工具（`check_required_for.py` 就在做那件事，而它自己的自检被本轮量成 **EXERCISES**，说明那条路走得通——**留着给下一轮，是有理由的，不是没看见**）。②三个已修的工具证明的都是**「读取器被走到了」**，不是**「读到的值被判对了」**；`check_builtin_allowlist` 的新对照确实断言了点名的名字，另外两个只断言 `rc` 与长度。③`check_shared_tmp` 的三条 `main()` 对照改的是 `sys.argv` 全局状态，`finally` 里还原；一个在 `main()` 里另起线程的工具会踩到这条，本工具不是那种形状。

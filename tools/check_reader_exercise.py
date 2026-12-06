@@ -81,7 +81,7 @@ import self_test_flags as F  # noqa: E402
 # fixing one without lowering this constant.  That is deliberate -- a ceiling
 # that only stops growth would let the count fall to zero and still report the
 # same green, which is the shape this whole family of sections is about.
-KNOWN_JUDGEMENT_ONLY = 6
+KNOWN_JUDGEMENT_ONLY = 3
 
 # The denominator, pinned for the same reason the self-test counts are: a
 # census that stopped reading would report "0 do not exercise" over a

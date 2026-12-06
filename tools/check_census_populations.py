@@ -102,7 +102,6 @@ EXCLUDES_BY = {
     "dec_mirror_behavior_probe.py": "skips verdict-audit",
     "mir_express.test.py": "skips verdict-audit",
     "ir_spec.py": "skips verdict-audit",
-    "check_reader_exercise.py": "skips empty-suites",
 }
 
 # The names a reason uses for each census, so the prose and the claim can
@@ -176,12 +175,6 @@ EXCLUSIONS = {
         "with --self-check, so its self-check is reached, but no line in "
         "CMakeLists.txt registers a self-check flag for it and the verdict "
         "audit reads CMakeLists.txt.  The verdict audit skips it"),
-    "check_reader_exercise.py": (
-        "it is the MARKER TYPE the empty-suite census measures, so the census "
-        "cannot measure it: this tool's whole subject is a self-test that runs "
-        "its cases successfully while reading nothing, and a copy whose cut "
-        "corpus yields no finding is indistinguishable from a tool that found "
-        "none.  The empty-suite census skips it"),
 }
 
 

@@ -43,10 +43,13 @@ wrong first:
     way that was visible was that somebody measured it.
 """
 
+import contextlib
 import io
 import os
 import re
+import shutil
 import sys
+import tempfile
 import tokenize
 from pathlib import Path
 
@@ -300,19 +303,78 @@ SELFTEST_CASES = [
 def run_selftest():
     """(red_cases, total) for the self-test's own cases."""
     red = 0
+    cases = 0
     for name, src, want in SELFTEST_CASES:
         got = len(findings(src))
         is_red = "yes" if got != want else "no"
         if is_red == "yes":
             red += 1
+        cases += 1
         print(f"SHARED-TMP-SELFTEST|case={name}|want={want}|got={got}|red={is_red}")
-    ok = red == 0 and len(SELFTEST_CASES) > 0
-    if not SELFTEST_CASES:
+
+    # THE READER, on a known tree (docs/STATUS.md 10.318).  Everything above
+    # drives `findings()` on a string; nothing above ran `main()`, which is the
+    # function that globs `tools/*.py` and reads every one of them.  Measured
+    # 2026-12-06: this file's self-test opened no file at all, which the tree's
+    # census called JUDGEMENT-ONLY.
+    #
+    # `main()` already takes `--root` for exactly this reason -- the two
+    # directions are shown without editing the tree the stage is about -- so
+    # the controls drive the real entry point rather than a copy of its loop.
+    def run_main_on(directory, files):
+        tools = Path(directory) / "tools"
+        tools.mkdir(parents=True, exist_ok=True)
+        for name, text in files.items():
+            (tools / name).write_text(text, encoding="utf-8")
+        saved = sys.argv
+        try:
+            sys.argv = ["check_shared_tmp.py", "--root", str(directory)]
+            return main()
+        finally:
+            sys.argv = saved
+
+    def control(name, files, want_rc, want_text):
+        nonlocal red, cases
+        cases += 1
+        directory = tempfile.mkdtemp(prefix="shared-tmp-selftest-")
+        try:
+            stream = io.StringIO()
+            with contextlib.redirect_stdout(stream), contextlib.redirect_stderr(stream):
+                rc = run_main_on(directory, files)
+            text = stream.getvalue()
+        finally:
+            shutil.rmtree(directory, ignore_errors=True)
+        ok = rc == want_rc and want_text in text
+        if not ok:
+            red += 1
+        print("SHARED-TMP-SELFTEST|case=%s|want_rc=%d|got_rc=%d|%s|red=%s"
+              % (name, want_rc, rc,
+                 "matched" if want_text in text else "no=%r" % want_text,
+                 "no" if ok else "yes"))
+
+    # A clean tree: nothing to find, and the denominator must be the number of
+    # files it actually read (one, since the file is named so the self-exclusion
+    # does not apply).
+    control("a clean tools directory is green and counts what it read",
+            {"suite_one.py": 'import tempfile\nd = tempfile.mkdtemp(prefix="x")\n'},
+            0, "SHARED-TMP-VERDICT|scanned=1|failures=0|verdict=PASS")
+    # The direction that matters: a shared path in a file the reader reaches.
+    control("a shared path in the scanned directory is a red",
+            {"suite_two.py": 'import tempfile\np = "/tmp/fixed-name"\n'},
+            1, "verdict=FAIL")
+    # And the empty input set, which must not be a pass: a check with nothing
+    # to check is not a passing check.
+    control("an empty tools directory is not a pass",
+            {"not_a_suite.txt": "ignored\n"},
+            1, "scanned=0|failures=0|verdict=FAIL")
+
+    ok = red == 0 and cases > 0
+    if cases == 0:
         print("SHARED-TMP-SELFTEST: the case table is empty, so a suite that "
               "runs none reports success by arithmetic (docs/STATUS.md 10.294)")
-    print(f"SHARED-TMP-SELFTEST-VERDICT|cases={len(SELFTEST_CASES)}|red={red}|"
+    print(f"SHARED-TMP-SELFTEST-VERDICT|cases={cases}|red={red}|"
           f"verdict={'PASS' if ok else 'FAIL'}")
-    return red, len(SELFTEST_CASES)
+    return red, cases
 
 
 def main():
