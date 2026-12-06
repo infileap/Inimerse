@@ -190,6 +190,13 @@ def audit() -> list:
     results = []
     clauses = shape_clauses()
     for name, clause, kind in clauses:
+        if is_alternation(clause):
+            results.append({"test": name, "outcome": "MISSED",
+                            "detail": "the clause has an UNESCAPED '|', so it "
+                                      "is an alternation: it matches if any "
+                                      "one word appears and pins none of them "
+                                      "(escape it as \\\\|, or split it)"})
+            continue
         if not is_count_clause(clause):
             continue
         if RANGE.search(clause) or PER_CASE_RANGE.search(clause):
@@ -240,6 +247,22 @@ def audit() -> list:
     return results
 
 
+# An UNESCAPED `|` makes the clause an ALTERNATION: it matches if any one of
+# its words appears, so it pins none of them.  Measured 2026-12-06 (§10.324):
+# a pin reading `VERDICT|cases=7|red=0|verdict=PASS` matched an output printing
+# `cases=8`, because `red=0` alone satisfied it, and gated_run reported
+# "1 of 1 matched".  The tree's other pins escape it (`\\|`) because CMake eats
+# one backslash before the regex sees it.
+#
+# This is the same defect as a range that accepts any number, one layer down:
+# there the pin let the DIGITS float, here the pin let the WHOLE CLAUSE float.
+UNESCAPED_PIPE = re.compile(r"(?<!\\)\|")
+
+
+def is_alternation(clause: str) -> bool:
+    """Is this clause an alternation rather than a sentence?"""
+    return bool(UNESCAPED_PIPE.search(clause))
+
 def judge(clause: str, clauses: list, test: str = "probe") -> str:
     """The verdict for ONE clause, by the same path audit() takes.
 
@@ -250,6 +273,8 @@ def judge(clause: str, clauses: list, test: str = "probe") -> str:
     calls the same functions the checker calls, and `audit()` is what
     really runs the whole thing.
     """
+    if is_alternation(clause):
+        return "MISSED"
     if not is_count_clause(clause):
         return "MISSED"
     if RANGE.search(clause) or PER_CASE_RANGE.search(clause):
@@ -349,6 +374,23 @@ def selftest() -> int:
     cases.append(good)
     print(f"  {'ok  ' if good else 'FAIL'} the clause the reader found in the "
           f"other world is judged: want MISSED, got {got}")
+
+    # An UNESCAPED pipe makes the clause an alternation, and the two directions
+    # are different facts: the clause that fooled §10.324 must be MISSED, and
+    # the escaped form the tree actually uses must still be CAUGHT.  Without
+    # the second, a checker that called every pipe an alternation would pass.
+    fooled = "TRACKED-DOTFILE-SELFTEST-VERDICT|cases=7|red=0|verdict=PASS"
+    got = judge(fooled, [])
+    good = got == "MISSED"
+    cases.append(good)
+    print(f"  {'ok  ' if good else 'FAIL'} a clause with unescaped pipes is "
+          f"judged MISSED: want MISSED, got {got}")
+    escaped = "VERDICT\\|cases=8\\|red=0\\|verdict=PASS"
+    got = judge(escaped, [])
+    good = got == "CAUGHT"
+    cases.append(good)
+    print(f"  {'ok  ' if good else 'FAIL'} the escaped form the tree uses is "
+          f"still CAUGHT: want CAUGHT, got {got}")
 
     if not cases:
         print("check_shape_counts --self-test: FAIL -- no cases", file=sys.stderr)
