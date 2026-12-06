@@ -22747,6 +22747,9 @@ names: `tools/.new283.py`, `.old283.py` and `.probe283scan.py` are **tracked**
 (committed in `e2d3539d`), so a tracked filter alone would not have excluded
 them, and the tree's own convention is that a dotfile in `tools/` is not a tool
 -- `run_copy` relies on dotfiles being invisible to a `*.py` glob.
+*(Those three named here were part of a set of **33** that §10.322 deleted from
+the tree; this paragraph is the reading of its own round and is not rewritten.
+The exclusion it explains still stands, for the reason §10.322 gives.)*
 
 **The verdict arithmetic ran on one branch of three.**  `GUARDED` /
 `NOT-REACHABLE` / `UNGUARDED` were decided from the exit code only in the
@@ -23521,3 +23524,37 @@ set_tests_properties(op_hot_regression PROPERTIES ... PASS_REGULAR_EXPRESSION "o
 **读数。** `check_obs_markers` 真实扫描 `pointer delta +231 (ceiling 231)`、`every citation names the tree it was read on`、rc=0（未动）；自检 `ok (10 checks)`（条数未变 —— 本轮改的是**控制在哪棵树里跑**，不是它断言什么，所以钉住 10 的形状不需要动）。**未新增 CTest**，`EXP_CTEST` 与 `recon.ctest-count` 保持 **271**。
 
 **诚实边界。** ①SIGKILL 捕不到，那时的残留是一个可 prune 的 worktree —— 我**没有**消除它，只是把它从「脏文档」降级成「垃圾目录」。②本轮修的是**一个**检查器；用同一个办法量，树里还有别的自检在真实树上写（`check_empty_suites` 在普查里留下过 `tools/.empty_suites_*.py`），**那份名单没有量过，也没有钉**。③这个修法把变异搬进 worktree，代价是每次自检多一次 `git worktree add/remove`；0.06 s 是空载读数，在慢盘或大仓库上会更贵。④`ROOT` 是模块级全局，钩子里改它、`signal` 里读它，这条依赖在**线程**下不成立；本工具单线程，而「单线程」这一条是断言还是事实，本轮没有量。
+
+### 10.322 三十三个调试副本被提交进了仓库，而仓库自己有明文说「点前缀不是工具」
+
+**起点**：§10.321 的诚实边界②说「用同一个办法量，树里还有别的自检在真实树上写……那份名单没有量过」。本轮去量，量出的是**另一个东西**：那个探针报告**0 个写入者**，而我在普查路径里明明见过残留。
+
+**探针为什么报 0。** 我探的是**自检**（`--self-test`），而留下副本的是 `check_empty_suites` 的**完整普查**——它为了「清空用例表」这件事，会**在每个工具旁边写一个点前缀副本**。我拿自检去测一个只在普查时写文件的工具，然后读那个 0 说「树里没有写入者」。
+
+**这是本轮第一个教训，而且是我这一族的老毛病：** 又一次把「我的探针没跑到那条路」读成「那条路没有事」。
+
+**去跑普查路径，撞见的是 33 个文件。** `ls -a tools/ | grep '^\.'` 在**没有任何进程在跑**的情况下就有 33 个：
+
+    .new283.py .old283.py .probe283.py … .probe283z.py .probe284a.py … .probe284d.py
+    33 个文件，488,916 字节，全部被 git 跟踪
+
+`git log` 指向 `e2d3539d`（2026-11-28，主题是「读检查器的四条规则里有两条没有对照」）。**一次调试的临时副本，跟着那次提交进了仓库，躺了八天。**
+
+**为什么这件事不是「无害的杂物」。** 本仓库对这件事**有明文**：`tools/` 里的点前缀文件**不是工具**，`check_empty_suites` 的 `tracked_names()` 与 `candidates()` 都为此写了排除逻辑，`run_copy` 更是**依赖点文件对 `*.py` 通配不可见**。所以：**一条规则说它们不是工具，同时它们又在仓库里被跟踪** —— 每个读 `tools/` 的人（人或脚本）都得先绕过它们，而那些绕过逻辑的注释现在解释了**为什么**要绕过一批本该不存在的文件。
+
+**判据（先证明没有东西依赖它们，再删）。**
+
+| 检查 | 结果 |
+| --- | --- |
+| `tools/gate.sh` 与 `CMakeLists.txt` 提到它们 | **0** |
+| 被其他代码引用（排除文档叙述与点文件彼此） | 只有 `check_empty_suites.py` 的注释、与点文件**互相之间** |
+| `check_empty_suites` 的读数 | 删前 **50 suites**、删后 **50 suites** —— 因为 `tracked_names()` 早已排除它们（这正是那段注释的用途） |
+| `check_self_test_registration` / `check_census_populations` | 删后仍 `53 reached` / `accounted for` |
+
+**动作。** `git rm` 全部 33 个（`git ls-files tools/ | grep '^tools/\.' | xargs -0 git rm`）。删后 `ls -a tools/` 只剩 `.` 与 `..`。
+
+**顺带更正三处会误导下一读者的叙述。** ①`check_empty_suites.tracked_names()` 的 docstring 说「`.new283.py` 等三个是 untracked」——**这个前提在 `e2d3539d` 之后就不成立了**（它们成了 tracked），现在改成「曾经 undtracked、后来被提交、§10.322 已删除」，并说明**这个过滤器仍然必要**，因为它防的是**同一形状复发**（普查自己在每个工具旁写点前缀副本）。②`docs/STATUS.md` 里 §10.30x 那段「三个是 tracked」的读数**不回改**（按本仓库规矩：历史节是那一轮的读数），但在它**原地加了一句指路**：那三个是一组 33 个的一部分，§10.322 已删除，而它解释的排除逻辑仍然成立。③`docs/BOARD.md` 的 §14 有一行 `tools/` 条目数 —— 那个数**没有变**（228 → 228），因为 `ls -1` 不列点文件。
+
+**读数。** `tools/` 条目 `ls -1 tools/ | grep -cv '^tmp'` = **228（未变）**；`check_empty_suites` **50 suites / 47 guarded / 0 unguarded**（未变）；`check_baseline_counts` 11/11（未变）；`check_docs_headings` 未动。**未新增 CTest**，`EXP_CTEST` 与 `recon.ctest-count` 保持 **271**。
+
+**诚实边界。** ①**这不是「我修了一个缺陷」，是「我删掉了一次提交事故的残留」。** 事故本身（一次 `git add -A` 把点文件卷进一个主题无关的提交里，正是 `fdcdb10`/`88a2109` 那种形状）**没有防护**：`tools/check_orphan_fixtures.py` 查的是「没有任何测试跑的 fixture」，点前缀文件对它不可见。要防下一次，需要一条「被跟踪的点文件」检查器 —— 本轮**没有写**，因为我不想在没有量过「树里还有多少被跟踪的垃圾」之前，先造一个只钉住这一种的检查器。②我删的是 33 个点文件，**没有普查 `docs/`、`src/`、仓库根**下的同类残留；那份名单仍然只是「我知道 `src/mod/gui_mod.c.bak2_*` 已被 `backup-files-removed` 处理过，其它的没查」。③本轮的探针（`--self-test` vs 完整普查）是一次真实的方法错误，记在这里而不只是修掉：**用一个只跑一部分路径的探针，去证明一个只在另一部分路径上发生的事不存在。**

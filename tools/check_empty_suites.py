@@ -172,6 +172,13 @@ def tracked_names() -> set[str]:
     (`.new283.py`, `.old283.py`, `.probe283scan.py`) matched `tools/*.py` and
     were reported UNGUARDED -- a verdict about files the repository does not
     contain, and a green that the committed tree never had to earn.
+
+    The filter still earns its place, and its reason has changed: measured
+    2026-12-06 (§10.322), 33 such files had been COMMITTED in `e2d3539d` --
+    a tracked filter alone would not have excluded them -- and those are now
+    deleted.  This function stays because the shape recurs (a census writes a
+    dot-prefixed copy beside each tool), and because `git ls-files` is still
+    what makes the population the committed tree rather than the directory.
     """
     proc = subprocess.run(
         ["git", "ls-files", "-z", "--", "tools/"],
