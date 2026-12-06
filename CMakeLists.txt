@@ -1933,10 +1933,10 @@ set_tests_properties(tracked_dotfiles_regression PROPERTIES WORKING_DIRECTORY ${
 # (mirrors, pre-removal snapshots, deliberate sibling benchmarks) are all
 # legitimate, so this is a census, not a judgement.
 add_test(NAME near_duplicates_regression
-         COMMAND ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/gated_run.py --shape "check_near_duplicates: [0-9]+ tracked source file\\(s\\); 17 pair\\(s\\) at or above 80% shared distinct lines with >= 20 total lines" --exit 0 -- ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/check_near_duplicates.py)
+         COMMAND ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/gated_run.py --shape "check_near_duplicates: [0-9]+ tracked source file\\(s\\); 17 pair\\(s\\) at or above 80% shared distinct lines with >= 20 total lines; 11 containment pair\\(s\\) the similarity reading cannot see" --exit 0 -- ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/check_near_duplicates.py)
 set_tests_properties(near_duplicates_regression PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR} TIMEOUT 300 LABELS "tools;regression;hygiene")
 add_test(NAME near_duplicates_selfcheck
-         COMMAND ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/gated_run.py --shape "NEAR-DUP-SELFTEST-VERDICT\\|cases=4\\|red=0\\|verdict=PASS" --exit 0 -- ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/check_near_duplicates.py --self-test)
+         COMMAND ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/gated_run.py --shape "NEAR-DUP-SELFTEST-VERDICT\\|cases=7\\|red=0\\|verdict=PASS" --exit 0 -- ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/check_near_duplicates.py --self-test)
 set_tests_properties(near_duplicates_selfcheck PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR} TIMEOUT 120 LABELS "tools;regression;hygiene")
 add_test(NAME tracked_dotfiles_selfcheck
          COMMAND ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/gated_run.py --shape "TRACKED-DOTFILE-SELFTEST-VERDICT\\|cases=8\\|red=0\\|verdict=PASS" --exit 0 -- ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/check_tracked_dotfiles.py --self-test)

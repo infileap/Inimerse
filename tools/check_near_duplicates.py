@@ -126,6 +126,55 @@ def near_duplicates(root: str = REPO_ROOT, threshold: float = THRESHOLD,
     return sorted(found, key=lambda row: -row["shared"])
 
 
+def containment_pairs(root: str = REPO_ROOT, threshold: float = THRESHOLD,
+                      min_lines: int = MIN_LINES,
+                      paths: "list[str] | None" = None) -> list[dict]:
+    """Pairs the SIMILARITY metric cannot see: one file's lines inside another.
+
+    `shared/max` asks "are these the same size and the same content".  A 23-line
+    file whose lines are all inside a 40-line file scores 23/40 = 0.575 and is
+    invisible -- yet it IS the same content, embedded, and if nothing else
+    carries those lines it is redundant.
+
+    Measured 2026-12-06 on this tree (§10.328): 12 such pairs, of which 11 are
+    `website/scratch/*_probe.js` embedded in `*_transcript.md` -- a session
+    transcript containing the source it quotes, which is a RECORD and not
+    redundancy.  The twelfth was real: `_t_bisect.im` is a strict subset of
+    `t_semi.im` (11 lines fewer, nothing else refers to it).
+
+    The class is genuinely different, so it gets its own reading rather than a
+    lowered similarity threshold -- lowering the threshold would report the
+    transcript pairs, which is exactly the false-positive shape that trains a
+    reader to skip a report.
+    """
+    files = ([p for p in paths if p.endswith(SUFFIXES)]
+             if paths is not None
+             else [p for p in tracked(root) if p.endswith(SUFFIXES)])
+    loaded = {}
+    for path in files:
+        got = load(root, path)
+        if got is not None and got[1] >= min_lines and len(got[0]) >= 10:
+            loaded[path] = got
+    names = sorted(loaded)
+    found = []
+    for a, b in itertools.combinations(names, 2):
+        la, lb = loaded[a][0], loaded[b][0]
+        smaller, larger = (la, lb) if len(la) <= len(lb) else (lb, la)
+        if not smaller or not larger:
+            continue
+        shared = len(la & lb)
+        similarity = shared / len(larger)
+        if similarity >= threshold:
+            continue          # the similarity reading already reports this one
+        contained = shared / len(smaller)
+        if contained < 0.90:
+            continue
+        found.append({"a": a, "b": b, "contained": round(contained, 3),
+                      "similarity": round(similarity, 3),
+                      "lines": (loaded[a][1], loaded[b][1])})
+    return sorted(found, key=lambda row: -row["contained"])
+
+
 def self_test() -> int:
     """The classifier on a synthetic tree, plus the two flaws this file fixes.
 
@@ -186,6 +235,37 @@ def self_test() -> int:
         got = near_duplicates(root, paths=list(written))
         ok = not any("g.im" in (p["a"], p["b"]) for p in got)
         cases.append(("a file below the line gate is not a candidate", ok))
+
+        # 5. THE CONTAINMENT CLASS.  A short file whose lines are all inside a
+        #    longer one scores low on similarity and must still be reported by
+        #    the containment reading -- that is the class §10.328 found by hand
+        #    (`_t_bisect.im` inside `t_semi.im`).
+        inner = "".join("inner line %d\n" % i for i in range(22))
+        write("nest/short.im", inner)
+        write("nest/long.im", inner + "".join("extra line %d\n" % i for i in range(60)))
+        got = containment_pairs(root, paths=list(written))
+        # The pair is reported in NAME order, not in size order: `a`/`b` follow
+        # `itertools.combinations` over the sorted names, so a control that
+        # assumed the short one comes first is testing its own assumption.
+        ok = any({x["a"].rsplit("/", 1)[-1], x["b"].rsplit("/", 1)[-1]}
+                 == {"short.im", "long.im"} for x in got)
+        cases.append(("a strictly contained file is reported", ok))
+
+        # 6. ...and the SIMILARITY reading must NOT report it, or the two
+        #    readings would be one reading with two names.
+        got = near_duplicates(root, paths=list(written))
+        ok = not any({x["a"].rsplit("/", 1)[-1], x["b"].rsplit("/", 1)[-1]}
+                     == {"short.im", "long.im"} for x in got)
+        cases.append(("the similarity reading does not report it", ok))
+
+        # 7. ...and an UNRELATED short file must not be called contained.  This
+        #    is the control the mutation "lower the containment threshold to 0"
+        #    needed: without it that mutation stayed green, because the fixture
+        #    had no pair it could have wrongly reported.
+        write("nest/other.im", "".join("totally different %d\n" % i for i in range(25)))
+        got = containment_pairs(root, paths=list(written))
+        ok = not any("other.im" in (x["a"], x["b"]) for x in got)
+        cases.append(("an unrelated file is not called contained", ok))
     finally:
         import shutil
         shutil.rmtree(root, ignore_errors=True)
@@ -222,10 +302,17 @@ def main(argv: list[str]) -> int:
         print("NEAR-DUP|%s|%s|shared=%.3f|identical=%s|lines=%d/%d"
               % (row["a"], row["b"], row["shared"],
                  "yes" if row["identical"] else "no", *row["lines"]))
+    contained = containment_pairs(REPO_ROOT, args.threshold, args.min_lines)
+    for row in contained:
+        print("NEAR-CONTAINED|%s|%s|contained=%.3f|similarity=%.3f|lines=%d/%d"
+              % (row["a"], row["b"], row["contained"], row["similarity"],
+                 *row["lines"]))
     population = len([p for p in tracked(REPO_ROOT) if p.endswith(SUFFIXES)])
     print("check_near_duplicates: %d tracked source file(s); %d pair(s) at or "
-          "above %.0f%% shared distinct lines with >= %d total lines"
-          % (population, len(found), args.threshold * 100, args.min_lines))
+          "above %.0f%% shared distinct lines with >= %d total lines; %d "
+          "containment pair(s) the similarity reading cannot see"
+          % (population, len(found), args.threshold * 100, args.min_lines,
+             len(contained)))
     if not population:
         print("check_near_duplicates: no tracked source files were read, so "
               "nothing was measured (docs/STATUS.md 10.293)", file=sys.stderr)
