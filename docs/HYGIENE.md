@@ -614,3 +614,74 @@ starts the declaration ... A labelled single statement must be written as a bloc
 `docs/API.md:253` [obs: HEAD]），第一类的三对
 会退化成真冗余，届时可以删根端或 `projects/` 端的一侧；若 `c89e077^` 那棵树在仓库里
 不再可达（例如重写历史），第二类的六对就失去「可复核副本」的性质，处置需要重算。
+
+---
+
+## `website/scratch/` 是什么：不是临时产物，是活站点的生成器（2026-12-06，§10.331）
+
+**这一节的用途**：把「那个 README 说用完即删、却跟踪着 116 个文件」从一句抱怨变成一份可裁定的方案。**本节的结论反转了前两轮的前提**，所以先把反转的证据放在最前面。
+
+### 一、它不是临时目录：四个站点数据文件由它生成
+
+`website/data/snippets.js` 的首行逐字写着：
+
+    /* 由 website/scratch/run_snippets.js 生成 —— 不要手改这个文件。
+     * 重新生成：node website/scratch/run_snippets.js
+
+而 `website/data/` 下有 **4 个**文件标明由 `website/scratch/` 里的脚本生成：`decisions.js`、`snippets.js`、`spec.js`、`tutorial.js`。
+
+⇒ **`website/scratch/` 是站点构建的输入**。删掉它，那四个文件就再也重新生成不出来。**「用完即删」这句话与仓库的事实相反**，错的是那句话，不是那 116 个文件。
+
+### 二、那 116 个文件是什么（按可核对的性质）
+
+    116 = 33（snippets/ 多语言语料）+ 83（其中 21 个 .js 探针，其余为留档与判据）
+
+| 组 | 数量 | 性质 | 判据 |
+| --- | --- | --- | --- |
+| `snippets/` 片段语料 | **33** | **生产内容** | 7 个主题 × 4–5 种语言（inimerse/python/javascript/rust/c），有 `manifest.js`，且它自己写明「**输出必须来自真跑**」，由 `run_snippets.js` 生成进 `website/data/snippets.js` |
+| `.js` 探针 | **21** | **活的** | 21 个**全部** `node --check` 通过；抽查 6 个里 3 个 `rc=0`（真的做完了事），3 个 `rc=124`（在扫描整棵树，超时是规模不是错误）；**零处硬编码 `.worktrees/` 路径** ⇒ 可移植 |
+| 四件套（criteria+probe+reading+transcript） | **10 组 × 4** | **记录，且完整** | 见下 |
+| 残缺的记录组 | 10 组 | **记录，但不完整** | 见下 |
+
+### 三、记录的完整性：20 个主题里 10 个是四件套，10 个残缺
+
+按「stem_role」把 116 个文件归组，**20 个主题**：
+
+**完整的 10 组**（criteria + probe + reading + transcript 四件齐）：
+`allowlist`、`cmdnum`、`custody`、`delta`、`mask`、`quote`、`quote_census`、`scope`、`self_carrier`、`zero_denom`
+
+**残缺的 10 组**：
+
+| 主题 | 有的 | 缺的 |
+| --- | --- | --- |
+| `death_point_vs_census` | transcript | criteria / probe / reading |
+| `fifth_tier_visible` | transcript | criteria / probe / reading |
+| `fourth_ruler` | transcript | criteria / probe / reading |
+| `kill_boundary` | probe | criteria / reading / transcript |
+| `kill_width` | criteria, reading | probe / transcript |
+| `red_direction_death_census` | transcript | criteria / probe / reading |
+| `rename_visibility` | reading | criteria / probe / transcript |
+| `third_ruler` | transcript | criteria / probe / reading |
+| `two_rulers_side_by_side` | transcript | criteria / probe / reading |
+| `unprotected_deref_census` | transcript | criteria / probe / reading |
+
+**这张表是本节唯一能算作「可裁定」的东西**：它把 116 个文件收敛成 20 个主题，并且**每个主题缺哪一件是可以数出来的**，不是感觉。
+
+### 四、处置方案（三档，每档判据明确，**本节不执行**）
+
+**A 档——保留，且应把 README 改对（不需要新裁定，只是纠正一句错话）**
+`website/scratch/` 整目录。理由：它是站点构建输入（第一节），删了 `website/data/` 四个文件无法再生。**唯一该改的是 `README.md` 那一行**，它现在说「用完即删」而事实相反。
+
+**B 档——保留，可考虑补一件（需要人裁定要不要补）**
+残缺的 10 个主题。**补什么取决于它们还想不想被复核**：一个只有 transcript 的主题，读到的人无法知道当时按什么判据量的；一个只有 reading 的（`rename_visibility`），读到的人没有留档说明它怎么跑出来的。**这十组不是缺陷，是「记录写了一半」** —— 补齐是工作，不补是可接受的状态。
+
+**C 档——无建议，因为本轮没有量出可删的单位**
+我原本想给出一份「可删清单」，量完之后**没有这样的单位**：探针是活的、语料是生产内容、记录是记录。**这一栏空着，比编一份清单诚实。**
+
+### 五、本节没有做的事，以及为什么
+
+- **没有改那个 README。** 它说「用完即删」，正确的话应该是「站点构建输入」。改它属于文档修正，但它**同时是那个目录里唯一一句描述该目录用途的话**，改法本身要人确认 —— 我把它写进 A 档而不是自己改。
+- **没有删任何文件。** 116 个文件里没有一个是本轮量出来的可删单位。
+- **没有写检查器。** 「哪些文件该在哪个目录」不是一个可机器判定的谓词；本节能做的是把 20 个主题与各自缺件**算出来**，让人一眼能裁定。
+
+**再议条件**：若 `website/data/` 那四个生成文件被改成不再依赖 `website/scratch/`，A 档的前提消失，整个目录的处置要重算；若有人决定不再维护站点的证据链，B 档的十组可以整体归入「归档」。
