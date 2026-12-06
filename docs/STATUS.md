@@ -23488,3 +23488,36 @@ set_tests_properties(op_hot_regression PROPERTIES ... PASS_REGULAR_EXPRESSION "o
 **本轮没有改动任何 .py 源码与 CMakeLists.txt**（`git diff --stat` 为空：两版检查器都已删除，`check_empty_suites` 与 `check_obs_markers` 在普查期间留下的临时残留也已还原 —— 后者改写了 `docs/archive/RELEASE_0.2.0.md` 一个归档文件，已 `git checkout` 复原，且这一条本身正是「自检跑在真实树上会写树」的一个实例）。
 
 **诚实边界。** ①本轮**没有交付检查器**；交付的是一个**被量过的否定结论**和一组**今天的读数**。按本仓库的口径，这属于 E4 的反面：它证明的是「这份名单不成立」，不是「没有未钉读数」。②那 2 个候选我没有逐一核实到根 —— 一个已确认是正则假阳性，另一个未确认。③641 分钟是 `TIMEOUT` 属性之和的上界，不是实测耗时；第二版「十几分钟」是两次被我自己中止的观察，不是完成的测量。④把这件事做成的正确形态**可能不是**「跑一遍所有测试」，而是让**每条带读数的 CTest 在写入时就带上自己的钉** —— 那是一个注册规约，不是一次普查。这条留给下一轮，且需要人类先定「未钉读数允许存在吗，代价是门禁变慢还是新测试必须自带钉」。
+
+### 10.321 一个只读检查器的自检，在写它正在检查的那棵树
+
+**起点**：§10.320 的清理里记了一笔「跑普查时 `check_obs_markers` 的自检往 `docs/archive/RELEASE_0.2.0.md` 追加了三行 `SELFTEST pointer control` 而没删掉」。当时我把它读成**我自己的操作失误**（中途 kill 了普查）。本轮去核它到底是哪一种。
+
+**它是缺陷，不是操作失误。** 那个自检的 docstring 逐字写着「The document is restored … whatever happens, so a control that fails cannot leave the tree dirty」。它对**异常**成立，对**信号**不成立。实测复现，两行：
+
+    timeout -s TERM 2 python3 tools/check_obs_markers.py --selftest
+    git status --porcelain docs/   ->  M docs/archive/RELEASE_0.2.0.md
+
+`finally` 会在 `sys.exit` 与异常时运行，**不在 SIGTERM 时运行**。所以那句「whatever happens」的边界是作者想得到的那些 happens。
+
+**为什么这件事该修，而不只是「小心一点」。** 三条控制是**工作树变异**：往一个被跟踪的文档里追加一行，扫描必须变红。它们**必须**这样，因为 `main()` 读的是 checkout 而不是 `git show HEAD:`（docstring 里写了理由：读 HEAD 会让三条控制在未提交的编辑上**全绿地骗人**）。所以问题不是「要不要变异」，而是「在**哪棵树**上变异」。
+
+**修法：在一个 `git worktree add --detach` 的临时工作树里变异，`ROOT` 指过去。** 代价实测 **0.06 秒**。一个只读检查器的控制，没有理由写它正在检查的那棵树。
+
+**两个窗口都堵。** `finally` 覆盖异常与退出；SIGTERM 另加一个 `signal.signal` 钩子（SIGKILL 捕不到，那时的残留是**可 prune 的 worktree**，不是脏文档 —— 两害相权）。
+
+**判据（两个方向，各实测一次）。**
+
+| 变异 | 期望 | 实测 |
+| --- | --- | --- |
+| 控制写进去但不跑扫描（控制失明） | 三条控制各自 FAIL | `the pointer control … want True got False` 等三条 |
+| worktree 写、`ROOT` 仍指真实树（不一致） | 控制看不见自己的改动 ⇒ 红 | `the three controls make the scan red: want 1 got 0` + 两条 |
+| 还原 | 绿 | `ok (10 checks)` |
+
+**第二行是本轮的核心判据**：它证明改动之后**两处必须一致**——写入的地方和扫描的地方是同一棵树。只改一半会红得很难看，这正是它作为对照的价值。
+
+**中断复验。** `timeout -s TERM` 在 1/2/3/4 秒各切一次，`docs/` **零残留**（旧行为在 2 秒处必留），`git worktree list | grep obs-markers` 计数 **0**（加钩子前是 3 条可 prune 的登记）。
+
+**读数。** `check_obs_markers` 真实扫描 `pointer delta +231 (ceiling 231)`、`every citation names the tree it was read on`、rc=0（未动）；自检 `ok (10 checks)`（条数未变 —— 本轮改的是**控制在哪棵树里跑**，不是它断言什么，所以钉住 10 的形状不需要动）。**未新增 CTest**，`EXP_CTEST` 与 `recon.ctest-count` 保持 **271**。
+
+**诚实边界。** ①SIGKILL 捕不到，那时的残留是一个可 prune 的 worktree —— 我**没有**消除它，只是把它从「脏文档」降级成「垃圾目录」。②本轮修的是**一个**检查器；用同一个办法量，树里还有别的自检在真实树上写（`check_empty_suites` 在普查里留下过 `tools/.empty_suites_*.py`），**那份名单没有量过，也没有钉**。③这个修法把变异搬进 worktree，代价是每次自检多一次 `git worktree add/remove`；0.06 s 是空载读数，在慢盘或大仓库上会更贵。④`ROOT` 是模块级全局，钩子里改它、`signal` 里读它，这条依赖在**线程**下不成立；本工具单线程，而「单线程」这一条是断言还是事实，本轮没有量。

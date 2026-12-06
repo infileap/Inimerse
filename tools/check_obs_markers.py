@@ -93,7 +93,10 @@ HONESTY BOUNDARIES
 import os
 import re
 import subprocess
+import shutil
+import signal
 import sys
+import tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
@@ -561,12 +564,60 @@ def self_test() -> int:
     rc = 0
     out = ""
     if docs:
-        # The shortest tracked markdown under docs/, so the mutation is as small
-        # as it can be and the restore is as cheap as it can be.
-        doc = min(docs, key=lambda p: os.path.getsize(os.path.join(root, p)))
-        path = os.path.join(root, doc)
-        with open(path, encoding="utf-8") as fh:
-            original = fh.read()
+        # The three controls MUTATE a tracked document and require the scan to
+        # go red on it.  They used to mutate the working tree in place and
+        # restore it in a `finally`, which is correct for an exception and
+        # WRONG FOR A SIGNAL: measured 2026-12-06, `timeout -s TERM 2 python3
+        # tools/check_obs_markers.py --selftest` left
+        # `SELFTEST pointer control: ...` appended to
+        # docs/archive/RELEASE_0.2.0.md, and the tree stayed dirty.  The
+        # docstring said "a control that fails cannot leave the tree dirty";
+        # it was true of the one failure mode the author was thinking of.
+        #
+        # It also happened for real: a census that runs every tool's self-check
+        # was killed mid-run and left exactly those three lines in that file.
+        #
+        # A control on a READ-ONLY checker has no business writing the tree it
+        # checks.  So the mutation happens in a detached worktree of HEAD, and
+        # `ROOT` is pointed at it for the duration.  Measured cost: 0.06 s.
+        work = tempfile.mkdtemp(prefix="obs-markers-selftest-")
+        tree = os.path.join(work, "wt")
+
+        def _cleanup_worktree(*_args):
+            """Remove the worktree on ANY exit, including a signal.
+
+            A `finally` runs for an exception and for `sys.exit`; it does not
+            run for SIGTERM.  Measured 2026-12-06: three interrupted runs left
+            three prunable worktrees behind (the TREE stayed clean, which is
+            the important half, but the registrations accumulated until
+            `git worktree prune`).  A signal handler closes that window; a
+            SIGKILL still cannot be caught, and the leftover is then a prunable
+            worktree rather than a dirty document.
+            """
+            _cleanup_worktree()
+            signal.signal(signal.SIGTERM, previous_term)
+
+        previous_term = signal.signal(signal.SIGTERM, _cleanup_worktree)
+        added = git("worktree", "add", "--detach", tree, "HEAD", cwd=root)
+        if added.returncode != 0:
+            fails.append(
+                "could not make a worktree for the controls, so they measured "
+                "nothing: %s" % (added.stderr or "").strip()[:200])
+            docs = []
+        else:
+            # The shortest tracked markdown under docs/ IN THE WORKTREE, so the
+            # mutation is as small as it can be.
+            wt_docs = sorted(
+                p for p in git("ls-files", "-z", cwd=tree).stdout.split("\0")
+                if p.startswith("docs/") and p.endswith(".md")
+            )
+            if not wt_docs:
+                fails.append("the worktree carries no docs/*.md to mutate")
+        if docs:
+            doc = min(wt_docs, key=lambda p: os.path.getsize(os.path.join(tree, p)))
+            path = os.path.join(tree, doc)
+            with open(path, encoding="utf-8") as fh:
+                original = fh.read()
         saved_ceiling = EXP_OBS_POINTERS_DELTA_MAX
         saved_floor = EXP_OBS_CITATIONS
         # The controls add citations of their own; the ceiling and the floor are
@@ -587,7 +638,7 @@ def self_test() -> int:
         # repository, so ROOT is set to the root found above for the duration of
         # the scan and put back after it, whatever happens.
         saved_root = ROOT
-        globals()["ROOT"] = root
+        globals()["ROOT"] = tree
         try:
             with open(path, "a", encoding="utf-8") as fh:
                 fh.write("\n" + "\n".join(controls) + "\n")
@@ -603,11 +654,15 @@ def self_test() -> int:
             fails.append(f"the controls crashed the scan: {exc!r}")
             rc, out = 1, ""
         finally:
-            with open(path, "w", encoding="utf-8") as fh:
-                fh.write(original)
             globals()["EXP_OBS_POINTERS_DELTA_MAX"] = saved_ceiling
             globals()["EXP_OBS_CITATIONS"] = saved_floor
             globals()["ROOT"] = saved_root
+            # The worktree is thrown away rather than restored: there is
+            # nothing in it worth keeping, and a signal that arrives here
+            # leaves a stale worktree rather than a dirty tree -- which is a
+            # far cheaper thing to find later, and does not touch docs/.
+            git("worktree", "remove", "--force", tree, cwd=root)
+            shutil.rmtree(work, ignore_errors=True)
 
     expect("the three controls make the scan red", rc, 1)
     expect("the pointer control is reported as a pointer out of range on HEAD",
