@@ -49,7 +49,7 @@ E0 概念 · E1 文字设计 · E2 静态样例 · E3 可运行原型 · E4 自�
 | 自举编译器 | `selfhost/` 49 个 `.im`、2,686 行 | `find selfhost -name '*.im'` |
 | 脚本规模 | 仓库 398 个 `.im`（根目录 148 个为回归测试；两条都数**被跟踪**的文件，因为在工作区里走文件系统会把 `website/scratch/.build/` 里的生成物也数进去——2026-11-29 实测那个数在 642 与 406 之间摆动） | `git ls-files '*.im'`（**被跟踪**的，不是工作区里走文件系统——后者会把 `website/scratch/.build/` 的生成物数进去） |
 | 测试注册 | `CMakeLists.txt` 中 `add_test(` 的个数**不写在这里**（它是 `grep -c 'add_test(' CMakeLists.txt` 的读数；**它不等于 `EXP_CTEST`** —— `EXP_CTEST` 是 `tools/gate.sh` 里那个常量，`stage_ctest` 用它断言输出里确有 `0 tests failed out of $EXP_CTEST`，量的是**跑起来的**条数；两者今天相等是巧合，不是约束。历史增量见各 §10.x）。**注册数不是任一平台的实跑数**：注册还受 `INIMERSE_NODE`（`:233` `find_program(INIMERSE_NODE node)`）、`INIMERSE_CLANG`（`:367`，条件为 `:368 if(INIMERSE_CLANG AND NOT WIN32)`）、`INIMERSE_PYTHON`（`:66`）三个**环境**条件裁剪，而它们都不是平台条件，所以平台间的差**无法只由 `CMakeLists.txt` 推出**（这四个行号已在合并树上复核）。Windows 的实测留痕是 `release/051-final` @ `c71ea00`（**导出树 `ab70a71` 与它逐字相同**，两个 sha 都要写）上 `ctest -N` 的 `Total Tests:` **131**（汇总分母 **122**、实跑 **120**；**`122 = 131 − 9`** —— `ctest -N` 印了 131 条 `Test #N:`，其中 9 条带 `(Disabled)` 不进汇总分母，2 条 `***Skipped` 仍在分母里；**`ctest -N` 不检查可执行文件是否存在**，所以它是**注册表读数**、不是实跑数；见 §10.81）。**`131` 就是 Windows 配置出的注册数** —— 它作为 **Windows 读数**的出处是 `docs/RELEASE_0.5.1.md:14`；在 `EXP_CTEST` 记账里的出处是 §10.81 的「计数 131 → 132」（`docs/STATUS.md` §10.81（@ 57ece55 → :3663）），与同一行的 CTest 序号 `#132` 同处一行（`#131` 在同日的另一节 §10.80），**同一个数字在两个语境里是两个角色**（平台注册数 / 记账增量），这正是它容易被读错的原因。**本条不要写成「零命中」**：引用它的每一行都是它的一次出现，写下结论这个动作本身就会让那个计数失效（`docs/AUDIT.md` §1.65 已按此更正） | — |
-| 工具 | `tools/` 230 个条目 | `ls -1 tools \| grep -cv '^tmp'`（**不是** `ls tools \| wc -l`：四个检查器在 `tools/` 里建临时目录，那个读数在两个值之间摆动） |
+| 工具 | `tools/` 231 个条目 | `ls -1 tools \| grep -cv '^tmp'`（**不是** `ls tools \| wc -l`：四个检查器在 `tools/` 里建临时目录，那个读数在两个值之间摆动） |
 | 性能（`sum(1..2000000)`） | 解释器 88 ms = 1.00x · AOT 打包 = 与解释器**等同**（分布中位 **0.98x**） · Wasm MVP 58 ms = 1.51x | [SELFHOST_BENCHMARK.md](archive/SELFHOST_BENCHMARK.md)（**2026-09-29** 的读数，不是本树的） |
 
 ### 2.1 复现命令
@@ -23806,3 +23806,43 @@ set_tests_properties(op_hot_regression PROPERTIES ... PASS_REGULAR_EXPRESSION "o
 **计数。** `near_duplicates_regression` 的钉加上「11 record pair(s); 11 quote their source byte-for-byte」；`near_duplicates_selfcheck` 的 `cases=7` → **10**。**未新增 CTest**，`EXP_CTEST` 与 `recon.ctest-count` 保持 **275**。
 
 **诚实边界。** ①**这一格只证明「抄得一致」，不证明「抄的是对的那个文件」**：一份转录件如果整体抄了**另一个**版本的源码而它内容恰好一致，本判据看不出来（那需要转录件自己写明它抄的是哪个 sha，而 11 份里只有 1 份记了 sha256，且记的是另一个文件）。②**`record_pairs()` 用文件名里的 `transcript` 判定**：一份不叫 transcript 的记录件不会被覆盖，而一份恰好在文件名里含 transcript 的**非记录件**会被误判。③**11 这个数进了钉**，新转录件落盘会红——有意的，但也意味着有人要付账。④`website/scratch/` 那 16 MB 的处置**仍然没有做**，也仍然不该由本会话做。
+
+### 10.330 四十八个指向已消失 worktree 的路径：全部是记录，所以这个零要带着它的豁免表一起读
+
+**起点**：§10.329 的诚实边界④说 `website/scratch/` 那 16 MB 的处置仍然没做。本轮去查它那个矛盾（README 首行「用完即删」），查出来的**不是那个矛盾**，是旁边一件更大的事。
+
+**先量那个矛盾到什么程度。** `website/scratch/README.md` 只有**一行**，逐字「临时产物目录（不进版本库的内容也放这里，用完即删）」。而该目录**116 个文件被跟踪**，按名字分：probe `.js` 28、other `.md` 21、transcript 17、reading 12、criteria 11、`.im` 7、`.py` 7、`.rs` 7、`.c` 5、无后缀 1。**「用完即删」解释不了这 116 个文件** —— 一个 `criteria` 文件自己写着「本文件是判据，先落盘；读数是它的后代」，即它的用途是**持久**的。所以那个 README 的措辞是错的，而**改它需要知道这 116 个文件该住哪里**，那是裁定，不是本会话能做的。
+
+**顺手量到的那件事，是本轮的实际交付。** 22 个 `website/scratch/` 文件引用 `.worktrees/<name>`，而 `.worktrees/` **整个目录不存在**。扩到全树：
+
+    tracked files                                 1216
+    name a `.worktrees/<name>`                      48
+    其中那个目录存在                                 0
+
+**没有任何检查器读它们**：`tools/check_doc_paths.py` 只扫反引号里的 `docs/…`/`future/…`，`tools/check_links.py` 只扫相对 markdown 链接，所以一个写在散文里的 `/home/…/.worktrees/<slug>/…` 对两者都不可见。
+
+**判据必须分三类，否则会把记录当成缺陷。**
+
+| 类 | 个数 | 处置 |
+| --- | --- | --- |
+| 通则（`.worktrees/` 后无名，描述约定） | 0 命中（9 个文件含通则但不构成引用） | 不报 |
+| 记录（转录件 / 判据 / 读数 / `docs/streams/` 作业单 / `website/scratch/`） | 48 | 不报，且**不许改写**（§1：快照记录它写下的时刻） |
+| 活的「去那里看」 | **0** | — |
+
+**活的那一类是空集，而这是逐个读出来的，不是猜的。** 剩下 10 个不走目录豁免的文件我逐个看过：`CMakeLists.txt` 与 `tools/mir_wired.test.py` 等是**读数来源的注释**（「在 `.worktrees/unpatched-dl` 里量得 259914」），`tools/README.md` 是 **`stream.sh new verse-upp` 的命令示例**（目录是那条命令**将来**创建的，示例运行时不可能已存在），`svprobe/*.sh` 的**主题就是那些 worktree**（§10.325 已让它们对缺失点名并 rc=2）。**十个全部是记录或示例，一个都不是「去那里跑」。**
+
+**所以读数 `0` 必须和它的分段一起读。** 这个 0 是靠**10 条按名字的豁免 + 2 个目录 + 3 个文件名标记**换来的，工具把三者都印在读数行里（`records and the bare convention are exempt`），并把 48 这个分母照出来。一个只说「0」不说分母与豁免的绿，正是本文件反复抓的那种绿。
+
+**变异验证（三个，全在真实树上）。**
+
+| 变异 | 期望 | 实测 |
+| --- | --- | --- |
+| 豁免表清空（`is_record` 恒 False） | 报出 48 | `48 cite one that is gone`，**rc=1** |
+| 在 `docs/API.md` 种一个 `.worktrees/this-never-existed/x` | 报它 | `DEAD-WORKTREE|docs/API.md|this-never-existed`，**rc=1** |
+| 还原 | 0，rc=0 | `0 cite one that is gone`，**rc=0** |
+
+**工具抓到了它自己，一次。** 加进树之后第一次跑，它报 `DEAD-WORKTREE|tools/check_dead_worktree_refs.py|NAME,unpatched-dl,t2old,session-a,session-b,gone-c,here-d` —— **每一个都是它自己 docstring、豁免理由或自检 fixture 里的字符串**。修法是**按形状排除自己**（`SELF` 常量，一个检查器不能是自己的主体），**不是把自己的名字加进豁免表**（那是检查器按名字赦免自己）。补了第 6 条自检对照专测这一点。
+
+**计数。** 新增两条 CTest（`dead_worktree_refs_regression`、`dead_worktree_refs_selfcheck`），`EXP_CTEST` **275 → 277**，`recon.ctest-count` 同步，`ctest -N` 也是 277；`check_reader_exercise` 人口 **57 → 58**（新工具自己是行使者）；自检 5 → **6** 条。
+
+**诚实边界。** ①**这个 0 不是「没有死路径」，是「没有非记录的的死路径」**；48 个引用仍然指向不存在的东西，只是它们说的是**当年**。②**豁免表 10 条是逐个读过的**，但它是**手写的名单**——一个新增的活文档若点名一个死 worktree 而恰好叫 `docs/STATUS.md`，会漏。③判据只解析 `.worktrees/<name>` 这一种写法；一个写成**绝对路径** `/home/sakiko/inimerse/.worktrees/x` 的（本轮有，且被同一条正则捕获）与一个写成**省略号**的（`.worktrees/…`，不会被捕获）是两回事。④**`website/scratch/` 那个真正的问题没有解决**：README 说「用完即删」，116 个文件被跟踪，16 MB。本轮只是证明了它的**目录内引用**是记录，没有回答那些文件**该不该在仓库里**——那是裁定。

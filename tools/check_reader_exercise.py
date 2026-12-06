@@ -83,7 +83,7 @@ KNOWN_JUDGEMENT_ONLY = 0
 # census that stopped reading would report "0 do not exercise" over a
 # population it never enumerated, and that green is indistinguishable from a
 # clean tree (docs/STATUS.md 10.293).
-EXPECTED_POPULATION = 57
+EXPECTED_POPULATION = 58
 
 # The tracer.  It is a separate process because the point is to observe the
 # tool as it really runs, not to import it and drive its functions -- a tool

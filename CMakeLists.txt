@@ -1932,6 +1932,21 @@ set_tests_properties(tracked_dotfiles_regression PROPERTIES WORKING_DIRECTORY ${
 # The reading is reported, not failed on: the three classes in HYGIENE.md
 # (mirrors, pre-removal snapshots, deliberate sibling benchmarks) are all
 # legitimate, so this is a census, not a judgement.
+# A path a reader cannot follow.  Measured 2026-12-06 (§10.330): 48 of 1216
+# tracked files name `.worktrees/<name>` and every one of those directories is
+# gone -- no checker read them, because check_doc_paths.py scans only backticked
+# docs/… references and check_links.py only relative links.  The 48 split into
+# records (a transcript or a stream work-order recording where work happened,
+# which must keep its path) and anything else; after reading all ten remaining
+# hits by hand, the "anything else" set was EMPTY.  So the reading is pinned at
+# the number it actually measures, and the zero it reports is a zero with its
+# population and its exemption table attached, not a bare green.
+add_test(NAME dead_worktree_refs_regression
+         COMMAND ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/gated_run.py --shape "check_dead_worktree_refs: [0-9]+ tracked file\\(s\\) that could cite a worktree; 0 cite one that is gone" --exit 0 -- ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/check_dead_worktree_refs.py)
+set_tests_properties(dead_worktree_refs_regression PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR} TIMEOUT 120 LABELS "docs;regression;hygiene")
+add_test(NAME dead_worktree_refs_selfcheck
+         COMMAND ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/gated_run.py --shape "DEAD-WT-SELFTEST-VERDICT\\|cases=6\\|red=0\\|verdict=PASS" --exit 0 -- ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/check_dead_worktree_refs.py --self-test)
+set_tests_properties(dead_worktree_refs_selfcheck PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR} TIMEOUT 120 LABELS "docs;regression;hygiene")
 add_test(NAME near_duplicates_regression
          COMMAND ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/gated_run.py --shape "check_near_duplicates: [0-9]+ tracked source file\\(s\\); 17 pair\\(s\\) at or above 80% shared distinct lines with >= 20 total lines; 11 containment pair\\(s\\) the similarity reading cannot see; 11 record pair\\(s\\); 11 quote their source byte-for-byte" --exit 0 -- ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/check_near_duplicates.py)
 set_tests_properties(near_duplicates_regression PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR} TIMEOUT 300 LABELS "tools;regression;hygiene")
@@ -2358,7 +2373,7 @@ set_tests_properties(probe_failure_paths_selfcheck PROPERTIES WORKING_DIRECTORY 
 # reading cannot report "0 do not" over an empty population: the population
 # itself is pinned at 55 and the exercising count at 39.
 add_test(NAME reader_exercise_regression
-         COMMAND ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/gated_run.py --shape "check_reader_exercise: 57 tool\\(s\\) with a self-check; 54 touch the tree when their self-check runs, 0 touch nothing, 0 could not be measured, 0 could not be read" --exit 0 -- ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/check_reader_exercise.py)
+         COMMAND ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/gated_run.py --shape "check_reader_exercise: 58 tool\\(s\\) with a self-check; 55 touch the tree when their self-check runs, 0 touch nothing, 0 could not be measured, 0 could not be read" --exit 0 -- ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/check_reader_exercise.py)
 set_tests_properties(reader_exercise_regression PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR} TIMEOUT 1800 LABELS "tools;tests;regression")
 add_test(NAME reader_exercise_selfcheck
          COMMAND ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/gated_run.py --shape "READER-EXERCISE-SELFTEST-VERDICT\\|cases=5\\|red=0\\|verdict=PASS" --exit 0 -- ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/check_reader_exercise.py --self-test)
