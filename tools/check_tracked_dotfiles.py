@@ -81,12 +81,22 @@ EXEMPT_PREFIXES = {
                  "deliberately (see docs/STATUS.md)",
 }
 
-# The directories where a dotfile is a finding.  The question is scoped on
-# purpose: this file is about `tools/`, the directory where the dotfile
-# convention is written down and was violated.  Widening the scope to every
-# directory in the repository would report `docs/.foo` for reasons this file
-# has no argument for.
-SCOPE_PREFIXES = ("tools/",)
+# Where a dotfile is a finding.  The first version scoped this to `tools/`
+# with the reasoning that widening it "would report docs/.foo for reasons this
+# file has no argument for".  That reasoning was wrong in one direction and
+# right in the other, and the measurement settled it (2026-12-06, §10.324):
+#
+#   measured -- the whole tree, with the exemptions below, held ZERO dotted
+#   paths outside `tools/`.  So widening the scope adds no finding today, and
+#   the claim "the convention is only written down for tools/" was describing
+#   MY reasoning, not the tree's contents.
+#
+# The argument that survives is the weaker, true one: a dotted name anywhere is
+# not content by the same reasoning, and the exemptions are the whole of the
+# judgement either way.  So the scope is the repository, and every directory
+# gets the same rule.  A new `docs/.scratch/` is now a finding rather than
+# invisible, which is the behaviour I wanted and had talked myself out of.
+SCOPE_PREFIXES = ("",)
 
 
 def tracked(rev: str | None = None) -> list[str]:
@@ -124,7 +134,8 @@ def offenders(paths: list[str]) -> list[dict]:
         # `tools/.probe.py`: both are dotted entries the tree's convention says
         # are not content.  The first version of this function looked only at
         # the final component, so `tools/.cache/lot.py` passed.
-        rest = path[len(SCOPE_PREFIXES[0]):] if path.startswith(SCOPE_PREFIXES[0]) else path
+        prefix = next(p for p in SCOPE_PREFIXES if p == "" or path.startswith(p))
+        rest = path[len(prefix):]
         components = [c for c in rest.split("/") if c]
         dotted = [c for c in components if c.startswith(".")]
         if not dotted:
@@ -168,8 +179,16 @@ def self_test() -> int:
          ["tools/.probe.py"], 1),
         ("an exempted dotted name is not a finding",
          ["tools/.gitignore"], 0),
-        ("a dotted name outside the scope is not a finding",
-         ["docs/.probe.md"], 0),
+        # This case FLIPPED when the scope widened (§10.324).  It used to
+        # assert that docs/.probe.md was not a finding, which was a claim about
+        # the old scope in the shape of a claim about the rule.  The rule now
+        # covers the repository, so a dotted name under docs/ IS a finding --
+        # and the case is kept, flipped, rather than deleted: a deleted case
+        # would leave the widening untested.
+        ("a dotted name under docs/ is a finding now that the scope is the tree",
+         ["docs/.probe.md"], 1),
+        ("an exempted dotted name under docs/ is still not a finding",
+         ["docs/.gitignore"], 0),
         ("an ordinary file is not a finding",
          ["tools/check_foo.py"], 0),
         ("an exempted dotted PREFIX is not a finding",
@@ -237,12 +256,12 @@ def main(argv: list[str]) -> int:
         return 2
     for row in found:
         print("TRACKED-DOTFILE|%s|no exemption in this file names it" % row["path"])
-    print("check_tracked_dotfiles: %d tracked path(s) in tools/; %d dotted "
+    print("check_tracked_dotfiles: %d tracked path(s) in the tree; %d dotted "
           "without an exemption" % (population, len(found)))
     if not population:
         # A denominator of zero is not a pass: it means the reader found no
         # tools/ paths at all, which is a fact about the reader.
-        print("check_tracked_dotfiles: no tools/ paths were read, so nothing "
+        print("check_tracked_dotfiles: no tracked paths were read, so nothing "
               "was measured (docs/STATUS.md 10.293)", file=sys.stderr)
         return 2
     return 1 if found else 0

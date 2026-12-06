@@ -1923,10 +1923,10 @@ set_tests_properties(shared_tmp_selftest_regression PROPERTIES WORKING_DIRECTORY
 # classifier tested on hand-written paths could not tell a reader that stopped
 # reading from a tree with nothing dotted in it.
 add_test(NAME tracked_dotfiles_regression
-         COMMAND ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/gated_run.py --shape "check_tracked_dotfiles: [0-9]+ tracked path\\(s\\) in tools/; 0 dotted without an exemption" --exit 0 -- ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/check_tracked_dotfiles.py)
+         COMMAND ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/gated_run.py --shape "check_tracked_dotfiles: [0-9]+ tracked path\\(s\\) in the tree; 0 dotted without an exemption" --exit 0 -- ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/check_tracked_dotfiles.py)
 set_tests_properties(tracked_dotfiles_regression PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR} TIMEOUT 120 LABELS "tools;regression;hygiene")
 add_test(NAME tracked_dotfiles_selfcheck
-         COMMAND ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/gated_run.py --shape "TRACKED-DOTFILE-SELFTEST-VERDICT\|cases=7\|red=0\|verdict=PASS" --exit 0 -- ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/check_tracked_dotfiles.py --self-test)
+         COMMAND ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/gated_run.py --shape "TRACKED-DOTFILE-SELFTEST-VERDICT\\|cases=8\\|red=0\\|verdict=PASS" --exit 0 -- ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/check_tracked_dotfiles.py --self-test)
 set_tests_properties(tracked_dotfiles_selfcheck PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR} TIMEOUT 120 LABELS "tools;regression;hygiene")
 
 

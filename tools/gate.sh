@@ -1324,7 +1324,7 @@ stage_shared_tmp() {
     rc=$?
     printf '%s
 ' "$out"
-    echo "gate: shared-tmp: check_tracked_dotfiles refused (rc=$rc) -- a tree with no tools/ paths read is not a clean tree." >&2
+    echo "gate: shared-tmp: check_tracked_dotfiles refused (rc=$rc) -- a tree with no tracked paths read is not a clean tree." >&2
     return 1
   }
   printf '%s
@@ -1338,10 +1338,10 @@ stage_shared_tmp() {
     return 2
   fi
   if [ "$dot_count" != "0" ]; then
-    echo "gate: shared-tmp: $dot_count tracked dot-file(s) in tools/ with no exemption -- add a reason to tools/check_tracked_dotfiles.py or delete the file." >&2
+    echo "gate: shared-tmp: $dot_count tracked dot-file(s) in the tree with no exemption -- add a reason to tools/check_tracked_dotfiles.py or delete the file." >&2
     return 1
   fi
-  echo "gate: shared-tmp: tracked dotfiles in tools/: $dot_count without an exemption."
+  echo "gate: shared-tmp: tracked dotfiles in the tree: $dot_count without an exemption."
 }
 
 stage_word_refs() {

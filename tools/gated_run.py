@@ -170,6 +170,33 @@ def main(argv=None):
         sys.stderr.write("gated_run: --shape was empty; nothing to match.\n")
         sys.stderr.write("gated_run: nothing was run.\n")
         return 2
+    # A clause with an UNESCAPED `|` is an alternation, which is almost never
+    # what a pin means.  Measured 2026-12-06: the shape
+    # `TRACKED-DOTFILE-SELFTEST-VERDICT|cases=7|red=0|verdict=PASS` matched an
+    # output that printed `cases=8`, because every `|` was an OR and `red=0`
+    # alone satisfied the clause.  It reported `1 of 1 matched` and pinned
+    # nothing.  The tree's other pins escape it (`\\|`) because CMake already
+    # eats one backslash; a pin written without the escape is a sentence that
+    # reads as "any of these words appears", which is the defect
+    # check_shape_counts.py exists to catch, one level down.
+    #
+    # This refuses rather than warns: a warning would print above a green line
+    # and be read past.  An alternation that is genuinely wanted can be written
+    # escaped or split into two --shape clauses, and both say so out loud.
+    for text in texts:
+        if "|" in text and "\\|" not in text:
+            sys.stderr.write(
+                "gated_run: --shape %r has an unescaped '|', which is an "
+                "ALTERNATION: the clause matches if ANY of those words "
+                "appears, so it pins none of them.\n" % text)
+            sys.stderr.write(
+                "gated_run: write '\\\\|' for a literal pipe, or split it into "
+                "two --shape clauses.\n")
+            sys.stderr.write("gated_run: nothing was run; this pin would have "
+                             "been reported as matched without constraining "
+                             "anything.\n")
+            return 2
+
     compiled = []
     for text in texts:
         try:
