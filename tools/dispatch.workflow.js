@@ -11,7 +11,14 @@
 //
 // 加一条新流：往 STREAMS 里加一项即可。
 
-const REPO = '/home/sakiko/inimerse';
+// The checkout this script dispatches into.  It was a bare literal, which made
+// the script a fact about one machine: measured 2026-12-06 (§10.325), four
+// executable scripts under version control carried a home-directory path and
+// two of them had no way to say otherwise.  `dsh-inimerse/index.js` shows the
+// shape -- a DEFAULT_ constant with a config path beside it -- and this takes
+// the cheap half of it: the environment can override, and the default is still
+// this tree so nothing changes for the reader who runs it here.
+const REPO = process.env.INIMERSE_REPO_ROOT || '/home/sakiko/inimerse';
 
 const STREAMS = [
   {

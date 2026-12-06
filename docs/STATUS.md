@@ -23626,3 +23626,42 @@ set_tests_properties(op_hot_regression PROPERTIES ... PASS_REGULAR_EXPRESSION "o
 **读数。** `check_tracked_dotfiles` 自检 `cases=8`、实跑 `1216 tracked path(s) in the tree; 0 dotted`；`e2d3539d` 仍 **33**；stage `shared-tmp` 仍绿并把措辞从「in tools/」改成「in the tree」。**未新增 CTest**（只改两条既有钉的文本），`EXP_CTEST` 与 `recon.ctest-count` 保持 **273**。
 
 **诚实边界。** ①**这个守卫只挡未转义的那一种。** 一个**转义了**但仍然过宽的钉（`cases=[0-9]+`）它挡不住——那是 `check_shape_counts.py` 的题目，而那份文件的读数 §10.320 已说过它只检查「已存在约束钉」那一半。②**「作用域内 0 个」不是「永远不会有」**：它说的是今天、这棵树上没有。③翻转的那条自检对照证明了**新作用域能抓到 `docs/` 下的点文件**，但没有证明「`docs/` 下永远不会出现不该有的点文件」——后者不是任何检查器能证明的。④`gated_run` 的守卫只挡 `--shape` 那条路。**`PASS_REGULAR_EXPRESSION` 不经过 `gated_run`**，所以那一格本轮补在了另一端：`tools/check_shape_counts.py` 新增 `is_alternation()`，`judge()` 与 `audit()` 对**含未转义 `|` 的 clause 一律判 MISSED**（理由逐字写出「它是 alternation，匹配任一单词，一个都不钉」）。**这条判据的两个方向都验过**：故意漏掉转义的 `VERDICT|cases=7|red=0|verdict=PASS` ⇒ **MISSED**；树里实际使用的转义形式 `VERDICT\\|cases=8\\|red=0\\|verdict=PASS` ⇒ **CAUGHT**。**变异验证**：`is_alternation` 永远返回 False ⇒ 自检 rc=1（那条骗过我的钉不再被判 MISSED）；永远返回 True ⇒ 自检 rc=1（正确钉被判 MISSED）；还原 ⇒ rc=0。自检 **13 → 15 条**，钉 `ok (13 cases)` → `ok (15 cases)`。**今天 `PASS_REGULAR_EXPRESSION` 那条路上 0 个未转义的 `|`**（`ctest --show-only=json-v1` 逐条查过），所以这一格是**先有守卫、后有事故**；而它证明的是「今天没有」，不是「不会有」。⑤`check_shape_counts` 的读数本轮从 **69 → 70**，多的那一条是 §10.323 新增的两条 CTest 带来的（`git stash` 后在 `011ab5c8` 上重测确认**在本轮改动之前就已经是 70**）；上一节引的 69 是那之前那一轮的读数。
+
+### 10.325 一个探针目录：能跑靠的不是仓库里的任何字节，而「什么都没测」和「测完了」印同一个词
+
+**起点**：§10.324 末了说「『改过一点点的副本』仍然没有检查器——名字形状不可靠、哈希只找完全相同，中间那一带我没能给出可辩护的定义」。本轮先把中间那一带**量**出来，用的是「共享行比例 ≥ 80%、行数 ≥ 20、且非逐字节相同」这条定义：
+
+    候选 1042 个受跟踪源文件；近似重复 16 对
+
+**这 16 对里大多是有意的**（`bench.im` 与 `projects/bench.im` 是根夹具与镜像）。但一个名字反复出现：**`svprobe/old/`**，9 个文件每一个都有一个内容几乎相同的对应物。
+
+**而 `svprobe/` 已经被 `docs/AUDIT.md` 登记过了**，登记得很准：它「**受跟踪但零引用**」，且自带的两个脚本**硬编码四个 worktree 路径**（`.worktrees/{sv-ref-prev,sv-ref-be,sv-ref-count,surgery-verify}`），那些 worktree **不在仓库里**。AUDIT 当时的判词是「**今天在本机存在所以能跑**」——那是**当时的读数**。
+
+**今天它连自证都做不到了。** 实测四个目录**全部不存在**；跑 `svprobe/sv_ctest.sh`：
+
+    fatal: cannot change to '/home/sakiko/inimerse/.worktrees/sv-ref-prev': No such file or directory
+    ...
+    CTESTALLDONE
+
+**每个引用都打了一行 fatal，什么都没测，最后照样打印完成标记，退出码 0。** 这是 AUDIT 那套分类学里「零被当作通过」的一个**教科书实例**，而且它同时是另一个形状：**「什么都没测」与「测完了」印同一个词**。
+
+**修法三件，都在这个目录里，都是可判定的。**
+
+| 修法 | 判据 |
+| --- | --- |
+| 两个脚本不再硬编码 `/home/sakiko/inimerse`，改为从 `BASH_SOURCE` 推出仓库根 | `grep -c "/home/sakiko" svprobe/*.sh` = **0**（注释里的历史说明保留，代码里 0 处） |
+| 每个缺失的引用**点名**而不是打一行 fatal 继续 | 输出 `===== sv-ref-prev MISSING (/…/.worktrees/sv-ref-prev) -- this reference is not in the repository` |
+| 「零测量」不再印同一个完成词 | `CTESTALLDONE measured=0 declared=3 -- every declared reference is MISSING; this is not a pass`，**rc=2** |
+
+**两个脚本都验过**：修复后 `sv_ctest.sh` 与 `sv_build_refs.sh` 都印出三行 MISSING + 一行 `measured=0 declared=3`，**rc=2**。修之前它们 rc=0 且印 `CTESTALLDONE`/`ALLDONE`。
+
+**顺带量了一个更广的问题：可执行脚本里的硬编码家目录路径。** 全仓 **58 个文件**含 `/home/…`，但绝大多数是**文档正文引用路径作为例子**（合理）。限定在可执行脚本（`*.sh`/`*.py`/`*.js`/`*.ps1`）后是 **4 个**：
+
+- `svprobe/sv_ctest.sh` —— 本轮修掉；
+- `tools/aot_mir.test.py` —— 三处**全在注释里**（引用历史记录，不是代码）；
+- `tools/dispatch.workflow.js` —— **裸常量、无覆盖**：`const REPO = '/home/sakiko/inimerse';` ⇒ 改成 `process.env.INIMERSE_REPO_ROOT || '/home/sakiko/inimerse'`。**实测两种设置**：默认取本树、设了环境变量取 `/tmp/other`；
+- `tools/dsh-inimerse/index.js` —— **有覆盖**（`DEFAULT_REPO_ROOT` 与 `:61` 的三元 fallback），**不动**：它的注释逐字写着「unless the config says otherwise」。
+
+**这一格是本轮的方法读数：同一个形状（硬编码路径）在四个文件里是三种性质** ——要修的、在注释里无害的、已经有正确机制的。**「58 个文件命中」与「4 个脚本命中」与「2 个真该修」是三个不同的数，而只有最后一个能决定要动什么。**
+
+**诚实边界。** ①**没有为「硬编码路径」写检查器。** 量完发现真该修的只有 2 处、而且形状各异（一个 shell、一个 JS），写一条只钉住这一种的守卫会是 §10.323 批评过的「只钉住一个实例」。②**`svprobe/` 目录本身没删。** 它里面有真实的历史探针（抽查 5 个：`p_colon_new.im` 与 `gc2.im` rc=0，`p_be_old.im`/`base_swallow.im`/`ln_bare.im` rc=1 因为它们用的是已移除的 `be` 写法），AUDIT 的登记是「零引用」，而**零引用不等于无价值**——裁定删除需要人类，不是本轮。③近似重复的 16 对**没有逐对判定**：本轮只顺着 `svprobe/old/` 这一支走到底，其余 15 对（含 `examples/bench/es_*.im` 四个互相 85% 相同——那是**刻意的**基准用例族）**没有**给处置意见。④被硬编码路径挡住的不是「脚本坏了」而是「脚本只在作者的机器上能跑」；本轮修的是**可移植性**，没有修**那些 worktree 该不该存在**。
