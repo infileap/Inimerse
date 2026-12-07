@@ -23920,3 +23920,51 @@ set_tests_properties(op_hot_regression PROPERTIES ... PASS_REGULAR_EXPRESSION "o
 **读数。** delta **231 → 170**，ceiling 同步；`check_obs_markers` 真实扫描仍 `every citation names the tree it was read on`、rc=0。`check_docs_headings` / `check_doc_paths` / `check_section_refs` 三绿。**未新增 CTest**，`EXP_CTEST` 与 `recon.ctest-count` 保持 **277**。
 
 **诚实边界。** ①**还剩下 170 格债**，本轮只还了 61（26%）。大头 `AUDIT.md +156` **一个字没动** —— 它 471 节、两个作者交替写的台账，给它们加锚是另一件规模的事，且每一节都带自己的树标，需要逐节核对而不是批量追加。②**我加锚的方式是「在行尾追加 `[obs: HEAD]`」**：这让它成为一条「在 HEAD 上读的记录」，而**如果那一行上的某个坐标当时就已经漂了，加锚只会把错误固定下来**。本轮只在 `THREADS_V06.md` 上逐行验证过「被引的那行确实在文件范围内」，**`PLAN_V06.md` 与两个 `dec-formal-bounds*` 只验证了范围，没有逐条核对内容是否还指对东西**。③「打印被引行」这个读数是**弱的**：它证明那一行存在且非空，不证明它讲的是引用者说的事。`runtime.c:1920` 那处是**我认出了 `sqrt` 与「原子函数」不符**才发现的，不是工具发现的。④**ceil 是一个等式而不是上界**：涨一格就红，所以它同时也禁止**别的车道合理地加一条无锚引用**——这是有意的（`docs/STATUS.md` §10.329 记过「先有守卫后有事故」的取舍），但也意味着这条规矩每次都要有人付账。
+
+### 10.333 两个测试在同一棵树上互相踩：一个用 `copytree` 走 `tools/`，另一个正在那里删文件
+
+**起点**：上一轮的门禁红了四次，我逐个单跑，`mir_express` 7 秒通过、`empty_suites` 68 秒通过、`obs_ledger` 修完自检后通过。据此我写下「三个失败是并发争用，不是缺陷」——**那句话对一半，错一半**，本轮把它查到底。
+
+**先修掉那个真错的。** `obs_ledger` 的自检把**账本数据**钉成了期望值：
+
+    expect("the last reading is the here entry", entries[-1], (231, "HEAD", "here"))
+
+而我上一轮刚把天花板从 231 降到 170、并在**同一笔提交**里写了第七条读数——这正是那份文件注释要求的做法。⇒ **一个把「它读到的数据」钉住的自检，会在每一次合法改动那份数据时变红。** 改成钉**解析器该负责的形状**：至少六条、第一条在某个树而不是 HEAD、最后一条是 HEAD、每条都良构。**具体数值由账本自己的 `audit` 对着树核**，那才是「一个数错了」该被发现的地方。自检 15 → 16 条。
+
+**然后是那个「争用」，它不是争用，是一条真的并发缺陷。** 全量门禁里 `mir_express_regression` 的 traceback 逐字是：
+
+    shutil.Error: [('/home/sakiko/inimerse/tools/.empty_suites_c1925yj_.py',
+                    '/tmp/mir_access_probe.44usg1oy/tree/tools/.empty_suites_c1925yj_.py',
+                    "[Errno 2] No such file or directory: '.../tools/.empty_suites_c1925yj_.py'")]
+
+**两个测试在同一棵树上互相踩：**
+
+- `tools/mir_access_probe.py` 的 `copytree(root, tree)` 把整棵树复制一份以便做三次编译扫描，而 `tools/` 在它的 `SCAN_DIRS` 里（要编译 `tools/*.c`），所以它**边走 `tools/` 边复制**；
+- `tools/check_empty_suites.py` 的**完整普查**为了「清空用例表」这件事，**在每个工具旁边写一个点前缀副本**再删掉（`docs/STATUS.md` §10.313 记过这个机制）。
+
+⇒ `copytree` 在 `listdir` 与 `open` 之间撞上了一个刚被删的文件。**这不是资源不足，是两个测试对同一目录的写读竞态**。
+
+**单跑永远看不到它**，所以我上一轮那句「不是缺陷」是**从「单跑通过」推出来的**——一个只跑一条路径的观察，用一个只在那条路径上不出现的事去否定它。这与本文件反复记的「仪器的盲区被读成关于对象的结论」同族。
+
+**修法：只容忍「消失」这一类错误，别的照旧拋。** 判定依据是 **errno 文本**，不是「副本里有错」这个概念：
+
+    gone = [item for item in race.args[0]
+            if "No such file or directory" in str(item[2])]
+    if len(gone) != len(race.args[0]):
+        raise
+
+**三种情况实测**（直接对 HC 表达式跑）：
+
+| 错误 | 处置 |
+| --- | --- |
+| `[Errno 2] No such file or directory`（真的消失了） | 容忍，并印 `N file(s) vanished during the copy … they hold no reading` |
+| `[Errno 13] Permission denied` | **RAISED** |
+| `[Errno 28] No space left` | **RAISED** |
+
+**为什么容忍是对的**：一个在复制途中消失的文件，**本来就不该进这份副本**（它不携带任何要被编译的读数），而让两个测试串行化会把每个工具都耦合到这一个上。
+
+**并发复验**：一边跑 `check_empty_suites`、3 秒后启动 `mir_express.test.py` ⇒ `rc=0`。全量门禁 `277/277`、`33/33`、`GATE_RC=0`。
+
+**读数。** `obs_ledger` 自检 **15 → 16** 条、钉同步；`mir_access_probe` 的复制在竞态下不再失败且**别类错误仍会红**；`EXP_CTEST` 与 `recon.ctest-count` 保持 **277**（本轮未增删测试）。
+
+**诚实边界。** ①**我没有让两个测试串行化**，也没有把 `check_empty_suites` 的临时副本搬出 `tools/`（后者会推翻 §10.313 的一个设计前提：副本必须在工具旁边，否则工具的 `__file__` 推导会指错树）。②**容忍面是 errno 文本**：一个同样报 `No such file or directory` 但成因完全不同的错误会被一起放过。③「消失」时被跳过的文件**没有被报告为「本次测量不包含它」**——只印了数量。如果消失的恰好是一个要被编译的 `.c`，**那份副本会少一个源文件而扫描仍然绿**；本轮没有量这种情况发生的概率。④上一轮那句「三个失败是并发争用」当时**没有证据**，是本轮才给出的；把它记在这里，因为「从单跑绿推出全量绿的原因」是这一族最容易犯的错。

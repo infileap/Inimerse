@@ -455,8 +455,32 @@ def run_probe(cc, root=None, members=None, workers=8):
     tmp = tempfile.mkdtemp(prefix="mir_access_probe.")
     try:
         tree = os.path.join(tmp, "tree")
-        shutil.copytree(root, tree, ignore=lambda d, n: copy_ignore(root, d, n),
-                        symlinks=True)
+        # `copytree` walks the SOURCE TREE while other tests are running in it,
+        # so a file can vanish between the listing and the copy.  Measured
+        # 2026-12-06 inside a full gate: `check_empty_suites` writes a
+        # dot-prefixed copy beside each tool and removes it again, and this
+        # copy collided with that window --
+        #
+        #   shutil.Error: [('.../tools/.empty_suites_c1925yj_.py', ...,
+        #   "[Errno 2] No such file or directory: '.../tools/.empty_suites_c1925yj_.py'")]
+        #
+        # A file that vanished mid-copy is one this probe should not have: it
+        # holds no reading, and the alternative -- making the two tests
+        # serialise -- would couple every tool to this one.  So the error is
+        # filtered by ERRNO rather than swallowed: anything except "vanished"
+        # still fails loudly.
+        try:
+            shutil.copytree(root, tree,
+                            ignore=lambda d, n: copy_ignore(root, d, n),
+                            symlinks=True)
+        except shutil.Error as race:
+            gone = [item for item in race.args[0]
+                    if "No such file or directory" in str(item[2])]
+            if len(gone) != len(race.args[0]):
+                raise
+            print("mir_access_probe: %d file(s) vanished during the copy "
+                  "(another test is writing in the tree); they hold no "
+                  "reading" % len(gone))
         tree_header = os.path.join(tree, CONTAINER_HEADER)
         files = scan_files(tree)
 
