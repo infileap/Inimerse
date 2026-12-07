@@ -1,0 +1,258 @@
+#!/usr/bin/env python3
+"""check_build_orphans.py -- what is in build/ that no declaration accounts for?
+
+Why this exists (docs/STATUS.md §10.338)
+----------------------------------------
+`build/` is a gitignored directory that every test, probe and gate run writes
+into.  Nothing asked what belongs there.  Measured 2026-12-06/07: it held 63
+top-level entries and 1438 non-standard files, including 110
+`dsh-inimerse-inline-<Date.now()>.im` files that had accumulated for eight days
+(§10.337) -- and that leak was found by reading the directory, not by any
+checker, because none existed.
+
+This asks one question and only one: **which top-level entry of build/ is
+accounted for by a declaration in this repository, and which is not?**
+
+The three accounting rules, each read from the tree
+---------------------------------------------------
+  1. DECLARED TARGET      `add_executable(NAME ...)` in CMakeLists.txt -- every
+                          such binary lands in build/.
+  2. CMAKE CONFIGURED     the fixed set any CMake build tree carries
+                          (CMakeCache.txt, CMakeFiles, Makefile, ...).
+  3. CMAKE MAKE_DIRECTORY `file(MAKE_DIRECTORY ${CMAKE_BINARY_DIR}/x)` -- a
+                          directory CMake creates on purpose, usually because a
+                          CTest uses it as its WORKING_DIRECTORY.
+
+Everything else is an ORPHAN: a file or directory in `build/` that no line in
+this repository accounts for.
+
+WHY AN ORPHAN IS NOT AUTOMATICALLY A DEFECT
+-------------------------------------------
+Three of the orphans measured on this tree turned out to be legitimate, and
+each of them shows a limit of the rule rather than a mistake in the tree:
+
+  `p1-baseline/` (37 MB)  is a CACHED baseline build -- `mir_wired.test.py`
+                          builds BASE_COMMIT there and reuses it on the next
+                          run.  The cache is the design; deleting it costs a
+                          full build.
+  `verse_layer_probe_root/`, `universe/`  are written by probes through a
+                          RELATIVE path, so wherever they run becomes the
+                          landing place.  CTest's default working directory is
+                          `build/`, which is why they appear here and not at
+                          the repository root.
+  `literal-resolve.log`   is a log a probe writes.
+
+So the reading is a CENSUS with an exemption table, like
+`check_tracked_dotfiles.py`: a new name has to be argued for, by adding a line
+here with a reason.  That is the only way "build/ may contain anything" turns
+into "build/ contains these, and each has an owner".
+
+Usage:
+    python3 tools/check_build_orphans.py [--report] [--self-test] [--build DIR]
+
+Exit codes: 0 every entry is accounted for or exempted, 1 one is neither,
+2 the build tree could not be read.
+"""
+from __future__ import annotations
+
+import argparse
+import os
+import re
+import sys
+
+REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+CMAKE = os.path.join(REPO_ROOT, "CMakeLists.txt")
+
+# Files and directories any CMake build tree carries.  These are not declared
+# by this repository's CMakeLists.txt because CMake itself makes them.
+CMAKE_FILES = {
+    "CMakeCache.txt", "CMakeFiles", "CPackConfig.cmake",
+    "CPackSourceConfig.cmake", "CTestTestfile.cmake", "Makefile",
+    "cmake_install.cmake", "Testing", "install_manifest.txt",
+    "compile_commands.json", ".ninja_deps", ".ninja_log", "build.ninja",
+    "rules.ninja",
+}
+
+# Orphans that are accounted for BY NAME AND REASON.  Each entry was read
+# rather than pattern-matched; the reason is quoted so an exemption is a
+# sentence, not a name (the shape docs/STATUS.md §10.310 used).
+EXEMPT = {
+    "p1-baseline": (
+        "a CACHED baseline build: `tools/mir_wired.test.py` builds BASE_COMMIT "
+        "into build/p1-baseline and reuses the binary on later runs.  Measured "
+        "2026-12-07: 37 MB, 2181 files, and the cache IS the design -- without "
+        "it every run pays a full build of an older commit"),
+    "verse_layer_probe_root": (
+        "written by src/verse/layer_probe.c, which uses the RELATIVE path "
+        "`verse_layer_probe_root`, so the landing place is whatever CTest's "
+        "working directory is -- build/ by default.  The same directory also "
+        "appears at the repository root for the same reason"),
+    "universe": (
+        "the same shape as verse_layer_probe_root: a relative path a probe "
+        "writes into, landing wherever the test runs"),
+    "literal-resolve.log": (
+        "a log written by src/platform/literal_resolve_probe.c while it runs"),
+    "bindings": (
+        "output directory of the bindgen step; `tools/bindgen.test.py` and the "
+        "bridge build read and write it"),
+    "bridge": (
+        "output directory of the bridge build (src/bridge/), 2.4 MB"),
+    "wasm_probe.wasm": (
+        "produced by the wasm probe's compile step"),
+    "dsh-verse": (
+        "the default Verse layer root for the dsh-inimerse plugin "
+        "(`join(cfg.buildDir, 'dsh-verse')`); a layer needs a directory"),
+    "libinimerse_platform.a": (
+        "a static library CMake builds as a target but links rather than runs, "
+        "so it has no `add_executable` line to be found by"),
+    "libgetaddrinfo_log_preload.so": (
+        "a preload shim built for a specific test; see its compile line"),
+    "libslowdns_preload.so": (
+        "a preload shim built for the slow-DNS test"),
+    ".gate.lock": (
+        "the gate's own flock file (`tools/gate.sh`): it must live somewhere "
+        "the two runs agree on, and build/ is the shared domain it guards"),
+}
+
+# Exemptions that match a PREFIX, for names that carry a variable part.
+# Measured 2026-12-07 (§10.338): the census reported the gate's own
+# `.gate-stage-<slug>.log` as an orphan -- `tools/gate.sh` writes it with
+# `mktemp "$BUILD_DIR/.gate-stage-XXXXXX.log"` and KEEPS it when a stage fails,
+# so a failed gate run leaves one behind by design.  A name-keyed table cannot
+# hold it, because the slug changes with the stage.
+EXEMPT_PREFIXES = {
+    ".gate-stage-": (
+        "a kept stage log: `tools/gate.sh` mktemp's `.gate-stage-XXXXXX.log` "
+        "and renames it to `.gate-stage-<slug>.log` on failure, so the next "
+        "reader can see what the failed stage printed"),
+}
+
+
+def declarations(cmake_text: str):
+    """(targets, make_directories) declared in CMakeLists.txt."""
+    targets = set(re.findall(r"add_executable\(\s*([A-Za-z_0-9-]+)", cmake_text))
+    made = {os.path.basename(p.strip().rstrip(")"))
+            for p in re.findall(r"file\(MAKE_DIRECTORY\s+([^)]+)\)", cmake_text)}
+    return targets, made
+
+
+def classify(entries, targets, made):
+    """{entry: origin} for every entry, origin in the four known kinds."""
+    out = {}
+    for name in entries:
+        if name in CMAKE_FILES:
+            out[name] = "cmake-configured"
+        elif name in targets:
+            out[name] = "declared-target"
+        elif name in made:
+            out[name] = "cmake-MAKE_DIRECTORY"
+        elif name in EXEMPT or any(name.startswith(p) for p in EXEMPT_PREFIXES):
+            out[name] = "exempt"
+        else:
+            out[name] = "ORPHAN"
+    return out
+
+
+def scan(build_dir: str = None, cmake_text: str = None):
+    """(classification, orphans) or (None, None) if the tree cannot be read."""
+    build_dir = build_dir or os.path.join(REPO_ROOT, "build")
+    if not os.path.isdir(build_dir):
+        return None, None
+    try:
+        entries = sorted(os.listdir(build_dir))
+    except OSError:
+        return None, None
+    if cmake_text is None:
+        try:
+            with open(CMAKE, encoding="utf-8", errors="replace") as fh:
+                cmake_text = fh.read()
+        except OSError:
+            return None, None
+    targets, made = declarations(cmake_text)
+    result = classify(entries, targets, made)
+    orphans = [name for name, origin in result.items() if origin == "ORPHAN"]
+    return result, orphans
+
+
+def self_test() -> int:
+    """The classifier on a synthetic tree, one case per origin."""
+    cmake = (
+        "add_executable(inimerse src/main.c)\n"
+        "add_executable(aot-mir src/compilation/aot_mir_tool.c)\n"
+        "file(MAKE_DIRECTORY ${CMAKE_BINARY_DIR}/range_meta_sandbox)\n"
+    )
+    cases = [
+        ("a declared target is accounted for", "inimerse", "declared-target"),
+        ("a CMake file is accounted for", "CMakeCache.txt", "cmake-configured"),
+        ("a MAKE_DIRECTORY is accounted for", "range_meta_sandbox",
+         "cmake-MAKE_DIRECTORY"),
+        ("an exempted orphan is exempt", "p1-baseline", "exempt"),
+        ("a prefix-exempted log is exempt",
+         ".gate-stage-ctest-expect-280.log", "exempt"),
+        ("an unlisted name is an ORPHAN", "mystery-artifact", "ORPHAN"),
+    ]
+    targets, made = declarations(cmake)
+    red = 0
+    for label, name, want in cases:
+        got = classify([name], targets, made).get(name)
+        ok = got == want
+        red += 0 if ok else 1
+        print("BUILD-ORPHAN-SELFTEST|%s|want=%s|got=%s|verdict=%s"
+              % ("case" if ok else "RED", want, got, "PASS" if ok else "FAIL"))
+        print("     %s" % label)
+
+    # The reader, on the real tree: it must see the declared targets it already
+    # knows about, or a classifier that found nothing would pass the cases above.
+    result, orphans = scan()
+    if result is None:
+        print("BUILD-ORPHAN-SELFTEST|RED|case=the-reader-reads-build|got=None|verdict=FAIL")
+        red += 1
+    else:
+        ok = "inimerse" in result and result["inimerse"] == "declared-target"
+        red += 0 if ok else 1
+        print("BUILD-ORPHAN-SELFTEST|%s|case=the-reader-finds-a-known-target"
+              "|got=%s|verdict=%s" % ("case" if ok else "RED",
+                                      result.get("inimerse"), "PASS" if ok else "FAIL"))
+        print("     the reader attributes build/inimerse to its add_executable line")
+    total = len(cases) + 1
+    print("BUILD-ORPHAN-SELFTEST-VERDICT|cases=%d|red=%d|verdict=%s"
+          % (total, red, "PASS" if red == 0 else "FAIL"))
+    return 0 if red == 0 else 1
+
+
+def main(argv: list[str]) -> int:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--report", action="store_true")
+    parser.add_argument("--self-test", action="store_true")
+    parser.add_argument("--build", default=None)
+    args = parser.parse_args(argv)
+
+    if args.self_test:
+        return self_test()
+
+    result, orphans = scan(args.build)
+    if result is None:
+        print("check_build_orphans: %s is not a build tree"
+              % (args.build or os.path.join(REPO_ROOT, "build")), file=sys.stderr)
+        return 2
+    counts = {}
+    for origin in result.values():
+        counts[origin] = counts.get(origin, 0) + 1
+    for name in orphans:
+        print("BUILD-ORPHAN|%s|no add_executable, no CMAKE_FILES, no "
+              "MAKE_DIRECTORY, and no exemption names it" % name)
+    print("check_build_orphans: %d top-level entr(y/ies); %d declared target(s), "
+          "%d cmake-configured, %d cmake-MAKE_DIRECTORY, %d exempt, %d ORPHAN"
+          % (len(result), counts.get("declared-target", 0),
+             counts.get("cmake-configured", 0),
+             counts.get("cmake-MAKE_DIRECTORY", 0), counts.get("exempt", 0),
+             len(orphans)))
+    if not result:
+        print("check_build_orphans: no entries were read, so nothing was "
+              "measured (docs/STATUS.md 10.293)", file=sys.stderr)
+        return 2
+    return 1 if orphans else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
