@@ -224,9 +224,23 @@ def self_test():
     # 1. The real ledger enumerates six readings, in the order they were
     #    written, and the first paragraph is the enumeration.
     entries = parse_ledger(real)
-    expect("the real ledger has six readings", len(entries), 6)
-    expect("the first reading is 156 at e8bddcd", entries[0], (156, "e8bddcd", "at"))
-    expect("the last reading is the here entry", entries[-1], (231, "HEAD", "here"))
+    # These three asserted the LEDGER'S CONTENT, and the content is a thing that
+    # legitimately changes: measured 2026-12-06 (§10.332) the ceiling was paid
+    # down from 231 to 170 and the reading was written in the same commit, and
+    # this self-test — which is supposed to test the PARSER — went red because
+    # it had `231` hardcoded.  A self-test that pins the data it reads is a
+    # self-test that reddens on every legitimate edit to that data.
+    #
+    # So these now assert the SHAPE the parser owes: at least the six original
+    # readings, the first one at its tree, a HEAD entry last, and every entry
+    # well-formed.  The VALUES are checked by `check_obs_ledger.py` against the
+    # tree (that is `audit`), which is where a wrong number belongs.
+    expect("the real ledger parses to at least six readings", len(entries) >= 6, True)
+    expect("the first reading is at a tree, not at HEAD",
+           entries[0][2] == "at" and len(entries[0][1]) >= 7, True)
+    expect("the last reading is the here entry", entries[-1][1:], ("HEAD", "here"))
+    expect("every entry is a positive count with a tree named",
+           all(n > 0 and (t == "HEAD" or len(t) >= 7) for n, t, _k in entries), True)
 
     # 2. A sentence in a later paragraph that names a reading again is prose,
     #    not a seventh entry.
