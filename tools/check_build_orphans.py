@@ -165,27 +165,48 @@ def classify(entries, targets, made):
 # `beta/` side by side and nothing removes either.  The bound below is what the
 # tree needs today: ONE verse per root, because the probe uses the fixed id
 # `main` and the plugin's verifier uses `verify`.
+# The tuple is (bound, note, children to ignore).  An ignored child is one whose
+# own growth rule is different: `_cache/` is content-addressed, so it is bounded
+# by the number of distinct packages rather than by the number of runs, and
+# counting it here would report a cache as if it were a leak.
 GROWTH_DIRS = {
     os.path.join("dsh-verse", "verse"): (
         1, "the plugin's default layer root; ids are caller-chosen, so this "
-           "count is unbounded by construction -- today only `verify`"),
+           "count is unbounded by construction -- today only `verify`", ()),
     os.path.join("verse_layer_probe_root", "verse"): (
         1, "src/verse/layer_probe.c uses the fixed id `main` and removes its "
-           "files; more than one child means something else is writing here"),
+           "files; more than one child means something else is writing here",
+        ()),
+    # `build/universe/<id>/` -- one directory per verse id, and the same shape
+    # as dsh-verse.  Measured 2026-12-07 (§10.341): `home_dir()` in
+    # src/mod/verse_dist_mod.c falls back to the EXECUTABLE'S OWN DIRECTORY
+    # (`build/`) when INIMERSE_HOME is unset, and `mk_universe_dir(id)` then
+    # creates `<home>/universe/<id>/`.  So every verse id a manual run or a test
+    # that forgot the override installs leaves a directory that nothing removes.
+    #
+    # `_cache/` is NOT in this table on purpose: a cached asset is named by its
+    # own sha256 (verified: the file name equals `sha256sum` of its content), so
+    # caching the same bytes twice cannot add a file.  It is bounded by the
+    # number of DISTINCT packages, not by the number of runs.
+    os.path.join("universe"): (
+        1, "<id>/ per verse id (home_dir() falls back to the executable's own "
+           "directory); `_cache/` is excluded because it is content-addressed",
+        ("_cache",)),
 }
 
 
 def growth_readings(build_dir: str) -> list:
     """[(path, children, bound, note)] for every watched directory."""
     out = []
-    for rel, (bound, note) in sorted(GROWTH_DIRS.items()):
+    for rel, (bound, note, ignore) in sorted(GROWTH_DIRS.items()):
         path = os.path.join(build_dir, rel)
         if not os.path.isdir(path):
             out.append((rel, 0, bound, note + " (directory absent)"))
             continue
         try:
             children = [n for n in os.listdir(path)
-                        if os.path.isdir(os.path.join(path, n))]
+                        if os.path.isdir(os.path.join(path, n))
+                        and n not in ignore]
         except OSError:
             children = []
         out.append((rel, len(children), bound, note))
@@ -311,10 +332,21 @@ def self_test() -> int:
         # with `<table> +=`, and a multi-line body left behind is an
         # IndentationError (docs/STATUS.md §10.340).  Building the list here and
         # extending ONCE is the shape that survives both edits.
+        # the ignore field: a content-addressed cache must not count toward the
+        # id-keyed bound, while a second PACKAGE must
+        os.makedirs(os.path.join(_bd, "universe", "testpkg"))
+        os.makedirs(os.path.join(_bd, "universe", "_cache"))
+        g3 = [r for r in growth_readings(_bd) if r[0] == "universe"][0]
+        os.makedirs(os.path.join(_bd, "universe", "secondpkg"))
+        g4 = [r for r in growth_readings(_bd) if r[0] == "universe"][0]
         more = [("a directory's files are counted",
                  counts.get("inimerse.dir") == 3),
                 ("an empty top-level entry counts zero",
-                 counts.get("nothing-here", 0) == 0)]
+                 counts.get("nothing-here", 0) == 0),
+                ("_cache is excluded from the id-keyed count",
+                 g3[1] == 1 and g3[1] <= g3[2]),
+                ("a second PACKAGE is not excluded",
+                 g4[1] == 2 and g4[1] > g4[2])]
         extra_checks.extend(more)
     _ = cls
 

@@ -24275,3 +24275,62 @@ set_tests_properties(op_hot_regression PROPERTIES ... PASS_REGULAR_EXPRESSION "o
 **计数。** `build_orphans_regression` 的钉加上「2 watched growth director(y/ies); 0 over their bound」；`build_orphans_selfcheck` 的 `cases=9` → **11**。**未新增 CTest**，`EXP_CTEST` 与 `recon.ctest-count` 保持 **280**。
 
 **诚实边界。** ①**只有两个目录被盯着**：`build/` 下还有 `bindings/`（`c`/`java`）、`bridge/`、`universe/`（`_cache`/`testpkg`），它们的子目录同样是**由某个调用方决定的**，本轮**没有逐个量**它们的增长方式 —— `universe/` 尤其可疑（`_cache` 与 `testpkg` 看起来是两种不同来源）。②**界是手写的常量**，与 §10.338 的豁免表同一种脆弱性：一个**合法**的第二 verse 出现时，要么改界、要么它红。③**`dsh-verse` 的 1 不是「应该只有 1」的证据**，只是「今天只有 1」；插件用户可以合法地要第二个 verse，那时这条会红，而**红的时机是对的**（第 2 个出现时提醒有人在 `build/` 里留了状态），**处置却需要人判断**。④`inim-client` 的默认 server 是字面量 `inim-server`（走 PATH），我第一次跑它得到 `rc=141`（SIGPIPE）而不是「找不到服务器」—— **这个错误信息不许可诊断**，本轮没有碰它。
+
+### 10.341 `build/universe/`：一个按 id 无界的目录，和一个**不该计进去**的内容寻址缓存
+
+**起点**：§10.340 的诚实边界①：「`build/` 下还有 `bindings/`、`bridge/`、`universe/`，它们的子目录同样是**由某个调用方决定的**，本轮**没有逐个量**」；边界② 还点出 `universe/` 尤其可疑，「它的两个子目录看起来是两种不同来源」。本轮去量它。
+
+**先量那两个子目录是什么。**
+
+    build/universe/_cache/a7c1053d…    （文件名）
+    build/universe/testpkg/{main.im,verse.manifest}
+
+**而 `_cache` 的文件名就是它内容的 sha256** —— 实测 `sha256sum` 与文件名**逐字相同**（`a7c1053d00e8…`）。⇒ 它是**内容寻址缓存**：同一份字节缓存两次不可能多出一个文件，**它的上界是「不同包的个数」，不是「运行次数」**。
+
+**而 `testpkg/` 是按 verse id 命名的**，那就与 `dsh-verse/verse/` 同一形状。`verse.manifest` 里的 `"id": "testpkg"` 证实了这一点。
+
+**根因在 `home_dir()`。** `src/mod/verse_dist_mod.c` 里：
+
+    static const char *home_dir(void) {
+        const char *env = getenv("INIMERSE_HOME");
+        if (env && *env) { … return self_dir; }
+        if (im_platform_executable_path(self_dir, sizeof self_dir) < 0) …
+        /* strip the executable name */
+
+⇒ **`INIMERSE_HOME` 没设时，落在可执行文件自己的目录** —— 也就是 `build/`。然后 `mk_universe_dir(id)` 建 `<home>/universe/<id>/`。**每装一个 verse id 就多一个目录，没有东西删它们。**
+
+**七个别名的测试全都不写它。** 我查了 `economy_domain`、`economy_migration`、`http_large_package`、`hub_dist`、`node_discovery`、`verse_pack`、`vverse_cross` 七个：**每一个都建 `TemporaryDirectory`/`mkdtemp`**，没有一个是 `build/universe/` 的持续来源。⇒ 那三个目录是**手动运行的一次性产物**（`ls -lad` 得 11/29 18:49，与几个 sandbox 同一分钟）。
+
+**但这不使它免于被判据约束**：手动运行**也会**发生，而每一次都可能留下一个新 id 的目录。
+
+**修法：给它加界，同时把不该计的东西排除掉。**
+
+    os.path.join("universe"): (
+        1, "<id>/ per verse id (home_dir() falls back to the executable's own "
+           "directory); `_cache/` is excluded because it is content-addressed",
+        ("_cache",))
+
+**元组从二元变三元**：`(界, 理由, 要忽略的子目录名)`。这个字段是本轮的关键 —— **一个按内容寻址的缓存与一个按 id 增长的目录，在「子目录数」这个读数上是不可区分的**，而它们一个有界、一个无界。**不排除它，这条界会把缓存报成泄漏。**
+
+**读数（三条，全在界内）。**
+
+    BUILD-GROWTH|dsh-verse/verse|children=1|bound=1
+    BUILD-GROWTH|universe|children=1|bound=1          ← 排除 _cache 后是 1
+    BUILD-GROWTH|verse_layer_probe_root/verse|children=1|bound=1
+    check_build_orphans: 3 watched growth director(y/ies); 0 over their bound
+
+**第一次加界时它立刻报 `universe|children=2|bound=1|OVER`** —— 那是**真的**（`_cache` + `testpkg` 两个），只是**两个子目录的性质不同**。这条 OVER 的价值在于：它证明了这条界**会立刻抓住新出现的子目录**，然后才是「其中一个不该算」。
+
+**变异验证（三个方向）。**
+
+| 变异 | 期望 | 实测 |
+| --- | --- | --- |
+| 去掉 `ignore` 过滤 | 缓存被算进界 | 自检两条红，实跑 `universe|children=2|bound=1|OVER` |
+| 造第二个 package（`secondpkg/`） | 越界（自检里验） | `g4[1]==2 > bound` ✔ |
+| 还原 | 1/1/1、13 条自检绿 | — |
+
+**自检 11 → 13 条**，两条新的各测排除机制的一侧：`_cache` **必须**被排除、第二个 **package 必须不**被排除。**只测前者的话，一个「把所有子目录都排除」的实现会让它绿**——那正是本轮第一次加界时那条 OVER 在提醒的事。
+
+**计数。** `build_orphans_regression` 的钉改成「3 watched growth director(y/ies); 0 over their bound」；`build_orphans_selfcheck` 的 `cases=11` → **13**。**未新增 CTest**，`EXP_CTEST` 与 `recon.ctest-count` 保持 **280**。
+
+**诚实边界。** ①**界是 1，而 `testpkg` 是手动运行留下的**：一个合法的第二个 verse 会让它红。**时机对**（第 2 个出现时提醒有人在 `build/` 里留了状态），**处置要人判断**。②**`home_dir()` 的 fallback 本身没有被改**：本轮加的是**观测**，不是**修复**。「`INIMERSE_HOME` 没设就污染可执行文件目录」这个设计，在一个只读安装下是不可写的、在一个共享安装下是会互相污染的 —— 那是另一件事，需要裁定。③**`build/bindings/` 与 `build/bridge/` 仍未量**：它们子目录名是 `c`/`java`，看起来由**目标语言**决定（`bindings` 的生成器），而不是由调用方 —— 但本轮**没有读那个生成器**，所以那个判断是猜测，不是读数。④**`_cache` 的「有界」只验证了「文件名 = 内容 sha256」这一条**：它不证明缓存会被清理，也不证明它的上界在实践中很小（一个装了很多不同包的树会很大，只是不会因重复安装而变大）。
