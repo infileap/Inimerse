@@ -153,6 +153,45 @@ def classify(entries, targets, made):
     return out
 
 
+# Directories under build/ whose children are keyed by a value the CALLER picks.
+# Every new key adds a directory that nothing removes, so the count is a
+# reading about growth rather than about ownership (§10.339's honest bound:
+# "an existing entry that grows unwanted files inside it is invisible here,
+# because the census classifies by top-level ownership").
+#
+# Measured 2026-12-07 (§10.340): `build/dsh-verse/verse/` and
+# `build/verse_layer_probe_root/verse/` are both verse-id keyed -- creating
+# `/tmp/gv alpha` and `/tmp/gv beta` through `inim-client` leaves `alpha/` and
+# `beta/` side by side and nothing removes either.  The bound below is what the
+# tree needs today: ONE verse per root, because the probe uses the fixed id
+# `main` and the plugin's verifier uses `verify`.
+GROWTH_DIRS = {
+    os.path.join("dsh-verse", "verse"): (
+        1, "the plugin's default layer root; ids are caller-chosen, so this "
+           "count is unbounded by construction -- today only `verify`"),
+    os.path.join("verse_layer_probe_root", "verse"): (
+        1, "src/verse/layer_probe.c uses the fixed id `main` and removes its "
+           "files; more than one child means something else is writing here"),
+}
+
+
+def growth_readings(build_dir: str) -> list:
+    """[(path, children, bound, note)] for every watched directory."""
+    out = []
+    for rel, (bound, note) in sorted(GROWTH_DIRS.items()):
+        path = os.path.join(build_dir, rel)
+        if not os.path.isdir(path):
+            out.append((rel, 0, bound, note + " (directory absent)"))
+            continue
+        try:
+            children = [n for n in os.listdir(path)
+                        if os.path.isdir(os.path.join(path, n))]
+        except OSError:
+            children = []
+        out.append((rel, len(children), bound, note))
+    return out
+
+
 def file_counts(build_dir: str) -> dict:
     """How many files sit below each top-level entry.
 
@@ -236,9 +275,22 @@ def self_test() -> int:
         os.makedirs(os.path.join(_bd, "mystery"))
         for i in range(2):
             open(os.path.join(_bd, "mystery", "g%d" % i), "w").close()
+        # a watched growth directory: one child is at bound, two is over
+        os.makedirs(os.path.join(_bd, "dsh-verse", "verse", "only"))
+        g1 = growth_readings(_bd)
+        dsh = [r for r in g1 if r[0].startswith("dsh-verse")][0]
+        os.makedirs(os.path.join(_bd, "dsh-verse", "verse", "second"))
+        g2 = growth_readings(_bd)
+        dsh2 = [r for r in g2 if r[0].startswith("dsh-verse")][0]
+        cases_extra = [
+            ("a watched directory at its bound is not over",
+             dsh[1] == 1 and dsh[1] <= dsh[2]),
+            ("a second child puts it over the bound",
+             dsh2[1] == 2 and dsh2[1] > dsh2[2]),
+        ]
         counts = file_counts(_bd)
         cls = classify([], set(), set())
-        cases_extra = [
+        cases_extra += [
             ("a directory's files are counted", counts.get("inimerse.dir") == 3),
             ("an empty top-level entry counts zero", counts.get("nothing-here", 0) == 0),
         ]
@@ -295,6 +347,15 @@ def main(argv: list[str]) -> int:
                       if n and result.get(name) == "ORPHAN"), reverse=True)
     for n, name in flagged:
         print("BUILD-ORPHAN-FILES|%s|%d file(s) below an entry with no owner" % (name, n))
+    growth = growth_readings(build)
+    over = [(rel, n, bound, note) for rel, n, bound, note in growth if n > bound]
+    for rel, n, bound, note in growth:
+        print("BUILD-GROWTH|%s|children=%d|bound=%d%s"
+              % (rel.replace(os.sep, "/"), n, bound,
+                 "" if n <= bound else "|OVER"))
+    for rel, n, bound, note in over:
+        print("BUILD-GROWTH-OVER|%s|%d child(ren) against a bound of %d -- %s"
+              % (rel.replace(os.sep, "/"), n, bound, note))
     print("check_build_orphans: %d top-level entr(y/ies); %d declared target(s), "
           "%d cmake-configured, %d cmake-MAKE_DIRECTORY, %d exempt, %d ORPHAN; "
           "%d file(s) below the top level, %d of them under an ORPHAN"
@@ -302,11 +363,13 @@ def main(argv: list[str]) -> int:
              counts.get("cmake-configured", 0),
              counts.get("cmake-MAKE_DIRECTORY", 0), counts.get("exempt", 0),
              len(orphans), nested, sum(n for n, _ in flagged)))
+    print("check_build_orphans: %d watched growth director(y/ies); %d over "
+          "their bound" % (len(growth), len(over)))
     if not result:
         print("check_build_orphans: no entries were read, so nothing was "
               "measured (docs/STATUS.md 10.293)", file=sys.stderr)
         return 2
-    return 1 if orphans else 0
+    return 1 if (orphans or over) else 0
 
 
 if __name__ == "__main__":

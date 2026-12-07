@@ -24236,3 +24236,42 @@ set_tests_properties(op_hot_regression PROPERTIES ... PASS_REGULAR_EXPRESSION "o
 **计数。** `build_orphans_regression` 的钉加上分母与孤儿文件数；`build_orphans_selfcheck` 的 `cases=7` → **9**。**未新增 CTest**，`EXP_CTEST` 与 `recon.ctest-count` 保持 **280**。
 
 **诚实边界。** ①**「0 个孤儿文件」是一个关于当下目录的读数**：一个未来的顶层条目若带文件出现，它会同时以名字和文件数被报出来 —— 但**已经存在**的顶层条目若在内部长出不该有的文件（例如 `dsh-verse/` 里堆了一万个层根），本轮判据**看不出来**，因为它只按顶层归属分类。②**`p1-baseline` 的 2181 个文件我一个也没检**：它内部是 `src`（worktree）+ `build`（CMake 树），两者都是那两种已归属形状的复制，但我**没有逐个核对**，只核了它的顶层结构与缓存用途。③**51 个顶层文件没有逐个查**：它们在 §10.338 的顶层普查里都有归属（target 二进制 / CMake 文件 / 豁免），本轮沿用那个结论而**没有重新读每一个**。④`find` 与我自己走的 `os.walk` 得数相差为零，但两者都依赖同一个「什么算文件」的定义；符号链接与稀疏文件的边界本轮没有量。
+
+### 10.340 「有主」不等于「有界」：`build/dsh-verse/` 按 verse id 无限增长，而顶层归属看不见它
+
+**起点**：§10.339 的诚实边界①：「**已经存在**的顶层条目若在内部长出不该有的文件（例如 `dsh-verse/` 里堆了一万个层根），本轮判据**看不出来**，因为它只按顶层归属分类。」本轮去量那个缺口。
+
+**先证明那个增长是真的，用引擎直接跑。**
+
+    inim-client --server ./build/inim-server /tmp/gv alpha create
+    inim-client --server ./build/inim-server /tmp/gv beta  create
+    ls /tmp/gv/verse/     ->  alpha  beta
+
+**每用一个新 verse id 就多一个目录，而没有任何东西删它们。** 插件里那个默认根逐字是 `join(cfg.buildDir, 'dsh-verse')`，所以 `build/dsh-verse/verse/` 的**子目录数由调用方选的 id 决定** —— **无界，按构造**。
+
+**而顶层普查对它完全沉默**：`dsh-verse` 在 §10.338 的豁免表里（「插件的默认层根」），有主、有名、有理由。**「有主」关心的是「这一块谁认领」，不是「里面会不会长」。** 这是两种不同的判据，而我只立了第一种。
+
+**修法：给「会自己长」的目录加一条按子目录数的界。**
+
+| 目录 | 界 | 为什么是这个界 |
+| --- | --- | --- |
+| `dsh-verse/verse` | **1** | 插件的默认层根；id 由调用方选 ⇒ **无界按构造**，今天只有 `verify` |
+| `verse_layer_probe_root/verse` | **1** | `src/verse/layer_probe.c` 用**固定 id `main`** 且删自己的文件；多于一个就是别的东西在写 |
+
+**第二条是本轮加得最有用的一条**：一个用**固定 id** 的探针，它名下出现第二个子目录时，**那不是它的增长，是别人的侵入**。同一条读数能同时抓「自己长」和「别人闯」。
+
+**变异验证。**
+
+| 变异 | 期望 | 实测 |
+| --- | --- | --- |
+| 造第二个 verse id（`second-probe/`） | OVER、rc=1 | `BUILD-GROWTH|dsh-verse/verse|children=2|bound=1|OVER` + `BUILD-GROWTH-OVER|…|2 child(ren) against a bound of 1` |
+| 让 `growth_readings` 恒返回 0 | 两条对照红 | `RED a watched directory at its bound is not over`、`RED a second child puts it over the bound` |
+| 还原 | 1/1，rc=0 | — |
+
+**自检 9 → 11 条**，新增两条各自测界的一侧：**恰在界上不算越界**（1 vs 1）、**多一个就越界**（2 vs 1）。只测后者的话，一个把所有目录都判成越界的实现会让它绿。
+
+**为什么这条界是 1 而不是「某个大数」**：界越大，它越晚报警。今天的真值是 1（`verify` 一个），所以界就是 1；**一个允许 100 的界会在第 2 个 verse 出现时就失去意义**，而那时没人会去看。
+
+**计数。** `build_orphans_regression` 的钉加上「2 watched growth director(y/ies); 0 over their bound」；`build_orphans_selfcheck` 的 `cases=9` → **11**。**未新增 CTest**，`EXP_CTEST` 与 `recon.ctest-count` 保持 **280**。
+
+**诚实边界。** ①**只有两个目录被盯着**：`build/` 下还有 `bindings/`（`c`/`java`）、`bridge/`、`universe/`（`_cache`/`testpkg`），它们的子目录同样是**由某个调用方决定的**，本轮**没有逐个量**它们的增长方式 —— `universe/` 尤其可疑（`_cache` 与 `testpkg` 看起来是两种不同来源）。②**界是手写的常量**，与 §10.338 的豁免表同一种脆弱性：一个**合法**的第二 verse 出现时，要么改界、要么它红。③**`dsh-verse` 的 1 不是「应该只有 1」的证据**，只是「今天只有 1」；插件用户可以合法地要第二个 verse，那时这条会红，而**红的时机是对的**（第 2 个出现时提醒有人在 `build/` 里留了状态），**处置却需要人判断**。④`inim-client` 的默认 server 是字面量 `inim-server`（走 PATH），我第一次跑它得到 `rc=141`（SIGPIPE）而不是「找不到服务器」—— **这个错误信息不许可诊断**，本轮没有碰它。
