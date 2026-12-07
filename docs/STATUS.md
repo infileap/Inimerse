@@ -24433,3 +24433,50 @@ set_tests_properties(op_hot_regression PROPERTIES ... PASS_REGULAR_EXPRESSION "o
 **计数。** `build_orphans_regression` 的钉加上「1 environment-derived name director(y/ies); 0 whose producer could not be read」；`build_orphans_selfcheck` 的 `cases=15` → **17**。**未新增 CTest**，`EXP_CTEST` 与 `recon.ctest-count` 保持 **280**。
 
 **诚实边界。** ①**这条判据只覆盖 `.whl`**：`build/bridge/` 里还有 `InimerseBridge.jar`、`libinimerse_bridge.so`、`inimerse.cpython-314-x86_64-linux-gnu.so` 三个，它们的名字**也**由环境决定（后两个带 ABI tag），但本轮**只对 `.whl` 做了 ACTUAL 检查**；另外两个若被别的环境留下，看不见。②**`sysconfig.get_platform()` 之外的环境量没有建模**：一个用不同 `--target` 或不同 libc 构建的 wheel 可能带同一个 `plat` 字符串，而它不可互换。③**「生产者仍从解释器推导」是读源码的正则**：它证明那一行存在且相邻，**不证明它在运行时被走到**（一个提早在别处赋值的 `cp` 会让它失效而读数仍绿）。④**`build/bridge/` 的四个文件我一个也没跑**：本轮判的是**名字**，不是**产物可用**。
+
+### 10.344 `build/bridge/` 的四个产物：三种环境标签，和一种**根本没有标签**
+
+**起点**：§10.343 的诚实边界①：「**这条判据只覆盖 `.whl`**：`build/bridge/` 里还有 `InimerseBridge.jar`、`libinimerse_bridge.so`、`inimerse.cpython-314-x86_64-linux-gnu.so` 三个，它们的名字**也**由环境决定（后两个带 ABI tag），但本轮只对 `.whl` 做了 ACTUAL 检查」。本轮把剩下的三个补上 —— 而量下来**只有两个带环境标签，一个根本不带**。
+
+**四个产物，三种性质，逐条读出。**
+
+| 产物 | 标签从哪来 | 会不会累积 |
+| --- | --- | --- |
+| `inimerse-0.5.2-cp314-cp314-linux_x86_64.whl` | `sys.version_info` + `sysconfig.get_platform()` | 覆盖 |
+| `inimerse.cpython-314-x86_64-linux-gnu.so` | **`sysconfig.get_config_var('EXT_SUFFIX')`** | 覆盖 |
+| `InimerseBridge.jar` | **无标签** | 覆盖（常量名） |
+| `libinimerse_bridge.so` | **无标签** | 覆盖（常量名） |
+
+**`.so` 那一条是逐字核对的**：本机 `EXT_SUFFIX = .cpython-314-x86_64-linux-gnu.so`，而实际文件正是 `inimerse.cpython-314-x86_64-linux-gnu.so`。**它和 `.whl` 用的是两套不同的标签格式**（`cpython-314-…` 对 `cp314`），所以判据必须把两种都算进来 —— 一条只认 `cp314` 的规则会把正确的 `.so` 判成过期。
+
+**而 `libinimerse_bridge.so` 是本轮被自己的读数抓出来的。** 我第一版规则只写了「`.whl` 按 tag、`.so` 按 `EXT_SUFFIX`、`.jar` 是常量」，剩下一律进 `unknown`。跑下去它立刻报：
+
+    artifact(s) this reading has no rule for: libinimerse_bridge.so
+
+⇒ 它是 **CMake 的共享库目标**（`add_library(inimerse_bridge SHARED ...)`），名字由 CMake 固定、**不带解释器标签**。**它与 `.jar` 同属「常量名」那一类**，而我的规则里没有这一类 —— 一条**给不认识的产物报红**而不是静默放过的判据，替我把这个缺口点出来了。
+
+**修法：三类各一条规则，第四类进 unknown 而非 silent pass。**
+
+    *.whl                   含 -<cp>-<cp>- 且含平台串
+    inimerse<EXT_SUFFIX>    以 sysconfig 的 EXT_SUFFIX 结尾
+    *.jar / lib*.so         常量名 → 必然覆盖，永远不可能「过期」
+    其余                     unknown（红）
+
+**为什么 `.jar` 与 `lib*.so` 不该被要求「从环境推导」**：它们**没有**环境分量，而「没有标签」在这里**恰恰是有界的原因** —— 一个常量名每次构建都被写掉，**永远不会留下第二份**。把它们报成「未推导」是把性质读错了方向。
+
+**变异验证（四个，全咬）。**
+
+| 变异 | 期望 | 实测 |
+| --- | --- | --- |
+| 造 `inimerse.cpython-311-…so` | 报过期并点名 | `STALE-OR-UNREADABLE\|artifact(s) name a tag this interpreter cannot regenerate: inimerse.cpython-311-…so`，**rc=1** |
+| 造 `mystery.bin` | 报「没有规则」 | `artifact(s) this reading has no rule for: mystery.bin`，**rc=1** |
+| 去掉 `lib*.so` 那条规则 | 自检红 | `RED a constant-named .jar and lib*.so are accepted` |
+| 还原 | 20 条绿 | — |
+
+**自检 17 → 20 条**，三条新的各测一类：**常量名的 `.jar` 与 `lib*.so` 必须被接受**、**过期的 `.so` 必须不被接受**、**没有规则的产物必须不被接受**。
+
+**一次自检自己的缺陷，值得记。** 我最初把三个 case 写进**同一个 fixture 目录**，于是前一个 case 留下的过期 `.so` 决定了后一个 case 的判决 —— `a constant-named .jar and lib*.so are accepted` 报了 `False`。修法是**每个 case 一个独立 fixture**。⇒ **一个在共享目录上做多次断言的对照，测的是它们的顺序**，不是它们各自的事。这与本文件反复记的竞态同族，只是这次在自检里。
+
+**计数。** `build_orphans_selfcheck` 的 `cases=17` → **20**。**未新增 CTest**，`EXP_CTEST` 与 `recon.ctest-count` 保持 **280**。
+
+**诚实边界。** ①**`.jar` 与 `lib*.so` 被接受，但没有被验证**：判据说的是「它们不可能过期」，**没有**验证「它们确实被重新写过」。一个 11 月的 `.jar` 与一个今天的 `.jar` 在这条读数下**不可区分** —— 那是 mtime 的事，不是名字的事。②**`EXT_SUFFIX` 只核对后缀，不核对内容**：一个用 3.14 的 tag 命名、却由 3.11 编译出来的 `.so` 会通过。③**unknown 那一支只有一条规则**：任何新后缀都会红，而红的原因可能是「这个读数还不认识它」而不是「树坏了」—— 那是有意的（宁可红不可静默），但读者要能分清这两种红。④**四个产物仍然一个也没跑**：本轮判的依旧是**名字**。

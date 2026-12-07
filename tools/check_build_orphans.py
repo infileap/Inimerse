@@ -270,20 +270,48 @@ def env_derived_names(build_dir: str = None) -> list:
             out.append((rel, False, "the producer no longer derives its tag "
                                     "from the interpreter"))
             continue
-        # ACTUAL: every *.whl here must carry this interpreter's tag.
+        # ACTUAL: every artifact here must be one THIS environment can
+        # regenerate.  Three shapes, three rules, because the three carry the
+        # environment in three different places -- and one of them does not
+        # carry it at all (§10.344):
+        #
+        #   *.whl              contains "-<cp>-<cp>-" and the platform string
+        #   inimerse<EXT>.so   ends with EXT_SUFFIX from sysconfig
+        #   *.jar              NO tag -- a constant name, so a rebuild overwrites
+        #
+        # The .jar is the interesting one: it is bounded by being a CONSTANT, not
+        # by being derived.  Reporting it as "not derived" would be wrong; the
+        # reading is "either derived from this environment, or a constant that
+        # overwrites every time".
         path = os.path.join(build_dir, rel)
-        stale = []
+        ext_suffix = sysconfig.get_config_var("EXT_SUFFIX") or ".so"
+        stale, unknown = [], []
         try:
-            for name in os.listdir(path):
-                if not name.endswith(".whl"):
+            for name in sorted(os.listdir(path)):
+                if name.endswith(".whl"):
+                    if ("-%s-%s-" % (cp, cp)) not in name or plat not in name:
+                        stale.append(name)
+                elif name.startswith("inimerse") and name.endswith(".so"):
+                    if not name.endswith(ext_suffix):
+                        stale.append(name)
+                elif name.endswith(".jar"):
+                    continue            # constant name: overwrites, cannot go stale
+                elif name.startswith("lib") and name.endswith(".so"):
+                    # A CMake SHARED library (`add_library(inimerse_bridge
+                    # SHARED ...)`): CMake fixes the name, so it carries no
+                    # interpreter tag and a rebuild overwrites it.  Same
+                    # category as the .jar -- bounded by being CONSTANT.
                     continue
-                if ("-%s-%s-" % (cp, cp)) not in name or plat not in name:
-                    stale.append(name)
+                else:
+                    unknown.append(name)
         except OSError:
             pass
         if stale:
             out.append((rel, False, "artifact(s) name a tag this interpreter "
                                     "cannot regenerate: " + ", ".join(stale)))
+        elif unknown:
+            out.append((rel, False, "artifact(s) this reading has no rule for: "
+                                    + ", ".join(unknown)))
         else:
             out.append((rel, True, spec["why"]))
     return out
@@ -551,10 +579,54 @@ def self_test() -> int:
             ENV_DERIVED.clear()
             ENV_DERIVED.update(saved_env)
             globals()["REPO_ROOT"] = saved_root
+        # The three artifact shapes and the one that has NO tag.  Each case gets
+        # its OWN fixture: writing them all into one directory let the first
+        # control's files decide the second control's verdict (measured
+        # 2026-12-07 -- the constant-name control came back False because a
+        # stale .so from the previous case was still present).
+        import tempfile as _tf2
+        _ext = _sc.get_config_var("EXT_SUFFIX") or ".so"
+
+        def shape_case(extra):
+            root = _tf2.mkdtemp(prefix="shape-")
+            os.makedirs(os.path.join(root, "bridge"))
+            os.makedirs(os.path.join(root, "tools"))
+            with open(os.path.join(root, "tools", "prod.py"), "w",
+                      encoding="utf-8") as fh:
+                fh.write("major, minor = sys.version_info[:2]\n"
+                         'cp = "cp%d%d" % (major, minor)\n')
+            base = ["inimerse-0.5.2-%s-%s-%s.whl" % (_cp, _cp, _plat),
+                    "inimerse" + _ext, "InimerseBridge.jar",
+                    "libinimerse_bridge.so"]
+            for name in base + list(extra):
+                open(os.path.join(root, "bridge", name), "w").close()
+            saved_e2 = dict(ENV_DERIVED)
+            saved_r2 = globals()["REPO_ROOT"]
+            try:
+                ENV_DERIVED.clear()
+                ENV_DERIVED[os.path.join("bridge")] = {
+                    "source": os.path.join("tools", "prod.py"),
+                    "pattern": r'major, minor = sys\.version_info\[:2\]'
+                               r'[\s\S]{0,200}?cp = "cp%d%d" % \(major, minor\)',
+                    "why": "fixture",
+                }
+                globals()["REPO_ROOT"] = root
+                return env_derived_names(root)[0][1]
+            finally:
+                ENV_DERIVED.clear()
+                ENV_DERIVED.update(saved_e2)
+                globals()["REPO_ROOT"] = saved_r2
+
+        shapes_ok = shape_case([])
+        stale_so = shape_case(["inimerse.cpython-311-x86_64-linux-gnu.so"])
+        unruled = shape_case(["mystery.bin"])
         more.extend([
             ("a producer that derives its tag from the interpreter is accepted",
              derived_ok is True),
             ("a producer that HARDCODES the tag is not", hardcoded is False),
+            ("a constant-named .jar and lib*.so are accepted", shapes_ok is True),
+            ("a stale .so is not accepted", stale_so is False),
+            ("an artifact with no rule is not accepted", unruled is False),
         ])
         extra_checks.extend(more)
     _ = cls
