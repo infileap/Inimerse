@@ -195,6 +195,51 @@ GROWTH_DIRS = {
 }
 
 
+# Directories whose children are bounded by an ENUMERATION the tree declares --
+# not by a bound someone picked.  The difference matters: a hand-written bound
+# says "we chose 1"; these say "the program can only emit these names".
+#
+# Measured 2026-12-07 (§10.342): `tools/bindgen.py` takes
+# `--language choices=["c","c++","java","python"]`, so `build/bindings/<lang>/`
+# cannot acquire a fifth child without someone editing that list.  The reading
+# below RE-READS the choices from bindgen.py rather than restating them, so the
+# census and the generator cannot drift apart.
+ENUM_DIRS = {
+    os.path.join("bindings"): {
+        "source": os.path.join("tools", "bindgen.py"),
+        "pattern": r'--language"[^)]*choices=\[([^\]]+)\]',
+        "why": "one child per --language, and --language is an argparse "
+               "choices= list, so a fifth directory needs an edit to that list",
+    },
+}
+
+
+def enum_children(build_dir: str, repo_root: str = REPO_ROOT) -> list:
+    """[(rel, children, declared, note)] -- children vs the enum they come from."""
+    out = []
+    for rel, spec in sorted(ENUM_DIRS.items()):
+        path = os.path.join(build_dir, rel)
+        try:
+            with open(os.path.join(repo_root, spec["source"]),
+                      encoding="utf-8", errors="replace") as fh:
+                source = fh.read()
+        except OSError:
+            out.append((rel, [], None, spec["why"] + " (the generator is gone)"))
+            continue
+        match = re.search(spec["pattern"], source)
+        declared = set()
+        if match:
+            declared = {t.strip().strip("'\"") for t in match.group(1).split(",")
+                        if t.strip()}
+        try:
+            children = sorted(n for n in os.listdir(path)
+                              if os.path.isdir(os.path.join(path, n)))
+        except OSError:
+            children = []
+        out.append((rel, children, declared, spec["why"]))
+    return out
+
+
 def growth_readings(build_dir: str) -> list:
     """[(path, children, bound, note)] for every watched directory."""
     out = []
@@ -347,6 +392,48 @@ def self_test() -> int:
                  g3[1] == 1 and g3[1] <= g3[2]),
                 ("a second PACKAGE is not excluded",
                  g4[1] == 2 and g4[1] > g4[2])]
+        # The enum-bounded reading, exercised on a fixture whose generator the
+        # test writes: the declared list must come FROM that file, so shrinking
+        # it must change the verdict.  A hardcoded copy of the language list
+        # would pass the first control and fail the second.
+        os.makedirs(os.path.join(_bd, "bindings", "c"))
+        os.makedirs(os.path.join(_bd, "bindings", "java"))
+        gen_dir = os.path.join(_bd, "tools")
+        os.makedirs(gen_dir)
+        gen = os.path.join(gen_dir, "bindgen.py")
+
+        def declared_in(tmp_dir, spec_source, text):
+            os.makedirs(os.path.join(tmp_dir, os.path.dirname(spec_source)),
+                        exist_ok=True)
+            with open(os.path.join(tmp_dir, spec_source), "w",
+                      encoding="utf-8") as fh:
+                fh.write(text)
+            saved = dict(ENUM_DIRS)
+            try:
+                ENUM_DIRS.clear()
+                ENUM_DIRS[os.path.join("bindings")] = {
+                    "source": spec_source,
+                    "pattern": r'choices=\[([^\]]+)\]',
+                    "why": "fixture",
+                }
+                return enum_children(_bd, repo_root=tmp_dir)
+            finally:
+                ENUM_DIRS.clear()
+                ENUM_DIRS.update(saved)
+
+        rows_both = declared_in(_bd, os.path.join("tools", "bindgen.py"),
+                                'choices=["c","java"]\n')
+        unlisted = [] if rows_both[0][2] is None else \
+            [c for c in rows_both[0][1] if c not in rows_both[0][2]]
+        rows_one = declared_in(_bd, os.path.join("tools", "bindgen.py"),
+                               'choices=["c"]\n')
+        unlisted_one = [] if rows_one[0][2] is None else \
+            [c for c in rows_one[0][1] if c not in rows_one[0][2]]
+        more.extend([
+            ("a child listed by the generator is not unlisted", not unlisted),
+            ("shrinking the generator's choices makes a child unlisted",
+             unlisted_one == ["java"]),
+        ])
         extra_checks.extend(more)
     _ = cls
 
@@ -417,13 +504,26 @@ def main(argv: list[str]) -> int:
              counts.get("cmake-configured", 0),
              counts.get("cmake-MAKE_DIRECTORY", 0), counts.get("exempt", 0),
              len(orphans), nested, sum(n for n, _ in flagged)))
+    enum_rows = enum_children(build, REPO_ROOT)
+    enum_over = []
+    for rel, children, declared, why in enum_rows:
+        bad = [] if declared is None else [c for c in children if c not in declared]
+        if declared is None:
+            bad = ["(the generator could not be read)"]
+        print("BUILD-ENUM|%s|children=%s|declared=%s|%s"
+              % (rel.replace(os.sep, "/"), ",".join(children) or "none",
+                 ",".join(sorted(declared)) if declared is not None else "?",
+                 "ok" if not bad else "UNLISTED:" + ",".join(bad)))
+        if bad:
+            enum_over.append((rel, bad))
     print("check_build_orphans: %d watched growth director(y/ies); %d over "
-          "their bound" % (len(growth), len(over)))
+          "their bound; %d enum-bounded director(y/ies); %d with an unlisted child"
+          % (len(growth), len(over), len(enum_rows), len(enum_over)))
     if not result:
         print("check_build_orphans: no entries were read, so nothing was "
               "measured (docs/STATUS.md 10.293)", file=sys.stderr)
         return 2
-    return 1 if (orphans or over) else 0
+    return 1 if (orphans or over or enum_over) else 0
 
 
 if __name__ == "__main__":

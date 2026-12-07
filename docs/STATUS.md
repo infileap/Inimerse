@@ -24334,3 +24334,49 @@ set_tests_properties(op_hot_regression PROPERTIES ... PASS_REGULAR_EXPRESSION "o
 **计数。** `build_orphans_regression` 的钉改成「3 watched growth director(y/ies); 0 over their bound」；`build_orphans_selfcheck` 的 `cases=11` → **13**。**未新增 CTest**，`EXP_CTEST` 与 `recon.ctest-count` 保持 **280**。
 
 **诚实边界。** ①**界是 1，而 `testpkg` 是手动运行留下的**：一个合法的第二个 verse 会让它红。**时机对**（第 2 个出现时提醒有人在 `build/` 里留了状态），**处置要人判断**。②**`home_dir()` 的 fallback 本身没有被改**：本轮加的是**观测**，不是**修复**。「`INIMERSE_HOME` 没设就污染可执行文件目录」这个设计，在一个只读安装下是不可写的、在一个共享安装下是会互相污染的 —— 那是另一件事，需要裁定。③**`build/bindings/` 与 `build/bridge/` 仍未量**：它们子目录名是 `c`/`java`，看起来由**目标语言**决定（`bindings` 的生成器），而不是由调用方 —— 但本轮**没有读那个生成器**，所以那个判断是猜测，不是读数。④**`_cache` 的「有界」只验证了「文件名 = 内容 sha256」这一条**：它不证明缓存会被清理，也不证明它的上界在实践中很小（一个装了很多不同包的树会很大，只是不会因重复安装而变大）。
+
+### 10.342 `build/bindings/`：它的上界是一份**从生成器里读出来的** `choices=` 列表
+
+**起点**：§10.341 的诚实边界③：「`build/bindings/` 与 `build/bridge/` 仍未量：它们子目录名是 `c`/`java`，看起来由**目标语言**决定……但本轮**没有读那个生成器**，所以那个判断是猜测，不是读数。」本轮去把猜测变成读数。
+
+**读到的第一件事：语言集合是封闭的**（在 `tools/bindgen.py` 里，那个 `add_argument("--language", …)` 行）[obs: HEAD]。
+
+    ap.add_argument("--language", required=True, choices=["c", "c++", "java", "python"])
+
+`argparse` 的 `choices=` 意味着 **`--out build/bindings/<lang>` 里那个 `<lang>` 只能是这四个之一**。⇒ `build/bindings/` 的子目录数**上界 4**，不是无界的。
+
+**这与前两个被盯住的目录是不同种类的东西，而差别值得命名。**
+
+| 目录 | 上界由什么决定 | 证据 |
+| --- | --- | --- |
+| `dsh-verse/verse` | **调用方**（verse id 自选） | 无界按构造 |
+| `universe/`（除 `_cache`） | **调用方**（同上，`home_dir()` 落到 `build/`） | 无界按构造 |
+| `_cache/` | **不同包的个数** | 文件名 = 内容 sha256 |
+| **`bindings/`** | **树里声明的枚举** | `choices=["c","c++","java","python"]` |
+
+**所以读数不该是「我挑一个数当界」，而该是「子目录必须在那份枚举里」。** 一个手写的界说「我们选了 1」；这条说「**程序只能发出这些名字**」。
+
+**而枚举是重新读出来的，不是抄一份。** `enum_children()` 每次打开 `tools/bindgen.py` 跑那条正则 —— **普查与生成器不可能漂开**，因为只有一份。
+
+**度数。** 实测 `build/bindings/` 的子目录是 `c, java`，声明的是 `c, c++, java, python` ⇒ **子集，无未列出的**：
+
+    BUILD-ENUM|bindings|children=c,java|declared=c,c++,java,python|ok
+    … 1 enum-bounded director(y/ies); 0 with an unlisted child
+
+**`python` 与 `c++` 声明了但还没生成** —— 这不是缺陷，是**这份枚举允许而当前未用的两项**。而一个新语言若被加进 `choices=`，它会**自动**被这条读数接受；一个目录若绕开 `bindgen.py` 直接建出来，**立刻**被点名。
+
+**变异验证（三个）。**
+
+| 变异 | 期望 | 实测 |
+| --- | --- | --- |
+| 造 `build/bindings/rust/` | UNLISTED | `children=c,java,rust|declared=…|UNLISTED:rust`，**rc=1** |
+| **把生成器的 `choices=` 缩成 `["c"]`** | 现有 `java` 变未列出 | `children=c,java|declared=c|UNLISTED:java`，**rc=1** |
+| 让 `enum_children` 不读生成器 | 自检两条红 | `RED a child listed by the generator is not unlisted` + `RED shrinking the generator's choices makes a child unlisted` |
+
+**第二行是这一轮的核心**：如果我写成一份常量，那个变异**不会咬**。它咬了，证明读数**确实来自那个文件**。
+
+**自检 13 → 15 条**，两条新的各测一侧：**列表里的子目录不算未列出**、**缩小生成器的列表会让一个现有子目录变成未列出**。第二条是第一条的反方向 —— 只测第一条的话，一个永远返回「全部合法」的实现会绿。
+
+**计数。** `build_orphans_regression` 的钉加上「1 enum-bounded director(y/ies); 0 with an unlisted child」；`build_orphans_selfcheck` 的 `cases=13` → **15**。**未新增 CTest**，`EXP_CTEST` 与 `recon.ctest-count` 保持 **280**。
+
+**诚实边界。** ①**`build/bridge/` 本轮没有判据**：它是 CMake 的 `XLANG_BRIDGE_DIR`（`${CMAKE_BINARY_DIR}/bridge`），产物名带版本与 Python tag（`inimerse-0.5.2-cp314-…whl`），**文件名里嵌着一个会随 Python 版本变的部分** —— 那需要一个与「枚举」不同的判据（版本是环境变量，不是树里的声明），本轮没有立。②**枚举只覆盖「目录名」**：`bindings/java/classes/` 里的 `.class` 个数**没有上界判据**，而它随 Java 源码里的类数增长。③**正则依赖那行 `choices=[...]` 的写法**：`bindgen.py` 若改成从别处读语言列表（例如一个常量），这条读数会**解不出声明**（我让它报 `(the generator could not be read)` 而不是静默通过，但那时它会红，而红的原因不是树变坏了）。④**「声明了但没生成」不检查**（`python` 与 `c++`）：一个应当生成的产物若因故没生成，这条读数看不见 —— 那是「缺」而不是「多」，是另一种方向。
