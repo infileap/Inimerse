@@ -24092,3 +24092,50 @@ set_tests_properties(op_hot_regression PROPERTIES ... PASS_REGULAR_EXPRESSION "o
 **读数。** `mir_access_selftest` 的钉 `cases=5` → **7**；`self_test_verdict_audit` **108/108** 通过（改动没有破坏它）；门禁 **278/278、33/33、GATE_RC=0**。**未新增 CTest**，`EXP_CTEST` 与 `recon.ctest-count` 保持 **278**。
 
 **诚实边界。** ①**这道过滤是「按名字前缀」而不是「按真实性」**：一个新工具若用 `tmp` 或别的不带点的名字在 `tools/` 里建目录，它仍会被复制 —— 本轮的修法是**让三个已知写入者对齐**，不是**让复制器免疫**。②**我没有量这一处的实际碰撞频率**：`self_test_verdict_audit` 每次只建一个文件、4.6 秒跑完，而 `copytree` 复制小文件极快 —— 碰撞大概率很少，本轮修的是**一个已证实的窗口**，不是一个已观测到的频繁失败。③**`TOOLS_TEMP` 只作用在 `SCAN_DIRS` 内**：仓库根与 `docs/` 下的点文件不受影响（那里没有复制发生），这是一个刻意的收窄，但它的边界我没有逐条量。④三个写入者之外，**`build/` 与 `tmp*` 还有别的共享写**（`tools/gate.sh` 自己的 `build/` 就是共享域，§14 记过两跑会撞 `flock`），本轮没有碰。
+
+### 10.337 `build/` 里的一个无限累积器：110 个文件、八天、没人看得见
+
+**起点**：§10.336 的诚实边界④：「`build/` 与 `tmp*` 还有别的共享写（`gate.sh` 自己的 `build/` 就是共享域，§14 记过两跑会撞 `flock`），本轮没有碰。」本轮去碰它。
+
+**先量「谁写 `build/`」，而模式匹配在这件事上全错。** 我搜了四种写模式（`open(...,'w')` 指向 build、`makedirs`、`copytree`、spawn 编译器），得三个候选，逐个看下去**三个都是假阳性**：
+
+- `check_mir_vtest_parity.py` 的 `makedirs(build)` 是**我上一轮写的自检**，建在 `empty_tree`（临时目录）里；
+- `bindgen.test.py` 与 `crp_ws_client.mutation.py` 虽然 spawn `gcc`，产物全在 `TemporaryDirectory` 里。
+
+⇒ **「谁写 `build/`」不能靠源码模式判定**，因为路径是拼出来的。
+
+**换个读法：看 `build/` 里现在躺着什么。** `find build -newer build/CMakeCache.txt` 得 **1438 个非常规文件**，其中一类名字极醒目：
+
+    build/dsh-inimerse-inline-1795949713842.im … build/dsh-inimerse-inline-1796651220375.im
+
+**110 个，440 KB，跨度约八天。** 来源逐字可查 —— 在 `tools/dsh-inimerse/index.js` 里，那个拼接 `dsh-inimerse-inline-` 与 `Date.now()` 的赋值：
+
+    scriptPath = join(cfg.buildDir, `dsh-inimerse-inline-${Date.now()}.im`);
+    writeFileSync(scriptPath, String(args.source), 'utf8');
+
+**名字带 `Date.now()`，所以永不重复、永不覆盖；而 `runCommand` 之后直接 `return`，从不删除。** 每跑一次 inline 脚本就多一个文件。
+
+**为什么八天没人发现：`build/` 被 `.gitignore:10` 挡着。** 它不污染仓库，所以 `git status` 干净；而唯一会走 inline 路径的自检 `tools/dsh-inimerse/verify.mjs` **调用了它却从不问它留下什么**（`:137` 调 `inim_run({source:...})`，只断言 `exitCode` 与 `stdout`）。
+
+**修法两件。**
+
+1. **`finally` 里删。** 引擎可能超时、非零退出或抛异常，**这三条路径原本都会留文件**：
+
+       try { … runCommand … return … }
+       finally { if (inline) { try { unlinkSync(scriptPath); } catch {} } }
+
+   **三条路径都实测过**（用同一段 `finally` 逻辑驱动）：成功 `file_remains=False`、失败 `False`、抛异常 `False`。
+
+2. **让自检问那个问题。** `verify.mjs` 在调用**前后各数一次** `build/` 里 `dsh-inimerse-inline-*` 的个数，断言相等。
+
+**反向验证：把清理代码去掉，自检立刻报出精确差值。**
+
+    FAIL  inim_run: the inline script is removed afterwards — before=110 after=111
+
+**这一行是本轮最好的读数**：它不只说「失败了」，它说**多了一个**，而这正是那个缺陷的形状。
+
+**清掉历史残留。** `rm -f build/dsh-inimerse-inline-*.im` ⇒ 110 → **0**，复跑 `verify.mjs --live` 仍 **56/56 checks passed**，残留仍 **0**。
+
+**读数。** `verify.mjs` 自检 **56/56**；`build/` 里该前缀的文件 **110 → 0**；门禁阶段 `plugin` 绿。**未新增 CTest**（`verify.mjs` 已挂在 plugin 阶段），`EXP_CTEST` 与 `recon.ctest-count` 保持 **278**。
+
+**诚实边界。** ①**这是一个 gitignore 目录里的泄漏**：它不影响仓库、不影响任何断言，只吃磁盘。把它记录为缺陷而不是「清理一下就好」，是因为**它是在一个没人看的目录里以每天十几个的速度长**，而唯一走那条路径的自检不看它。②**我只修了这一种名字的泄漏**：`build/` 里还有 1438 个非常规文件（`typeset_probe`、`process_probe`、`crp-peer`、`dsh-verse/` 等等），**它们的来源与生命周期本轮没有逐个量** —— 一个 `build/` 里该有什么、不该有什么，是一个我还没有判据的问题。③**`--live` 才是走 inline 路径的模式**，而门禁的 `plugin` 阶段跑的是 **offline**：所以我加的那条检查**在门禁里不会被执行**，只有人手动跑 `--live` 时才跑。这一点我没有修（把 plugin 阶段改成 live 会引入构建与网络依赖），但必须写明，否则读者会以为门禁在看它。④`unlinkSync` 在 `finally` 里被 `try/catch` 包着，所以「删除失败」会被静默吞掉 —— 那是刻意的（文件可能已被别的东西删掉），但也意味着**一个持续删除失败的环境不会报错**。

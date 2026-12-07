@@ -16,7 +16,7 @@
  * Without --live it runs only the schema and offline-status checks.
  */
 
-import { readFileSync, rmSync } from 'node:fs';
+import { readdirSync, readFileSync, rmSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
@@ -134,6 +134,19 @@ check('inim_verse: status returned cells', Array.isArray(ensure.responses?.[1]?.
 
 /* ── live checks (opt-in: they build, test and mutate) ─────────────── */
 if (LIVE) {
+    /* Count the inline scripts BEFORE the call, so the check below can say
+     * whether this call left one behind.  Measured 2026-12-07 (§10.337): the
+     * tool wrote `dsh-inimerse-inline-<Date.now()>.im` beside the engine and
+     * removed it never, so 110 of them accumulated in build/ over eight days.
+     * `build/` is gitignored, so nothing in the repository could see it -- and
+     * this verifier exercised the inline path without asking the question. */
+    const inlineDir = join(HERE, '..', '..', 'build');
+    const countInline = () => {
+        try {
+            return readdirSync(inlineDir).filter((n) => n.startsWith('dsh-inimerse-inline-')).length;
+        } catch { return -1; }
+    };
+    const inlineBefore = countInline();
     const inline = await call('inim_run', { source: 'print("dsh-inimerse probe");\n' });
     /* Read `stdout` defensively: on an early return (`engine_missing`,
      * `bad_request`) the tool answers without it, and `undefined.includes` used
@@ -143,6 +156,10 @@ if (LIVE) {
     check('inim_run: executed inline source', inline.exitCode === 0, JSON.stringify(inline).slice(0, 300));
     check('inim_run: captured program output', inlineOut.includes('dsh-inimerse probe'),
         inlineOut === '' ? JSON.stringify(inline).slice(0, 300) : inlineOut);
+    const inlineAfter = countInline();
+    check('inim_run: the inline script is removed afterwards',
+        inlineAfter === inlineBefore,
+        `before=${inlineBefore} after=${inlineAfter}`);
 
     /* Start from a wiped layer: sequence numbers are state, so a leftover root
      * would make the very first `put` return a sequence other than 1. */

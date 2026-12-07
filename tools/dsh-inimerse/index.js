@@ -22,7 +22,7 @@
  */
 
 import { spawn } from 'node:child_process';
-import { existsSync, writeFileSync, mkdirSync } from 'node:fs';
+import { existsSync, writeFileSync, mkdirSync, unlinkSync } from 'node:fs';
 import { join, resolve, isAbsolute } from 'node:path';
 
 export const name = 'dsh-inimerse';
@@ -744,16 +744,30 @@ export function apply(ctx, config) {
             const extra = Array.isArray(args?.args) ? args.args.filter((a) => typeof a === 'string') : [];
             const timeoutMs = Number.isInteger(args?.timeout_ms) && args.timeout_ms > 0 ? args.timeout_ms : cfg.timeoutMs;
 
-            const run = await runCommand(engine, [...flags, scriptPath, ...extra], {
-                cwd: cfg.repoRoot, timeoutMs, signal: exec.signal, env: cfg.env,
-            });
-            const result = runResult(run);
-            return {
-                ...result,
-                script: scriptPath,
-                inline,
-                ...(result.ok ? {} : { code: result.timedOut ? 'timeout' : 'nonzero_exit' }),
-            };
+            // An inline run writes its script beside the engine
+            // (`dsh-inimerse-inline-<Date.now()>.im`).  `build/` is gitignored so
+            // the files never reach the repository, but nothing removed them
+            // either: measured 2026-12-07 (§10.337), 110 of them had accumulated
+            // in `build/` over eight days, and the name carries a timestamp so no
+            // two runs can ever collide and overwrite.  The remove goes in a
+            // `finally` because the engine can time out, exit non-zero or throw,
+            // and every one of those paths used to leave a file behind.
+            try {
+                const run = await runCommand(engine, [...flags, scriptPath, ...extra], {
+                    cwd: cfg.repoRoot, timeoutMs, signal: exec.signal, env: cfg.env,
+                });
+                const result = runResult(run);
+                return {
+                    ...result,
+                    script: scriptPath,
+                    inline,
+                    ...(result.ok ? {} : { code: result.timedOut ? 'timeout' : 'nonzero_exit' }),
+                };
+            } finally {
+                if (inline) {
+                    try { unlinkSync(scriptPath); } catch { /* already gone */ }
+                }
+            }
         },
     })));
 
