@@ -23968,3 +23968,44 @@ set_tests_properties(op_hot_regression PROPERTIES ... PASS_REGULAR_EXPRESSION "o
 **读数。** `obs_ledger` 自检 **15 → 16** 条、钉同步；`mir_access_probe` 的复制在竞态下不再失败且**别类错误仍会红**；`EXP_CTEST` 与 `recon.ctest-count` 保持 **277**（本轮未增删测试）。
 
 **诚实边界。** ①**我没有让两个测试串行化**，也没有把 `check_empty_suites` 的临时副本搬出 `tools/`（后者会推翻 §10.313 的一个设计前提：副本必须在工具旁边，否则工具的 `__file__` 推导会指错树）。②**容忍面是 errno 文本**：一个同样报 `No such file or directory` 但成因完全不同的错误会被一起放过。③「消失」时被跳过的文件**没有被报告为「本次测量不包含它」**——只印了数量。如果消失的恰好是一个要被编译的 `.c`，**那份副本会少一个源文件而扫描仍然绿**；本轮没有量这种情况发生的概率。④上一轮那句「三个失败是并发争用」当时**没有证据**，是本轮才给出的；把它记在这里，因为「从单跑绿推出全量绿的原因」是这一族最容易犯的错。
+
+### 10.334 那个「只报数量」的缺口：把不可调度的竞态，做成一个可调度的函数
+
+**起点**：§10.333 的诚实边界③：「**「消失」时被跳过的文件没有被报告为「本次测量不包含它」**——只印了数量。如果消失的恰好是一个要被编译的 `.c`，**那份副本会少一个源文件而扫描仍然绿**；本轮没有量这种情况发生的概率。」
+
+**先量那个概率的结构，而不是去赌竞态。** `scan_files(root)` 在 `copytree` **之后**才走树，所以一个在复制途中消失的文件**根本不在 `files` 里** —— 它不被编译、不被报告，唯一的痕迹是 `files` 少一项。而 `MIR-EXPRESS-SUMMARY|items=N` **没有被任何 CTest 钉住**（`grep` 零命中）。
+
+**但有半个兜底，而它比我先想的强。** `mir_express` 的 `dropped` 是**按名字**与 pin 比的：`live = [item for item in rows if state=="dropped"]`、`ok = not added and not fixed`。所以一个消失了**且含有被测成员**的源文件，会让那个成员从 `dropped` 变成 `fixed`，`ok=False`，红。⇒ **缺口只在「消失的源文件里没有被测成员」时存在**，而不是我上一轮说的那么宽。
+
+**修法：把判定抽成一个函数，因为竞态本身不可调度。** 我试了三次真实复现（20、400 个文件 + 一个删除线程），`copytree` 三次都是干净的 —— 小文件复制太快，撞不上那个窗口。真实门禁里能撞上，是因为同时有十几个测试在跑。
+
+⇒ **一个只能用真实竞态去行使的对照，测的是调度器，不是判据。** 所以分类逻辑从内联的列表推导抽成 `compiled_units(names)`：
+
+    def compiled_units(names):
+        return [n for n in names
+                if n.endswith(".c") and any(n.startswith(d + os.sep) for d in SCAN_DIRS)]
+
+**`SCAN_DIRS` 是 `('src','mods','tools')`**，所以「哪些消失的文件是编译单元」是一个纯函数式的问题。
+
+**五条对照，三个不同的答案各一条。**
+
+| 情形 | 判据 |
+| --- | --- |
+| `src/vm/vm.c`、`mods/a.c`、`tools/b.c` | **是编译单元** —— 它们消失会削弱扫描 |
+| `tools/.empty_suites_abc.py`（**就是那条竞态里真实消失的东西**） | 不是 —— 它不携带读数 |
+| `build/x.c`（`.c` 但不在 `SCAN_DIRS` 里） | 不是 —— 从来没被编译过 |
+| 混合批次 | 只留单元 |
+
+**变异验证。**
+
+| 变异 | 期望 | 实测 |
+| --- | --- | --- |
+| 不查 `SCAN_DIRS`（任何 `.c` 都算） | 红 | `RED want=[] got=['build/x.c']` |
+| 连 `.py` 也算（回到「只报数量」的模糊） | 红 | `RED want=[] got=['tools/.empty_suites_abc.py']` |
+| 还原 | 绿 | `cases=5\|red=0` |
+
+**并且它现在真的会被印出来。** 处理器从「只印数量」改成**点名**每个消失的路径（最多 8 个），并对其中 **`.c` 编译单元**额外印一条 `WARNING … this copy is short N compile unit(s) and the scan below does not cover them`。
+
+**计数。** 新增一条 CTest（`mir_access_selftest`），`EXP_CTEST` **277 → 278**，`recon.ctest-count` 同步，`ctest -N` 也是 278。
+
+**诚实边界。** ①**那个 WARNING 是印出来，不是红**：一份短了编译单元的副本仍然会走完三次 sweep 并给出结论。把它变成红，需要先决定「一个消失的 `.c` 是否足以让整次测量无效」—— 而 `mir_express` 的 `dropped` 按名字比已经在半个情形上兜住了，另半个（消失的 `.c` 里没有被测成员）**是从扫描覆盖面变小，不是从读数变了**。②**我没有量这种消失实际发生过多频繁**：真实门禁里 `check_empty_suites` 只写 `tools/.py`，而 `tools/*.c` 是它**不写**的 —— 所以过去的碰撞大概都是 `.py`。这是一个推断，不是读数。③`compiled_units` 只看**后缀与目录前缀**，不看那个 `.c` 是否**真的**在编译集合里（一个被 `#ifdef` 排除的 `.c` 也会被算作单元）—— 保守方向，会多报而不是漏报。

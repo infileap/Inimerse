@@ -256,6 +256,19 @@ def rewrite_header(original, members, wanted, mode):
     return text
 
 
+def compiled_units(names):
+    """Which of these vanished paths the sweep WOULD have compiled.
+
+    A `.c` under a SCAN_DIR is a compile unit; everything else (a temp copy, a
+    `.py`, a doc) holds no reading.  This is a function rather than an inline
+    comprehension so the self-test can drive it: the race that produces
+    `names` is not schedulable, so a test that could only exercise the handler
+    through a real race would test the scheduler.
+    """
+    return [n for n in names
+            if n.endswith(".c") and any(n.startswith(d + os.sep) for d in SCAN_DIRS)]
+
+
 def scan_files(root):
     files = []
     for base in SCAN_DIRS:
@@ -478,9 +491,31 @@ def run_probe(cc, root=None, members=None, workers=8):
                     if "No such file or directory" in str(item[2])]
             if len(gone) != len(race.args[0]):
                 raise
+            # NAME them, and say which of them the sweep would have compiled.
+            # §10.333's honest bound said the vanished files were only COUNTED:
+            # if the one that vanished was a `.c` the sweep wanted, that copy is
+            # short a source file and the scan still went green.  Measured
+            # 2026-12-07: `scan_files` runs AFTER the copy, so a vanished file is
+            # simply absent from the list -- it is never compiled, never
+            # reported, and the only trace is a smaller `files`.
+            #
+            # Two kinds, and only one is a reading problem:
+            #   .c under a SCAN_DIR  -- it WAS a compile unit; its absence can
+            #                           weaken the sweep, so it is named loudly
+            #   anything else        -- holds no reading (a temp copy, a .py)
+            named = sorted(str(item[0]).replace(root + os.sep, "")
+                           for item in gone)
+            compiled = compiled_units(named)
             print("mir_access_probe: %d file(s) vanished during the copy "
-                  "(another test is writing in the tree); they hold no "
-                  "reading" % len(gone))
+                  "(another test is writing in the tree)" % len(gone))
+            for name in named[:8]:
+                print("mir_access_probe:   vanished: %s" % name)
+            if compiled:
+                print("mir_access_probe: WARNING %d of them are .c files the "
+                      "sweep would have compiled (%s) -- this copy is short "
+                      "%d compile unit(s) and the scan below does not cover "
+                      "them" % (len(compiled), ", ".join(compiled[:4]),
+                                 len(compiled)))
         tree_header = os.path.join(tree, CONTAINER_HEADER)
         files = scan_files(tree)
 
@@ -603,6 +638,51 @@ def run_probe(cc, root=None, members=None, workers=8):
         shutil.rmtree(tmp, ignore_errors=True)
 
 
+def self_test():
+    """The vanished-file classification, on paths whose answer is known.
+
+    This exists because the race that produces those paths is NOT schedulable:
+    a test that could only exercise the handler through a real copytree race
+    would be testing the scheduler.  Measured 2026-12-06/07 (§10.333, §10.334):
+    the handler was added to tolerate a file vanishing mid-copy, and its honest
+    bound said the vanished files were only COUNTED -- if the one that vanished
+    was a `.c` the sweep wanted, the copy is short a compile unit and the scan
+    still goes green.
+
+    So the classification is now a function, and this is its control.  Three
+    cases, because the three answers differ:
+      * a `.c` under a SCAN_DIR  -> a compile unit; its absence weakens the sweep
+      * a `.py` under tools/     -> holds no reading (this is the actual race:
+                                    check_empty_suites writes such a copy)
+      * a `.c` OUTSIDE SCAN_DIRS -> never compiled, so it is not a unit either
+    """
+    cases = [
+        ("a .c under src/ is a compile unit", ["src/vm/vm.c"], ["src/vm/vm.c"]),
+        ("a .c under mods/ and tools/ too", ["mods/a.c", "tools/b.c"],
+         ["mods/a.c", "tools/b.c"]),
+        ("the race's own dot-prefixed .py is not a unit",
+         ["tools/.empty_suites_abc.py"], []),
+        ("a .c outside every SCAN_DIR is not a unit", ["build/x.c"], []),
+        ("a mixed batch keeps only the units",
+         ["tools/.t.py", "src/a.c", "docs/x.md", "tools/b.c"],
+         ["src/a.c", "tools/b.c"]),
+    ]
+    red = 0
+    for label, got_paths, want in cases:
+        got = compiled_units(got_paths)
+        ok = got == want
+        red += 0 if ok else 1
+        print("MIR-ACCESS-SELFTEST|%s|want=%s|got=%s|verdict=%s"
+              % ("case" if ok else "RED", want, got, "PASS" if ok else "FAIL"))
+        print("     %s" % label)
+    if not cases:
+        print("MIR-ACCESS-SELFTEST: no cases ran (docs/STATUS.md 10.293)")
+        red += 1
+    print("MIR-ACCESS-SELFTEST-VERDICT|cases=%d|red=%d|verdict=%s"
+          % (len(cases), red, "PASS" if red == 0 else "FAIL"))
+    return 0 if red == 0 else 1
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -613,7 +693,11 @@ def main():
     ap.add_argument("--workers", type=int, default=8)
     ap.add_argument("--summary", action="store_true",
                     help="one line per member instead of the JSON")
+    ap.add_argument("--self-test", action="store_true",
+                    help="the copy-race classification, on known paths")
     args = ap.parse_args()
+    if args.self_test:
+        return self_test()
     try:
         res = run_probe(args.cc, args.root, args.member, args.workers)
     except RuntimeError as e:
