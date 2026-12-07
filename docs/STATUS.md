@@ -24186,3 +24186,53 @@ set_tests_properties(op_hot_regression PROPERTIES ... PASS_REGULAR_EXPRESSION "o
 **计数。** 新增两条 CTest（`build_orphans_regression`、`build_orphans_selfcheck`），`EXP_CTEST` **278 → 280**，`recon.ctest-count` 同步，`ctest -N` 也是 280；`tools/` 基线 **231 → 232**；`reader_exercise` 人口 **59 → 60**。
 
 **诚实边界。** ①**这个 0 由一张手写的豁免表承载**：新名字在有人加一行之前都是孤儿 —— 那是设计意图，但也意味着**表会落后**。②**普查只读 `build/` 的顶层**：它下面那 1438 个文件（`build/p1-baseline/src`、`build/dsh-verse`、几个 sandbox）**没有逐文件判据**。③**它分不出「该删」与「该豁免」**：`p1-baseline` 占 63 MB 里的 37 MB，**任何人按磁盘优化都会先盯上它**，而它是缓存；把那个判断写在豁免表里，比让下一个读者凭大小猜，是本轮唯一能做的事。④四条规则**都是从 `CMakeLists.txt` 的一份文本里读的**：一个由脚本生成、或由 `add_custom_command` 产出的文件，不会被这四条认领 —— 本轮没有量那种情况有多少。
+
+### 10.339 `build/` 的第二层：3131 个文件，没有一个落在孤儿下 —— 而这个结论靠的是一条**不该空转的读数**
+
+**起点**：§10.338 的诚实边界②：「普查只读 `build/` 的顶层：它下面那 1438 个文件（`build/p1-baseline/src`、`build/dsh-verse`、几个 sandbox）**没有逐文件判据**。」本轮去量第二层。
+
+**先量结构，而不是先写规则。**
+
+    3182 files in build/
+      51 at the top level
+    3131 below it
+
+**第二层的分布只有三类，都是有归属的：**
+
+| 类 | 文件数 | 归属 |
+| --- | --- | --- |
+| `cached-baseline` | **2181** | `p1-baseline/`（§10.338 的豁免：缓存基线，`src` 是一个真 worktree） |
+| `cmake-generated` | **930** | `CMakeFiles/`（922）+ `Testing/`（8），CMake 自己的产物 |
+| `exempt-top` | **20** | `bindings/` 6、`bridge/` 4、`dsh-verse/` 4、`universe/` 3、`verse_layer_probe_root/` 3 |
+| **UNACCOUNTED** | **0** | — |
+
+⇒ **第二层不需要新规则：它整个落在已经有主的顶层条目下面。** 一条新规则只会是「同一个答案再说一遍」。
+
+**但「0」这个数在这里有一个陷阱，而本轮把它堵上了。** 一个只印 `0 UNACCOUNTED` 的普查，和一个**根本没读第二层**的普查，输出一模一样。所以读数改成**带分母**：
+
+    … 12 exempt, 0 ORPHAN; 3131 file(s) below the top level, 0 of them under an ORPHAN
+
+**分母 3131 是这条读数的全部价值**：它证明普查**真的走完了**第二层，而不是跳过它然后报 0。独立性核对：`find build -type f` 得 **3182**，与 `3131 + 51` 逐位相符。
+
+**孤儿若有文件，名字与规模一起报。** 变异 B 的输出：
+
+    BUILD-ORPHAN|undeclared-dir|no add_executable, no CMAKE_FILES, no MAKE_DIRECTORY, and no exemption names it
+    BUILD-ORPHAN-FILES|undeclared-dir|2 file(s) below an entry with no owner
+
+**两行**，因为「多了一个目录」与「多了一个装着 2 个文件的目录」是两件不同的事。
+
+**自检 7 → 9 条**，两条新的各测一个方向：一个有文件的目录其文件必须被数到；一个不存在的名字必须是 0。
+
+**变异验证。**
+
+| 变异 | 期望 | 实测 |
+| --- | --- | --- |
+| `file_counts` 不对文件计数（第二层失明） | 自检红 | `RED a directory's files are counted`，且汇总行变成 `0 file(s) below` |
+| 造一个有文件的孤儿目录 | 名字与文件数都报 | 两行 `BUILD-ORPHAN` + `BUILD-ORPHAN-FILES`，**rc=1** |
+| 还原 | 3131 / 0 | rc=0 |
+
+**第一行是本轮的方法读数**：让计数器失明之后，汇总行印的是 **`0 file(s) below the top level`** —— 一个**明显的假零**，因为 `build/` 里显然有几千个文件。**一个没有分母的零，和一个分母塌成零的零，长得不一样**；这正是那条分母存在的理由。
+
+**计数。** `build_orphans_regression` 的钉加上分母与孤儿文件数；`build_orphans_selfcheck` 的 `cases=7` → **9**。**未新增 CTest**，`EXP_CTEST` 与 `recon.ctest-count` 保持 **280**。
+
+**诚实边界。** ①**「0 个孤儿文件」是一个关于当下目录的读数**：一个未来的顶层条目若带文件出现，它会同时以名字和文件数被报出来 —— 但**已经存在**的顶层条目若在内部长出不该有的文件（例如 `dsh-verse/` 里堆了一万个层根），本轮判据**看不出来**，因为它只按顶层归属分类。②**`p1-baseline` 的 2181 个文件我一个也没检**：它内部是 `src`（worktree）+ `build`（CMake 树），两者都是那两种已归属形状的复制，但我**没有逐个核对**，只核了它的顶层结构与缓存用途。③**51 个顶层文件没有逐个查**：它们在 §10.338 的顶层普查里都有归属（target 二进制 / CMake 文件 / 豁免），本轮沿用那个结论而**没有重新读每一个**。④`find` 与我自己走的 `os.walk` 得数相差为零，但两者都依赖同一个「什么算文件」的定义；符号链接与稀疏文件的边界本轮没有量。

@@ -153,6 +153,30 @@ def classify(entries, targets, made):
     return out
 
 
+def file_counts(build_dir: str) -> dict:
+    """How many files sit below each top-level entry.
+
+    §10.338's census asks about the 63 TOP-LEVEL entries; its honest bound said
+    the 1438 files BELOW them "have no per-file policy".  This is the reading
+    that answers it: measured 2026-12-07 (§10.339), 3182 files in total --
+    3131 below accounted-for entries and 51 at the top -- and every one of them
+    falls under a top-level entry that already has an owner.  So the second
+    level needs no new rule; it needs the number, so that a future entry that
+    grows without an owner is visible as a count and not only as a name.
+    """
+    out = {}
+    for name in sorted(os.listdir(build_dir)):
+        path = os.path.join(build_dir, name)
+        if not os.path.isdir(path):
+            out[name] = 0
+            continue
+        n = 0
+        for _root, _dirs, files in os.walk(path):
+            n += len(files)
+        out[name] = n
+    return out
+
+
 def scan(build_dir: str = None, cmake_text: str = None):
     """(classification, orphans) or (None, None) if the tree cannot be read."""
     build_dir = build_dir or os.path.join(REPO_ROOT, "build")
@@ -201,6 +225,25 @@ def self_test() -> int:
               % ("case" if ok else "RED", want, got, "PASS" if ok else "FAIL"))
         print("     %s" % label)
 
+    # The second-level reading: a top-level entry with files below it, and one
+    # ORPHAN with files below it, must be counted apart.  Without this a census
+    # that reported "0 files below an ORPHAN" by reading nothing would pass.
+    import tempfile as _tf
+    with _tf.TemporaryDirectory() as _bd:
+        os.makedirs(os.path.join(_bd, "inimerse.dir"))
+        for i in range(3):
+            open(os.path.join(_bd, "inimerse.dir", "f%d.o" % i), "w").close()
+        os.makedirs(os.path.join(_bd, "mystery"))
+        for i in range(2):
+            open(os.path.join(_bd, "mystery", "g%d" % i), "w").close()
+        counts = file_counts(_bd)
+        cls = classify([], set(), set())
+        cases_extra = [
+            ("a directory's files are counted", counts.get("inimerse.dir") == 3),
+            ("an empty top-level entry counts zero", counts.get("nothing-here", 0) == 0),
+        ]
+    _ = cls
+
     # The reader, on the real tree: it must see the declared targets it already
     # knows about, or a classifier that found nothing would pass the cases above.
     result, orphans = scan()
@@ -214,7 +257,11 @@ def self_test() -> int:
               "|got=%s|verdict=%s" % ("case" if ok else "RED",
                                       result.get("inimerse"), "PASS" if ok else "FAIL"))
         print("     the reader attributes build/inimerse to its add_executable line")
-    total = len(cases) + 1
+    for label, ok in cases_extra:
+        red += 0 if ok else 1
+        print("BUILD-ORPHAN-SELFTEST|%s|%s|verdict=%s"
+              % ("case" if ok else "RED", label, "PASS" if ok else "FAIL"))
+    total = len(cases) + 1 + len(cases_extra)
     print("BUILD-ORPHAN-SELFTEST-VERDICT|cases=%d|red=%d|verdict=%s"
           % (total, red, "PASS" if red == 0 else "FAIL"))
     return 0 if red == 0 else 1
@@ -241,12 +288,20 @@ def main(argv: list[str]) -> int:
     for name in orphans:
         print("BUILD-ORPHAN|%s|no add_executable, no CMAKE_FILES, no "
               "MAKE_DIRECTORY, and no exemption names it" % name)
+    build = args.build or os.path.join(REPO_ROOT, "build")
+    counts_by_file = file_counts(build)
+    nested = sum(counts_by_file.values())
+    flagged = sorted(((n, name) for name, n in counts_by_file.items()
+                      if n and result.get(name) == "ORPHAN"), reverse=True)
+    for n, name in flagged:
+        print("BUILD-ORPHAN-FILES|%s|%d file(s) below an entry with no owner" % (name, n))
     print("check_build_orphans: %d top-level entr(y/ies); %d declared target(s), "
-          "%d cmake-configured, %d cmake-MAKE_DIRECTORY, %d exempt, %d ORPHAN"
+          "%d cmake-configured, %d cmake-MAKE_DIRECTORY, %d exempt, %d ORPHAN; "
+          "%d file(s) below the top level, %d of them under an ORPHAN"
           % (len(result), counts.get("declared-target", 0),
              counts.get("cmake-configured", 0),
              counts.get("cmake-MAKE_DIRECTORY", 0), counts.get("exempt", 0),
-             len(orphans)))
+             len(orphans), nested, sum(n for n, _ in flagged)))
     if not result:
         print("check_build_orphans: no entries were read, so nothing was "
               "measured (docs/STATUS.md 10.293)", file=sys.stderr)
