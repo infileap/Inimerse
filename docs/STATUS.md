@@ -24480,3 +24480,44 @@ set_tests_properties(op_hot_regression PROPERTIES ... PASS_REGULAR_EXPRESSION "o
 **计数。** `build_orphans_selfcheck` 的 `cases=17` → **20**。**未新增 CTest**，`EXP_CTEST` 与 `recon.ctest-count` 保持 **280**。
 
 **诚实边界。** ①**`.jar` 与 `lib*.so` 被接受，但没有被验证**：判据说的是「它们不可能过期」，**没有**验证「它们确实被重新写过」。一个 11 月的 `.jar` 与一个今天的 `.jar` 在这条读数下**不可区分** —— 那是 mtime 的事，不是名字的事。②**`EXT_SUFFIX` 只核对后缀，不核对内容**：一个用 3.14 的 tag 命名、却由 3.11 编译出来的 `.so` 会通过。③**unknown 那一支只有一条规则**：任何新后缀都会红，而红的原因可能是「这个读数还不认识它」而不是「树坏了」—— 那是有意的（宁可红不可静默），但读者要能分清这两种红。④**四个产物仍然一个也没跑**：本轮判的依旧是**名字**。
+
+### 10.345 「名字不会过期」不等于「字节被重写过」：mtime 是另一把尺子，而它比的**不是** CMakeLists
+
+**起点**：§10.344 的诚实边界①：「`.jar` 与 `lib*.so` **被接受但没有被验证**：判据说的是「它们不可能过期」，**没有**验证「它们确实被重新写过」。一个 11 月的 `.jar` 与一个今天的 `.jar` 在这条读数下**不可区分** —— 那是 mtime 的事，不是名字的事。」本轮去立那条 mtime 判据。
+
+**第一次比错了，而错得值得记。** 我先拿产物去比 **`CMakeLists.txt`** 的 mtime，得四个全部 `older` —— 看起来像「全部陈旧」。**但那是错的比较**：`CMakeLists.txt` 被改过（我上一轮加了几行注释），而**源文件一个没变，所以不需要重建**。⇒ 「产物比构建脚本旧」是**正常状态**，不是缺陷。
+
+**能承载信息的比较是「产物 vs 它自己的源」。** CMake 的 `DEPENDS` 本来就该保证这条 —— 而我这一轮做的是**去核对它，而不是信任它**：
+
+| 产物 | 它自己的源 |
+| --- | --- |
+| `InimerseBridge.jar` | `build/bindings/java/InimerseBridge.java`（生成）+ `src/bridge/InimerseBridgeMain.java` |
+| `libinimerse_bridge.so` | `src/bridge/bridge_abi.c` + `bridge_jni.c` + `build/bindings/c/inimerse_bridge.h` |
+
+**注意这两个源列表里各有一项是「生成的」**（`bindings/java/InimerseBridge.java`、`bindings/c/inimerse_bridge.h`）—— 它们本身是 bindgen 的产物，于是这条判据**顺带覆盖了那条链路**：生成的头若比 `.so` 新，`.so` 就是陈旧的。
+
+**读数（三个，全 fresh）。**
+
+    BUILD-STALE|bridge/InimerseBridge.jar|fresh|…
+    BUILD-STALE|bridge/libinimerse_bridge.so|fresh|…
+    … 2 artifact(s) compared against their own sources; 0 stale
+
+（条数是 2 而不是 3：**我删掉了第三行**，见下。）
+
+**一行「空源列表」的读数被我删掉了，因为它什么也没查却在印判决。** 我最初给 CPython 扩展加了一行，源列表留空、理由写「它的源经 `libinimerse_bridge` 覆盖」—— 于是它印 `no-sources-named`，**读起来像一个结果**。⇒ **一个字段全是「不适用」的判据，比没有这一行更糟，因为它占着一行读数。** 删掉它，理由写进注释。
+
+**变异验证。**
+
+| 变异 | 期望 | 实测 |
+| --- | --- | --- |
+| 把 `bridge_jni.c` 的 mtime 改成比 `.so` 新 | STALE，且点名与差值 | `STALE\|newer source src/bridge/bridge_jni.c by 4051s`，**rc=1** |
+| 让 `staleness_readings` 恒返回 fresh | 自检红 | `RED an artifact older than its source is STALE` |
+| 还原 | 2 fresh、22 条自检绿 | — |
+
+**第一行的 `by 4051s` 是这条读数的全部价值**：它不只说「陈旧」，它说**哪个源文件新了几秒**。
+
+**自检 20 → 22 条**，两条新的用受控时钟各测一侧：**产物比源新 ⇒ fresh**、**源比产物新 ⇒ STALE**。只测前者的话，一个永远答 fresh 的实现会绿。
+
+**计数。** `build_orphans_regression` 的钉加上「2 artifact(s) compared against their own sources; 0 stale」；`build_orphans_selfcheck` 的 `cases=20` → **22**。**未新增 CTest**，`EXP_CTEST` 与 `recon.ctest-count` 保持 **280**。
+
+**诚实边界。** ①**这条判据只覆盖两个产物**：`inimerse.cpython-314-….so` 与 `libinimerse_bridge.so` 共用同一个生成头，但**它自己没有被单独比过** —— 一个只有它陈旧的情形看不见。②**比的是 mtime，不是内容**：`touch` 过的文件、从 tar 解出来的文件、以及一个内容变了但 mtime 被保留的构建，都能让这条读数说谎。**mtime 是「构建系统有没有跑过」的代理，不是「字节对不对」的证明。** ③**1 秒的余量是拍的**：一个在同一秒内完成的构建可能被误判成新鲜（或陈旧）。这个数没有依据，只是它能跑。④**`SOURCE_PAIRS` 是手写的源列表**：一个新源文件加进某个构建目标而没人把它写进这张表，它就**不在比较范围内** —— 那与 §10.338 的豁免表同一种脆弱性，只是方向相反（那张表管「多出来的」，这张管「该比却没比」）。

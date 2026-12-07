@@ -317,6 +317,76 @@ def env_derived_names(build_dir: str = None) -> list:
     return out
 
 
+# Artifacts whose NAME cannot go stale (a constant name, so a rebuild
+# overwrites) can still be STALE BY CONTENT: an artifact older than a source it
+# is built from means the build never ran after that source changed.  The name
+# reading in ENV_DERIVED cannot see this -- that is exactly what §10.344's
+# honest bound (1) said.
+#
+# Measured 2026-12-08 (§10.345): comparing an artifact to CMakeLists.txt is the
+# WRONG comparison and I tried it first -- all four artifacts are older than
+# CMakeLists.txt simply because a comment was added there and no rebuild was
+# needed.  The comparison that carries information is artifact vs ITS OWN
+# sources, which is what CMake's DEPENDS is supposed to guarantee.  Measured on
+# this tree: all three are fresh (the newest source is 0-1 s older), so the
+# dependency graph is holding -- and now something checks instead of trusting.
+SOURCE_PAIRS = {
+    os.path.join("bridge", "InimerseBridge.jar"): (
+        [os.path.join("build", "bindings", "java", "InimerseBridge.java"),
+         os.path.join("src", "bridge", "InimerseBridgeMain.java")],
+        "jar: classes come from the generated facade plus InimerseBridgeMain"),
+    os.path.join("bridge", "libinimerse_bridge.so"): (
+        [os.path.join("src", "bridge", "bridge_abi.c"),
+         os.path.join("src", "bridge", "bridge_jni.c"),
+         os.path.join("build", "bindings", "c", "inimerse_bridge.h")],
+        "the JNI/ABI shared library: two .c files and the generated header"),
+    # Deliberately NOT listed: the CPython extension's own sources are
+    # `src/bridge/inimerse_extension.c` plus the generated header, and shipping a
+    # row with an empty source list would be a row that checks nothing while
+    # printing a verdict (measured 2026-12-08 -- my first version did exactly
+    # that and printed `no-sources-named`, which reads like a result).
+}
+
+
+def staleness_readings(build_dir: str, repo_root: str = REPO_ROOT) -> list:
+    """[(rel, verdict, detail)] -- is an artifact older than its own sources?"""
+    out = []
+    for rel, (sources, why) in sorted(SOURCE_PAIRS.items()):
+        path = os.path.join(build_dir, rel)
+        if not os.path.exists(path):
+            # a prefix key may name a family; find the members
+            parent = os.path.dirname(path) or build_dir
+            base = os.path.basename(rel)
+            try:
+                members = [os.path.join(parent, n) for n in os.listdir(parent)
+                           if n.startswith(base)]
+            except OSError:
+                members = []
+            if not members:
+                out.append((rel, "absent", why))
+                continue
+            path = sorted(members)[0]
+        if not sources:
+            out.append((rel, "no-sources-named", why))
+            continue
+        present = [(s, os.path.getmtime(os.path.join(repo_root, s)))
+                   for s in sources
+                   if os.path.exists(os.path.join(repo_root, s))]
+        if not present:
+            out.append((rel, "sources-missing",
+                        why + " (none of its named sources exist)"))
+            continue
+        artifact_m = os.path.getmtime(path)
+        newest_src, newest_m = max(present, key=lambda x: x[1])
+        if newest_m > artifact_m + 1:      # 1 s of filesystem slack
+            out.append((rel, "STALE",
+                        "newer source %s by %ds" % (newest_src,
+                                                    int(newest_m - artifact_m))))
+        else:
+            out.append((rel, "fresh", why))
+    return out
+
+
 def enum_children(build_dir: str, repo_root: str = REPO_ROOT) -> list:
     """[(rel, children, declared, note)] -- children vs the enum they come from."""
     out = []
@@ -620,7 +690,36 @@ def self_test() -> int:
         shapes_ok = shape_case([])
         stale_so = shape_case(["inimerse.cpython-311-x86_64-linux-gnu.so"])
         unruled = shape_case(["mystery.bin"])
+        # The staleness reading, on a fixture with a controlled clock: the same
+        # artifact must be FRESH when its source is older and STALE when it is
+        # newer.  Without the second, a reading that answered "fresh" always
+        # would pass the first.
+        import time as _tm
+        sroot = _tf2.mkdtemp(prefix="staleness-")
+        os.makedirs(os.path.join(sroot, "build", "bridge"))
+        os.makedirs(os.path.join(sroot, "src"))
+        art = os.path.join(sroot, "build", "bridge", "x.jar")
+        src = os.path.join(sroot, "src", "x.java")
+        open(src, "w").close()
+        open(art, "w").close()
+        old_pair = dict(SOURCE_PAIRS)
+        try:
+            SOURCE_PAIRS.clear()
+            SOURCE_PAIRS[os.path.join("bridge", "x.jar")] = (
+                [os.path.join("src", "x.java")], "fixture")
+            _sm, _am = os.path.getmtime(src), os.path.getmtime(art)
+            os.utime(src, (_sm - 50, _sm - 50))          # source older
+            fresh_verdict = staleness_readings(os.path.join(sroot, "build"),
+                                               repo_root=sroot)[0][1]
+            os.utime(src, (_am + 50, _am + 50))          # source NEWER
+            stale_verdict = staleness_readings(os.path.join(sroot, "build"),
+                                               repo_root=sroot)[0][1]
+        finally:
+            SOURCE_PAIRS.clear()
+            SOURCE_PAIRS.update(old_pair)
         more.extend([
+            ("an artifact newer than its source is fresh", fresh_verdict == "fresh"),
+            ("an artifact older than its source is STALE", stale_verdict == "STALE"),
             ("a producer that derives its tag from the interpreter is accepted",
              derived_ok is True),
             ("a producer that HARDCODES the tag is not", hardcoded is False),
@@ -719,13 +818,20 @@ def main(argv: list[str]) -> int:
     print("check_build_orphans: %d watched growth director(y/ies); %d over "
           "their bound; %d enum-bounded director(y/ies); %d with an unlisted child"
           % (len(growth), len(over), len(enum_rows), len(enum_over)))
+    stale_rows = staleness_readings(build, REPO_ROOT)
+    stale_bad = [rel for rel, v, _ in stale_rows if v == "STALE"]
+    for rel, verdict, detail in stale_rows:
+        print("BUILD-STALE|%s|%s|%s"
+              % (rel.replace(os.sep, "/"), verdict, detail))
     print("check_build_orphans: %d environment-derived name director(y/ies); "
           "%d whose producer could not be read" % (len(env_rows), len(env_bad)))
+    print("check_build_orphans: %d artifact(s) compared against their own "
+          "sources; %d stale" % (len(stale_rows), len(stale_bad)))
     if not result:
         print("check_build_orphans: no entries were read, so nothing was "
               "measured (docs/STATUS.md 10.293)", file=sys.stderr)
         return 2
-    return 1 if (orphans or over or enum_over or env_bad) else 0
+    return 1 if (orphans or over or enum_over or env_bad or stale_bad) else 0
 
 
 if __name__ == "__main__":
