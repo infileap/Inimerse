@@ -256,6 +256,16 @@ def self_test() -> int:
     ]
     targets, made = declarations(cmake)
     red = 0
+    # A suite that runs no classifier cases reports success by arithmetic alone
+    # (docs/STATUS.md 10.293).  `check_empty_suites` empties THIS table and
+    # requires the tool's own verdict line to say FAIL; without this guard the
+    # emptied run printed `cases=5|red=0|verdict=PASS` -- five, because the
+    # other checks still ran -- and that census names it BROKEN ("the probe's
+    # edit, not the tool's verdict").  Measured 2026-12-07 (§10.340).
+    if not cases:
+        print("BUILD-ORPHAN-SELFTEST|RED|case=no-classifier-cases|"
+              "expected=at-least-one|got=0|verdict=FAIL")
+        red += 1
     for label, name, want in cases:
         got = classify([name], targets, made).get(name)
         ok = got == want
@@ -282,7 +292,7 @@ def self_test() -> int:
         os.makedirs(os.path.join(_bd, "dsh-verse", "verse", "second"))
         g2 = growth_readings(_bd)
         dsh2 = [r for r in g2 if r[0].startswith("dsh-verse")][0]
-        cases_extra = [
+        extra_checks = [
             ("a watched directory at its bound is not over",
              dsh[1] == 1 and dsh[1] <= dsh[2]),
             ("a second child puts it over the bound",
@@ -290,10 +300,22 @@ def self_test() -> int:
         ]
         counts = file_counts(_bd)
         cls = classify([], set(), set())
-        cases_extra += [
-            ("a directory's files are counted", counts.get("inimerse.dir") == 3),
-            ("an empty top-level entry counts zero", counts.get("nothing-here", 0) == 0),
-        ]
+        # NOTE the shape: a MULTI-LINE `X += [ ... ]` cannot survive a tool that
+        # deletes lines starting with `X +=` -- it removes the opening line and
+        # leaves the body as orphans, and the resulting IndentationError is the
+        # probe's edit rather than this file's verdict (docs/STATUS.md §10.340,
+        # measured: check_empty_suites reported this tool as "ended on a Python
+        # error" for exactly that reason).  A one-line += keeps the body on the
+        # same line, so deleting it deletes the whole thing.
+        # No `+=` at all: a tool that empties tables deletes every line starting
+        # with `<table> +=`, and a multi-line body left behind is an
+        # IndentationError (docs/STATUS.md §10.340).  Building the list here and
+        # extending ONCE is the shape that survives both edits.
+        more = [("a directory's files are counted",
+                 counts.get("inimerse.dir") == 3),
+                ("an empty top-level entry counts zero",
+                 counts.get("nothing-here", 0) == 0)]
+        extra_checks.extend(more)
     _ = cls
 
     # The reader, on the real tree: it must see the declared targets it already
@@ -309,11 +331,11 @@ def self_test() -> int:
               "|got=%s|verdict=%s" % ("case" if ok else "RED",
                                       result.get("inimerse"), "PASS" if ok else "FAIL"))
         print("     the reader attributes build/inimerse to its add_executable line")
-    for label, ok in cases_extra:
+    for label, ok in extra_checks:
         red += 0 if ok else 1
         print("BUILD-ORPHAN-SELFTEST|%s|%s|verdict=%s"
               % ("case" if ok else "RED", label, "PASS" if ok else "FAIL"))
-    total = len(cases) + 1 + len(cases_extra)
+    total = len(cases) + 1 + len(extra_checks)
     print("BUILD-ORPHAN-SELFTEST-VERDICT|cases=%d|red=%d|verdict=%s"
           % (total, red, "PASS" if red == 0 else "FAIL"))
     return 0 if red == 0 else 1
