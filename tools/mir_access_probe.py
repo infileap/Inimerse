@@ -84,6 +84,20 @@ RUNTIME_FILE = "src/vm/vm.c"
 COPY_IGNORE = shutil.ignore_patterns(".git", "build", "__pycache__", "*.pyc",
                                      "*.o", "*.so", "*.a", "node_modules")
 
+# Dot-prefixed entries under `tools/` are TEMPORARY SURGERY, not sources.  Every
+# one of them is a copy a test made of a tool so it could mutate it without
+# touching the tree: `check_empty_suites` writes `.empty_suites_XXXX.py` beside
+# each tool, and `self_test_verdict_audit` does the same.  They exist for
+# milliseconds and are removed by the test that made them -- which is exactly
+# the window this probe's copy walks through (docs/STATUS.md §10.333).
+#
+# Skipping them is not the same as skipping sources: `tools/` carries real `.c`
+# files (`mir_express_probe.c`, `wasm_probe.c`) and NOT ONE of them is dotted.
+# Measured 2026-12-07: the only tracked dotted path under tools/ is
+# `tools/dsh-inimerse/.gitignore`, which holds no reading.  So this narrows the
+# copy's exposure to the race without narrowing what gets compiled.
+TOOLS_TEMP = re.compile(r"^\..+")
+
 
 def copy_ignore(root, directory, names):
     """What the throwaway copy leaves behind: a SCOPE at the top level, a filter below it.
@@ -99,7 +113,14 @@ def copy_ignore(root, directory, names):
     """
     if os.path.abspath(directory) == os.path.abspath(root):
         return [n for n in names if n not in SCAN_DIRS]
-    return list(COPY_IGNORE(directory, names))
+    # Inside a scanned directory, drop the dot-prefixed surgery AND whatever
+    # COPY_IGNORE already dropped.
+    dropped = set(COPY_IGNORE(directory, names))
+    if any(os.path.abspath(directory).startswith(
+            os.path.abspath(os.path.join(root, d)))
+           for d in SCAN_DIRS):
+        dropped |= {n for n in names if TOOLS_TEMP.match(n)}
+    return sorted(dropped)
 
 # The declarator, read from the RIGHT: a greedy type would swallow all but the
 # last letter of "int count" and call the member "t" (the name is one identifier,
@@ -667,7 +688,29 @@ def self_test():
          ["tools/.t.py", "src/a.c", "docs/x.md", "tools/b.c"],
          ["src/a.c", "tools/b.c"]),
     ]
+    # The COPY filter, which is the other half of the same race: the copy used
+    # to walk the dot-prefixed surgery that check_empty_suites and
+    # self_test_verdict_audit create in tools/ (§10.333, §10.336).  Measured
+    # 2026-12-07: `tools/` carries real `.c` files and NOT ONE of them is dotted,
+    # so skipping dotted names there cannot shrink what gets compiled.
+    import tempfile as _tf
+    with _tf.TemporaryDirectory() as _root:
+        os.makedirs(os.path.join(_root, "tools"))
+        names = ["mir_express_probe.c", ".empty_suites_x.py", ".audit_y",
+                 "check_foo.py", "wasm_probe.c"]
+        ignored = M_ignore = copy_ignore(_root, os.path.join(_root, "tools"), names)
+        keep = [n for n in names if n not in ignored]
+        extra = [
+            ("dot-prefixed surgery under tools/ is not copied",
+             ".empty_suites_x.py" not in keep and ".audit_y" not in keep),
+            ("every .c under tools/ IS still copied",
+             "mir_express_probe.c" in keep and "wasm_probe.c" in keep),
+        ]
     red = 0
+    for label, ok in extra:
+        red += 0 if ok else 1
+        print("MIR-ACCESS-SELFTEST|%s|%s|verdict=%s"
+              % ("case" if ok else "RED", label, "PASS" if ok else "FAIL"))
     for label, got_paths, want in cases:
         got = compiled_units(got_paths)
         ok = got == want
@@ -678,8 +721,9 @@ def self_test():
     if not cases:
         print("MIR-ACCESS-SELFTEST: no cases ran (docs/STATUS.md 10.293)")
         red += 1
+    total = len(cases) + len(extra)
     print("MIR-ACCESS-SELFTEST-VERDICT|cases=%d|red=%d|verdict=%s"
-          % (len(cases), red, "PASS" if red == 0 else "FAIL"))
+          % (total, red, "PASS" if red == 0 else "FAIL"))
     return 0 if red == 0 else 1
 
 

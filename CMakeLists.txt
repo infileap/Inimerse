@@ -1903,7 +1903,7 @@ set_tests_properties(aot_cover_selfcheck_regression PROPERTIES WORKING_DIRECTORY
 # Measured 2026-12-07 (§10.334): the classification is now a function with five
 # controls, because the race itself is not schedulable.
 add_test(NAME mir_access_selftest
-         COMMAND ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/gated_run.py --shape "MIR-ACCESS-SELFTEST-VERDICT\\|cases=5\\|red=0\\|verdict=PASS" --exit 0 -- ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/mir_access_probe.py --self-test)
+         COMMAND ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/gated_run.py --shape "MIR-ACCESS-SELFTEST-VERDICT\\|cases=7\\|red=0\\|verdict=PASS" --exit 0 -- ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/mir_access_probe.py --self-test)
 set_tests_properties(mir_access_selftest PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR} TIMEOUT 120 LABELS "ir;regression")
 add_test(NAME mir_express_regression
          COMMAND ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/gated_run.py --shape "mir_express self-check: ok \\(39 checks\\)" --shape "mir_express: items=[0-9]+ dropped=[0-9]+" --exit 0 -- ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/mir_express.test.py --gate)

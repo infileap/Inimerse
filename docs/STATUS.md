@@ -24038,3 +24038,57 @@ set_tests_properties(op_hot_regression PROPERTIES ... PASS_REGULAR_EXPRESSION "o
 **读数。** 门禁 **278/278、33/33 阶段、GATE_RC=0**，连续两轮；`EXP_CTEST` 与 `recon.ctest-count` 保持 **278**；`reader_exercise` 人口 **59**、行使 **56**。
 
 **诚实边界。** ①**我没有降低 `JOBS`**：它是一个有意的并行度，降下来会让门禁更慢，而竞态的根因是**共享写**，不是并行本身 —— 把并行度改小是掩盖而不是修复。②**我只量了一台机器（12 核）**：`nproc` 在别的机器上是别的数，一条在这里每轮必现的竞态在 4 核机器上可能几个月才出现一次 —— **这正是「偶发」这个词最容易骗人的地方**。③**9m19s 是一次读数，不是分布**：我没量重复跑之间的方差，也没量哪个阶段占大头（只知道 `ctest` 阶段并行度 12）。④「连续两轮全绿」**不等于**「这条竞态已被消除」：修复只覆盖了**`copytree` 撞上消失文件**这一种窗口，而 12 路并行下还有别的共享写（`tools/` 里每个测试自己的临时文件、`build/` 目录），本轮没有逐个量。
+
+### 10.336 三个往 `tools/` 写临时文件的工具里，两个用点前缀，第三个用裸 `tmp` —— 而 `copytree` 会把它们全复制
+
+**起点**：§10.335 的诚实边界④：「「连续两轮全绿」**不等于**「这条竞态已被消除」：修复只覆盖了 `copytree` 撞上消失文件这一种窗口，而 12 路并行下还有别的共享写……本轮没有逐个量。」本轮去逐个量。
+
+**先量「谁在往 `SCAN_DIRS` 里写」。** `mir_access_probe.py` 的 `copytree` 只复制 `SCAN_DIRS = ('src','mods','tools')`，所以任何往这三个目录里写临时文件的测试都会落进它的复制窗口。三次 `grep` 之后是**三个**写入者：
+
+| 工具 | 临时名 | 前缀 |
+| --- | --- | --- |
+| `check_empty_suites.py:264` | `.empty_suites_XXXX.py` | **点前缀** |
+| `case_counts.py:110`、`:219` | `.case_counts_base_XXXX.py` | **点前缀** |
+| `self_test_verdict_audit.py`（**5 处**） | `tmpXXXXXXXX` | **裸名** |
+
+**第三个是那个没跟上队的。** 它用 `tempfile.TemporaryDirectory(dir=TOOLS_DIR)` 且不给 `prefix`，于是目录名是 `tmpon7a42wz` 这种普通名字 —— `copytree` 一定会复制它，而它在复制途中会被删掉。这正是 §10.333 修过的同一个窗口，只是制造者不同。
+
+**它的理由是真的，所以不能简单挪走。** docstring 逐字写着：临时目录**必须在 `tools/` 里**，因为工具从 `__file__` 推仓库根，放到子目录会让它推出 `tools/` 从而找不到 `build/`，而那会被普查读成一个它没挣到的 `GUARDED`（§10.307 实测过）。⇒ **位置不能动，名字可以动。**
+
+**修法：给这 5 处加一个点前缀常量。**
+
+    TEMP_PREFIX = ".verdict_audit_"
+    tempfile.TemporaryDirectory(dir=TOOLS_DIR, prefix=TEMP_PREFIX)
+
+**然后把「点前缀」这件事写进复制器的忽略表** —— 但**只在 `SCAN_DIRS` 内**，不在全局：
+
+    TOOLS_TEMP = re.compile(r"^\..+")
+    … dropped |= {n for n in names if TOOLS_TEMP.match(n)}
+
+**为什么这条过滤不会缩小「被编译的东西」**：`tools/` 下**确实**有真实 `.c`（`mir_express_probe.c`、`wasm_probe.c`），而它们**一个都不是点前缀**；被跟踪的点文件在 `tools/` 下只有 **1 个**（`tools/dsh-inimerse/.gitignore`，不携带读数）。实测过滤后的保留集是：
+
+    ignored: ['.case_counts_base_y.py', '.empty_suites_ab.py', '.verdict_audit_x']
+    copied : ['mir_express_probe.c', 'tmpold', 'wasm_probe.c']
+
+**「`tmpold` 仍会被复制」是有意的**：修完三个写入者之后，**没有任何工具再产生裸 `tmp` 名字**（`grep 'TemporaryDirectory(dir=TOOLS_DIR)' | grep -v 'prefix='` = **0**）。过滤器只认点前缀，不认「看起来像临时的名字」—— 后者是不可判定的。
+
+**自检 5 → 7 条，两条新的各测一个方向。**
+
+| 对照 | 期望 |
+| --- | --- |
+| `tools/` 下的点前缀手术**不**被复制 | `".empty_suites_x.py" not in keep and ".audit_y" not in keep` |
+| `tools/` 下**每一个** `.c` **仍然**被复制 | `"mir_express_probe.c" in keep and "wasm_probe.c" in keep` |
+
+**第二个方向是本轮最要紧的一条**：只测第一个方向的话，一个「把 `tools/` 全忽略」的实现会让它绿 —— 而那份副本会**少掉两个要被编译的 `.c`**。
+
+**变异验证，两个方向都咬。**
+
+| 变异 | 期望 | 实测 |
+| --- | --- | --- |
+| 去掉点前缀过滤 | 红 | `RED dot-prefixed surgery under tools/ is not copied` |
+| 过度收紧（`dropped |= set(names)`，全忽略） | 红 | `RED every .c under tools/ IS still copied` |
+| 还原 | 绿 | `cases=7\|red=0` |
+
+**读数。** `mir_access_selftest` 的钉 `cases=5` → **7**；`self_test_verdict_audit` **108/108** 通过（改动没有破坏它）；门禁 **278/278、33/33、GATE_RC=0**。**未新增 CTest**，`EXP_CTEST` 与 `recon.ctest-count` 保持 **278**。
+
+**诚实边界。** ①**这道过滤是「按名字前缀」而不是「按真实性」**：一个新工具若用 `tmp` 或别的不带点的名字在 `tools/` 里建目录，它仍会被复制 —— 本轮的修法是**让三个已知写入者对齐**，不是**让复制器免疫**。②**我没有量这一处的实际碰撞频率**：`self_test_verdict_audit` 每次只建一个文件、4.6 秒跑完，而 `copytree` 复制小文件极快 —— 碰撞大概率很少，本轮修的是**一个已证实的窗口**，不是一个已观测到的频繁失败。③**`TOOLS_TEMP` 只作用在 `SCAN_DIRS` 内**：仓库根与 `docs/` 下的点文件不受影响（那里没有复制发生），这是一个刻意的收窄，但它的边界我没有逐条量。④三个写入者之外，**`build/` 与 `tmp*` 还有别的共享写**（`tools/gate.sh` 自己的 `build/` 就是共享域，§14 记过两跑会撞 `flock`），本轮没有碰。

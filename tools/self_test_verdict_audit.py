@@ -70,6 +70,15 @@ from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 TOOLS_DIR = REPO_ROOT / "tools"
+# The surgery directory is created INSIDE tools/ on purpose (see the long note
+# below: a tool that derives its root from `__file__` must see a path under
+# tools/).  But a bare `tmpXXXX` name is COPIED by tools/mir_access_probe.py,
+# whose copytree walks every SCAN_DIR to compile `tools/*.c` -- so a temporary
+# directory with an ordinary name lands in the middle of that copy and may be
+# removed while it is being read (docs/STATUS.md §10.336).  A dot prefix puts
+# it out of that copy's reach, exactly as check_empty_suites.py and
+# case_counts.py already do for their own temp files.
+TEMP_PREFIX = ".verdict_audit_"
 
 # The flag vocabulary is shared with the other two censuses, so that the
 # three agree on which tools have a self-check before they disagree about
@@ -87,7 +96,7 @@ def _worktree_root() -> Path:
     each tool, in a temporary directory, so that the copy can be mutated
     without touching the tree.  A tool that derives its root from
     `__file__` therefore sees the copy's directory as the repository, and
-    `tempfile.TemporaryDirectory(dir=TOOLS_DIR)` then asks for a directory
+    `tempfile.TemporaryDirectory(dir=TOOLS_DIR, prefix=TEMP_PREFIX)` then asks for a directory
     under a path that does not exist -- FileNotFoundError, and a census that
     reports the tool as NOT-MEASURED for a reason that has nothing to do with
     the tool's zero guard.
@@ -293,7 +302,7 @@ def dynamic_check(tool: str, flag: str) -> "tuple[bool, str]":
     if end is None:
         return False, "could not find the self-test function"
     gutted = src[:end] + "    return 0\n" + src[end:]
-    with tempfile.TemporaryDirectory(dir=TOOLS_DIR) as tmp:
+    with tempfile.TemporaryDirectory(dir=TOOLS_DIR, prefix=TEMP_PREFIX) as tmp:
         copy = Path(tmp) / path.name
         copy.write_text(gutted, encoding="utf-8")
         try:
@@ -359,7 +368,7 @@ def dynamic_check_probe(path: Path) -> "tuple[bool, str]":
 def selftest() -> int:
     """The audit must be able to report MISSED, not only CAUGHT."""
     cases = []
-    with tempfile.TemporaryDirectory(dir=TOOLS_DIR) as tmp:
+    with tempfile.TemporaryDirectory(dir=TOOLS_DIR, prefix=TEMP_PREFIX) as tmp:
         for name, body, want in (
             ("a tool whose count is earned",
              "def self_test() -> int:\n    ran = 0\n    ran += 1\n"
@@ -390,7 +399,7 @@ def selftest() -> int:
             cases.append(good)
             print(f"  {'ok  ' if good else 'FAIL'} {name}: want {want}, got {got} ({why})")
     # The DYNAMIC half needs a probe ON DISK, because it runs the file.
-    with tempfile.TemporaryDirectory(dir=TOOLS_DIR) as tmp:
+    with tempfile.TemporaryDirectory(dir=TOOLS_DIR, prefix=TEMP_PREFIX) as tmp:
         # The verdict is printed before the function is defined, so gutting the
         # body cannot stop it: the verdict was never earned by the body.
         p = Path(tmp) / "probe_dynamic.py"
@@ -412,7 +421,7 @@ def selftest() -> int:
     # tested like one: a registration whose flag and tool name are spelled
     # the way a real one is has to be found, and a registration that runs no
     # self-test must not be.
-    with tempfile.TemporaryDirectory(dir=TOOLS_DIR) as tmp:
+    with tempfile.TemporaryDirectory(dir=TOOLS_DIR, prefix=TEMP_PREFIX) as tmp:
         fake = Path(tmp) / "CMakeLists.txt"
         fake.write_text(
             'add_test(NAME demo_selfcheck\n'
