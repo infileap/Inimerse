@@ -214,6 +214,81 @@ ENUM_DIRS = {
 }
 
 
+# A fifth kind of bound, and the opposite of growth: an artifact whose NAME is a
+# function of the ENVIRONMENT.  Same environment twice means the same file name,
+# so a rebuild OVERWRITES rather than accumulates -- bounded by construction, and
+# checkable by re-deriving the name.
+#
+# Measured 2026-12-07 (§10.343): `tools/xlang_python_bridge.test.py`'s
+# `wheel_tag()` builds the tag from `sys.version_info` and
+# `sysconfig.get_platform()`, so `inimerse-0.5.2-cp314-cp314-linux_x86_64.whl`
+# is reproducible HERE and would be a different single file on a different
+# interpreter -- never a second file beside this one on the same interpreter.
+ENV_DERIVED = {
+    os.path.join("bridge"): {
+        "source": os.path.join("tools", "xlang_python_bridge.test.py"),
+        # The pattern must pin the SOURCE of the numbers, not just the shape of
+        # the line.  Measured 2026-12-07 (§10.343): a variant that wrote
+        # `major, minor = 3, 11` matched a shape-only pattern, so the reading
+        # stayed green while the name had stopped being derived from the
+        # interpreter at all.
+        "pattern": r'major, minor = sys\.version_info\[:2\][\s\S]{0,200}?'
+                   r'cp = "cp%d%d" % \(major, minor\)',
+        "why": "the wheel name is version_tag/cp/plat from sysconfig; a second "
+               "build in the same environment overwrites the first",
+    },
+}
+
+
+def env_derived_names(build_dir: str = None) -> list:
+    """[(rel, ok, detail)] -- is every artifact name re-derivable from THIS env?
+
+    Two questions, and the second is the one that makes this a reading rather
+    than a claim about the producer's source:
+
+      SOURCE   does the producer still compute its tag from sys.version_info?
+      ACTUAL   do the files present carry exactly the tag THIS interpreter would
+               produce?  A wheel left behind by a different interpreter would
+               name a tag this one cannot regenerate -- a stale artifact that
+               will never be overwritten here.
+    """
+    import sysconfig
+    build_dir = build_dir or os.path.join(REPO_ROOT, "build")
+    major, minor = sys.version_info[:2]
+    cp = "cp%d%d" % (major, minor)
+    plat = sysconfig.get_platform().replace("-", "_").replace(".", "_")
+    out = []
+    for rel, spec in sorted(ENV_DERIVED.items()):
+        try:
+            with open(os.path.join(REPO_ROOT, spec["source"]),
+                      encoding="utf-8", errors="replace") as fh:
+                source = fh.read()
+        except OSError:
+            out.append((rel, False, spec["why"] + " (the producer is gone)"))
+            continue
+        if not re.search(spec["pattern"], source):
+            out.append((rel, False, "the producer no longer derives its tag "
+                                    "from the interpreter"))
+            continue
+        # ACTUAL: every *.whl here must carry this interpreter's tag.
+        path = os.path.join(build_dir, rel)
+        stale = []
+        try:
+            for name in os.listdir(path):
+                if not name.endswith(".whl"):
+                    continue
+                if ("-%s-%s-" % (cp, cp)) not in name or plat not in name:
+                    stale.append(name)
+        except OSError:
+            pass
+        if stale:
+            out.append((rel, False, "artifact(s) name a tag this interpreter "
+                                    "cannot regenerate: " + ", ".join(stale)))
+        else:
+            out.append((rel, True, spec["why"]))
+    return out
+
+
 def enum_children(build_dir: str, repo_root: str = REPO_ROOT) -> list:
     """[(rel, children, declared, note)] -- children vs the enum they come from."""
     out = []
@@ -434,6 +509,53 @@ def self_test() -> int:
             ("shrinking the generator's choices makes a child unlisted",
              unlisted_one == ["java"]),
         ])
+        # The environment-derived reading, on a fixture: a producer that derives
+        # its tag must be accepted, and one that HARDCODES it must not.
+        os.makedirs(os.path.join(_bd, "bridge"))
+        # the ACTUAL side needs a wheel carrying this interpreter's tag, or the
+        # fixture reports "stale" for a reason the control is not testing
+        import sysconfig as _sc
+        _cp = "cp%d%d" % sys.version_info[:2]
+        _plat = _sc.get_platform().replace("-", "_").replace(".", "_")
+        open(os.path.join(_bd, "bridge",
+                          "inimerse-0.5.2-%s-%s-%s.whl" % (_cp, _cp, _plat)),
+             "w").close()
+        env_src = os.path.join(_bd, "tools")
+        os.makedirs(env_src, exist_ok=True)
+        prod = os.path.join(env_src, "prod.py")
+        saved_env = dict(ENV_DERIVED)
+        # `env_derived_names()` reads the producer from REPO_ROOT; a fixture
+        # producer lives in the fixture, so the root moves with it.  Measured
+        # 2026-12-07: the first version of this control read the REAL repo's
+        # tools/prod.py, which does not exist, and the control reported the
+        # fixture as unreadable rather than testing what it meant to.
+        saved_root = globals()["REPO_ROOT"]
+        globals()["REPO_ROOT"] = _bd
+        try:
+            ENV_DERIVED.clear()
+            ENV_DERIVED[os.path.join("bridge")] = {
+                "source": os.path.join("tools", "prod.py"),
+                "pattern": r'major, minor = sys\.version_info\[:2\]'
+                           r'[\s\S]{0,200}?cp = "cp%d%d" % \(major, minor\)',
+                "why": "fixture",
+            }
+            with open(prod, "w", encoding="utf-8") as fh:
+                fh.write("major, minor = sys.version_info[:2]\n"
+                         'cp = "cp%d%d" % (major, minor)\n')
+            derived_ok = env_derived_names(_bd)[0][1]
+            with open(prod, "w", encoding="utf-8") as fh:
+                fh.write("major, minor = 3, 11\n"
+                         'cp = "cp%d%d" % (major, minor)\n')
+            hardcoded = env_derived_names(_bd)[0][1]
+        finally:
+            ENV_DERIVED.clear()
+            ENV_DERIVED.update(saved_env)
+            globals()["REPO_ROOT"] = saved_root
+        more.extend([
+            ("a producer that derives its tag from the interpreter is accepted",
+             derived_ok is True),
+            ("a producer that HARDCODES the tag is not", hardcoded is False),
+        ])
         extra_checks.extend(more)
     _ = cls
 
@@ -516,14 +638,22 @@ def main(argv: list[str]) -> int:
                  "ok" if not bad else "UNLISTED:" + ",".join(bad)))
         if bad:
             enum_over.append((rel, bad))
+    env_rows = env_derived_names(build)
+    env_bad = [rel for rel, ok, _why in env_rows if not ok]
+    for rel, ok, why in env_rows:
+        print("BUILD-ENV-NAME|%s|%s|%s"
+              % (rel.replace(os.sep, "/"),
+                 "derived-from-environment" if ok else "STALE-OR-UNREADABLE", why))
     print("check_build_orphans: %d watched growth director(y/ies); %d over "
           "their bound; %d enum-bounded director(y/ies); %d with an unlisted child"
           % (len(growth), len(over), len(enum_rows), len(enum_over)))
+    print("check_build_orphans: %d environment-derived name director(y/ies); "
+          "%d whose producer could not be read" % (len(env_rows), len(env_bad)))
     if not result:
         print("check_build_orphans: no entries were read, so nothing was "
               "measured (docs/STATUS.md 10.293)", file=sys.stderr)
         return 2
-    return 1 if (orphans or over or enum_over) else 0
+    return 1 if (orphans or over or enum_over or env_bad) else 0
 
 
 if __name__ == "__main__":

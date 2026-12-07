@@ -24380,3 +24380,56 @@ set_tests_properties(op_hot_regression PROPERTIES ... PASS_REGULAR_EXPRESSION "o
 **计数。** `build_orphans_regression` 的钉加上「1 enum-bounded director(y/ies); 0 with an unlisted child」；`build_orphans_selfcheck` 的 `cases=13` → **15**。**未新增 CTest**，`EXP_CTEST` 与 `recon.ctest-count` 保持 **280**。
 
 **诚实边界。** ①**`build/bridge/` 本轮没有判据**：它是 CMake 的 `XLANG_BRIDGE_DIR`（`${CMAKE_BINARY_DIR}/bridge`），产物名带版本与 Python tag（`inimerse-0.5.2-cp314-…whl`），**文件名里嵌着一个会随 Python 版本变的部分** —— 那需要一个与「枚举」不同的判据（版本是环境变量，不是树里的声明），本轮没有立。②**枚举只覆盖「目录名」**：`bindings/java/classes/` 里的 `.class` 个数**没有上界判据**，而它随 Java 源码里的类数增长。③**正则依赖那行 `choices=[...]` 的写法**：`bindgen.py` 若改成从别处读语言列表（例如一个常量），这条读数会**解不出声明**（我让它报 `(the generator could not be read)` 而不是静默通过，但那时它会红，而红的原因不是树变坏了）。④**「声明了但没生成」不检查**（`python` 与 `c++`）：一个应当生成的产物若因故没生成，这条读数看不见 —— 那是「缺」而不是「多」，是另一种方向。
+
+### 10.343 `build/bridge/`：第五种界，而它与前四种**方向相反**
+
+**起点**：§10.342 的诚实边界①：「`build/bridge/` 本轮没有判据……产物名带版本与 Python tag（`inimerse-0.5.2-cp314-…whl`），**文件名里嵌着一个会随 Python 版本变的部分** —— 那需要一个与『枚举』不同的判据（版本是环境变量，不是树里的声明）」。本轮去立那一条。
+
+**先量那个名字是怎么来的。**
+
+    tools/xlang_python_bridge.test.py:
+    def wheel_tag():
+        major, minor = sys.version_info[:2]
+        cp = "cp%d%d" % (major, minor)
+        plat = sysconfig.get_platform().replace("-", "_").replace(".", "_")
+
+⇒ **`cp` 与 `plat` 两个分量全部从环境导出**，逐字核对：本机算出 `cp314` / `linux_x86_64`，而实际文件正是 `inimerse-0.5.2-cp314-cp314-linux_x86_64.whl`。
+
+**所以这不是「有界增长」，是「必然覆盖」。** 同一个解释器上重复构建 → **同一个文件名** → 后一次写掉前一次。⇒ **按次数无界增长这件事在这条路上不成立**，而它的正确判据不是「数子目录」，是「**名字能不能从这个环境重新导出**」。
+
+**五条界，五种性质，而第五条的方向是反的。**
+
+| 目录 | 界由什么决定 | 增长行为 |
+| --- | --- | --- |
+| `dsh-verse/verse` | 调用方（verse id） | 无界 |
+| `universe/`（除 `_cache`） | 调用方（经 `home_dir()`） | 无界 |
+| `_cache/` | 不同包个数 | 有界 |
+| `bindings/` | 树里声明的枚举 | 有界 |
+| **`bridge/`** | **环境（`sysconfig`）** | **覆盖，不增长** |
+
+**判据两问，第二问才是读数。**
+
+| 问 | 判据 |
+| --- | --- |
+| SOURCE | 生产者是否**仍从解释器**推出 tag |
+| ACTUAL | 现存 `.whl` 是否带**这个**解释器的 tag |
+
+**第二问是本轮的核心**：一个**别的 Python 版本**留下的 wheel，会带着这个解释器**永远无法重新生成**的 tag —— **它不会被覆盖，只会躺在那里**。那是这条界唯一真实的失效形态，而只有「按当前环境重算名字再比对」才能看见它。
+
+**变异验证（三个，全咬）。**
+
+| 变异 | 期望 | 实测 |
+| --- | --- | --- |
+| 造一个 `cp311` 的 wheel | 报过期并点名 | `STALE-OR-UNREADABLE\|artifact(s) name a tag this interpreter cannot regenerate: inimerse-0.5.2-cp311-cp311-…whl`，**rc=1** |
+| 把 `sys.version_info[:2]` 改成 `3, 11` | 生产者不再从解释器推导 | `the producer no longer derives its tag from the interpreter`，**rc=1** |
+| 让 `env_derived_names` 不读生产者 | 自检两条红 | `RED …derives its tag…` + `RED …HARDCODES…` |
+
+**第二行第一次没咬，而那一次是本轮最值得记的。** 我最初的正则只匹配 `cp = "cp%d%d" % (major, minor)` 这个**形状**，而 `major, minor = 3, 11` 之后那一行**一字未变** ⇒ 读数绿着，名字却已经完全不是环境的函数。**一个只匹配形状的正则，测的是那一行长什么样，不是那个数从哪来。** 修正后的模式把 `major, minor = sys.version_info[:2]` 与那一行**串在同一个模式里**（`[\s\S]{0,200}?` 连接），于是把来源本身变成了判据的一部分。
+
+**第三行也有一次教训**：那条自检对照第一次失败，因为 `env_derived_names()` 从 `REPO_ROOT` 读生产者，而 fixture 的生产者在 fixture 里 —— 它读的是**真仓库里那个不存在的 `tools/prod.py`**，于是报「不可读」而不是测它想测的事。**一个把根写死在模块里的读取器，需要一个能移动的根才测得了。**
+
+**自检 15 → 17 条**，两条新的各测一侧：**从解释器推导的生产者必须被接受**、**把 tag 硬编码的生产者必须不被接受**。
+
+**计数。** `build_orphans_regression` 的钉加上「1 environment-derived name director(y/ies); 0 whose producer could not be read」；`build_orphans_selfcheck` 的 `cases=15` → **17**。**未新增 CTest**，`EXP_CTEST` 与 `recon.ctest-count` 保持 **280**。
+
+**诚实边界。** ①**这条判据只覆盖 `.whl`**：`build/bridge/` 里还有 `InimerseBridge.jar`、`libinimerse_bridge.so`、`inimerse.cpython-314-x86_64-linux-gnu.so` 三个，它们的名字**也**由环境决定（后两个带 ABI tag），但本轮**只对 `.whl` 做了 ACTUAL 检查**；另外两个若被别的环境留下，看不见。②**`sysconfig.get_platform()` 之外的环境量没有建模**：一个用不同 `--target` 或不同 libc 构建的 wheel 可能带同一个 `plat` 字符串，而它不可互换。③**「生产者仍从解释器推导」是读源码的正则**：它证明那一行存在且相邻，**不证明它在运行时被走到**（一个提早在别处赋值的 `cp` 会让它失效而读数仍绿）。④**`build/bridge/` 的四个文件我一个也没跑**：本轮判的是**名字**，不是**产物可用**。
