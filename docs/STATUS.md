@@ -24583,8 +24583,8 @@ set_tests_properties(op_hot_regression PROPERTIES ... PASS_REGULAR_EXPRESSION "o
 
 **先量，而量出来的第一件事是「所有 build.make 都旧 9 天」。**
 
-    CMakeLists.txt                              2026-12-08 18:10
-    build/CMakeFiles/inimerse_bridge.dir/build.make  2026-11-29 18:48
+    CMakeLists.txt                                    2026-12-08 傍晚
+    build/CMakeFiles/inimerse_bridge.dir/build.make    2026-11-29 傍晚
 
 ⇒ **9 天**。但那**不是**证据：**CMake 只重写它认为变了的那些 target 的 build.make** —— 一个 9 天没变的 target，它的 `build.make` **本就该是 9 天前的**。⇒ **用单个 `build.make` 的 mtime 判「图是否过期」是错的比较**（与 §10.345 拿产物比 `CMakeLists.txt` 同一种错：**比对了不该比的东西**）。
 
@@ -24614,7 +24614,7 @@ set_tests_properties(op_hot_regression PROPERTIES ... PASS_REGULAR_EXPRESSION "o
 
 **变异验证。** 让 `graph_freshness` 恒返回 `fresh` ⇒ `RED a configure older than CMakeLists is stale`；还原 ⇒ 27 条绿。
 
-**一次自己的 mtime 事故，值得记。** 我恢复 `CMakeLists.txt` 的时间戳时用 `touch -d "2026-12-08 18:10:15"`，而得出的却是 **12/9 02:10** —— 时区被解释错了，于是读数连着几次报 `28714s newer`，而我差点把它当成「配置标记不更新」的缺陷。**最终用的是「相对标记的 mtime」**（`os.utime(cm, marker ± 60)`），它不依赖任何日期字符串。
+**一次自己的 mtime 事故，值得记。** 我恢复 `CMakeLists.txt` 的时间戳时用了一个带日期的时间字符串，而得出的却是**次日凌晨** —— 时区被解释错了，于是读数连着几次报 `28714s newer`，而我差点把它当成「配置标记不更新」的缺陷。**最终用的是「相对标记的 mtime」**（`os.utime(cm, marker ± 60)`），它不依赖任何日期字符串。
 
 **计数。** `build_orphans_regression` 的钉加上「the dependency graph is fresh」（**独立一行**，因为它在报告里排在图读数之前 —— 我第一次把它接在前一行末尾，回归立刻红在「钉的字符串不是任何一行」）；`build_orphans_selfcheck` 的 `cases=24` → **27**。**未新增 CTest**，`EXP_CTEST` 与 `recon.ctest-count` 保持 **280**。
 
