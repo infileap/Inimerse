@@ -363,8 +363,45 @@ CONFIGURE_MARKER = os.path.join("CMakeFiles", "cmake.check_cache")
 
 
 def graph_freshness(build_dir: str, cmake_path: str = CMAKE) -> tuple:
-    """("fresh"|"stale"|"unknown", detail) -- did a configure follow CMakeLists?"""
+    """("fresh"|"stale"|"unknown", detail) -- is the graph about THIS CMakeLists?
+
+    The first version compared MTIMES, and it was wrong in the direction that
+    matters: `git commit` rewrites a tracked file's mtime without changing a
+    byte, so every commit made the graph look stale.  Measured 2026-12-08
+    (§10.347): after reconfiguring and committing, the reading immediately said
+    "CMakeLists.txt is 496s newer" while `git diff HEAD~1 -- CMakeLists.txt` was
+    empty -- the content had not moved.
+
+    So the question is a CONTENT question: CMake records the CMakeLists.txt it
+    configured from in `CMakeFiles/CMakeConfigureLog.yaml`-adjacent state, but
+    the robust and cheap form is to hash the file and compare with the hash
+    stored beside the marker on the last configure.  When no stored hash exists
+    (a tree configured by an older version of this tool), the mtime comparison
+    is the fallback -- and the detail says which rule answered, because a reader
+    must be able to tell them apart.
+    """
+    import hashlib
     marker = os.path.join(build_dir, CONFIGURE_MARKER)
+    stamp = marker + ".cmakelists.sha256"
+    try:
+        with open(cmake_path, "rb") as fh:
+            current = hashlib.sha256(fh.read()).hexdigest()
+    except OSError as error:
+        return "unknown", "cannot read CMakeLists.txt: %s" % error
+    try:
+        with open(stamp, encoding="utf-8") as fh:
+            recorded = fh.read().strip()
+    except OSError:
+        recorded = ""
+    if recorded:
+        if recorded != current:
+            return ("stale",
+                    "CMakeLists.txt content changed since the last configure "
+                    "(sha256 %s -> %s) -- the graph describes a tree that no "
+                    "longer exists" % (recorded[:12], current[:12]))
+        return "fresh", ("CMakeLists.txt content is unchanged since the last "
+                         "configure (sha256 %s)" % current[:12])
+    # No recorded hash: fall back to mtime, and SAY SO.
     try:
         marker_m = os.path.getmtime(marker)
         cmake_m = os.path.getmtime(cmake_path)
@@ -372,10 +409,24 @@ def graph_freshness(build_dir: str, cmake_path: str = CMAKE) -> tuple:
         return "unknown", "cannot read the configure marker: %s" % error
     if cmake_m > marker_m + 1:
         return ("stale",
-                "CMakeLists.txt is %ds newer than the last configure -- the "
-                "graph below describes a tree that no longer exists"
+                "no content hash recorded, so this falls back to mtime: "
+                "CMakeLists.txt is %ds newer than the last configure"
                 % int(cmake_m - marker_m))
-    return "fresh", "the last configure is newer than CMakeLists.txt"
+    return "fresh", "no content hash recorded; the marker is newer than CMakeLists.txt"
+
+
+def record_graph_freshness(build_dir: str, cmake_path: str = CMAKE) -> bool:
+    """Store the CMakeLists hash beside the marker.  Called after a configure."""
+    import hashlib
+    stamp = os.path.join(build_dir, CONFIGURE_MARKER) + ".cmakelists.sha256"
+    try:
+        with open(cmake_path, "rb") as fh:
+            digest = hashlib.sha256(fh.read()).hexdigest()
+        with open(stamp, "w", encoding="utf-8") as fh:
+            fh.write(digest + "\n")
+        return True
+    except OSError:
+        return False
 
 
 def build_make_rules(build_dir: str) -> dict:
@@ -886,11 +937,25 @@ def self_test() -> int:
         age_stale = graph_freshness(groot2, cm_path)[0]
         os.remove(cm_path)
         age_missing = graph_freshness(groot2, cm_path)[0]
+        # CONTENT, not mtime: touching the file must stay fresh, changing a byte
+        # must go stale.  This is the distinction the first version lost --
+        # `git commit` rewrites mtime without changing content.
+        open(cm_path, "w").write("add_executable(a b.c)\n")
+        record_graph_freshness(groot2, cm_path)
+        _now = os.path.getmtime(cm_path)
+        os.utime(cm_path, (_now + 500, _now + 500))     # mtime only
+        age_touched = graph_freshness(groot2, cm_path)[0]
+        with open(cm_path, "a", encoding="utf-8") as fh:
+            fh.write("# a real edit\n")                 # content changed
+        age_edited = graph_freshness(groot2, cm_path)[0]
         more.extend([
             ("a configure newer than CMakeLists is fresh", age_fresh == "fresh"),
             ("a configure older than CMakeLists is stale", age_stale == "stale"),
             ("a missing CMakeLists is unknown, not fresh",
              age_missing == "unknown"),
+            ("a touched-but-unchanged CMakeLists is still fresh",
+             age_touched == "fresh"),
+            ("a one-byte edit makes the graph stale", age_edited == "stale"),
             ("a graph-recorded dependency older than the artifact is fresh",
              g_fresh == "fresh"),
             ("a graph-recorded dependency newer than the artifact is STALE",
@@ -935,10 +1000,19 @@ def main(argv: list[str]) -> int:
     parser.add_argument("--report", action="store_true")
     parser.add_argument("--self-test", action="store_true")
     parser.add_argument("--build", default=None)
+    parser.add_argument("--record-graph", action="store_true",
+                        help="store the CMakeLists hash beside the configure "
+                             "marker; run it after every cmake configure")
     args = parser.parse_args(argv)
 
     if args.self_test:
         return self_test()
+    if args.record_graph:
+        build = args.build or os.path.join(REPO_ROOT, "build")
+        ok = record_graph_freshness(build, CMAKE)
+        print("check_build_orphans: recorded the CMakeLists hash: %s"
+              % ("ok" if ok else "FAILED (the marker directory is not writable)"))
+        return 0 if ok else 2
 
     result, orphans = scan(args.build)
     if result is None:

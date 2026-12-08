@@ -24616,6 +24616,17 @@ set_tests_properties(op_hot_regression PROPERTIES ... PASS_REGULAR_EXPRESSION "o
 
 **一次自己的 mtime 事故，值得记。** 我恢复 `CMakeLists.txt` 的时间戳时用了一个带日期的时间字符串，而得出的却是**次日凌晨** —— 时区被解释错了，于是读数连着几次报 `28714s newer`，而我差点把它当成「配置标记不更新」的缺陷。**最终用的是「相对标记的 mtime」**（`os.utime(cm, marker ± 60)`），它不依赖任何日期字符串。
 
-**计数。** `build_orphans_regression` 的钉加上「the dependency graph is fresh」（**独立一行**，因为它在报告里排在图读数之前 —— 我第一次把它接在前一行末尾，回归立刻红在「钉的字符串不是任何一行」）；`build_orphans_selfcheck` 的 `cases=24` → **27**。**未新增 CTest**，`EXP_CTEST` 与 `recon.ctest-count` 保持 **280**。
+**但第一次的判据用了 mtime，而它在最重要的方向上错了。** `git commit` **会重写被跟踪文件的 mtime 而不改一个字节**，于是**每一次提交都让图看起来过期**。实测：重配并提交之后，读数立刻说「CMakeLists.txt is 496s newer」，而 `git diff HEAD~1 -- CMakeLists.txt` **是空的** —— 内容根本没动。⇒ **判据换成内容哈希**：配置时把 `CMakeLists.txt` 的 sha256 存在标记旁边（`--record-graph`），之后比的是**内容**。
+
+**两个方向的区分被实测证明**（这是我第一版做不到的）：
+
+| 动作 | 读数 | rc |
+| --- | --- | --- |
+| 只 `touch`（等同 commit 的效果） | **fresh**（`content is unchanged … sha256 332d1b26…`） | 0 |
+| 真加一行（不重配） | **stale**（`content changed … 332d1b26… -> 8bb8e6c3…`） | **1** |
+
+**没有存哈希的树回退到 mtime，而回退本身写进读数**（`no content hash recorded, so this falls back to mtime`）—— 一个读者必须能分清这两条规则哪一条在回答。
+
+**计数。** `build_orphans_regression` 的钉加上「the dependency graph is fresh」（**独立一行**，因为它在报告里排在图读数之前 —— 我第一次把它接在前一行末尾，回归立刻红在「钉的字符串不是任何一行」）；`build_orphans_selfcheck` 的 `cases=24` → **29**（含两条专测「mtime 变了但内容没变」与「内容变了」的对照）。**未新增 CTest**，`EXP_CTEST` 与 `recon.ctest-count` 保持 **280**。
 
 **诚实边界。** ①**这条判据只回答「重配过没有」，不回答「图对不对」**：一次重配可以留下一个**仍然错误**的图（例如 CMakeLists 里一个 `if()` 分支在这台机器上没进去），而那在这条读数下与正确的图**不可区分**。②**`cmake.check_cache` 的职责是从它自己的首行读来的**，不是从 CMake 文档：如果某个版本不再写这个文件，读数会变 `unknown`（红），**而红的原因会是「这个约定变了」**。③**1 秒的余量**与 §10.345 那个同源，都是拍的。④**图形的「新鲜」与「正确」之间还有一个未量的空间**：本轮没有把图的**内容**与 `CMakeLists.txt` 的**声明**逐条比对 —— 那是另一个判据，而 §10.342 的枚举判据只比了一个目录名。
