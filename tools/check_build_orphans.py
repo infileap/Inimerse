@@ -401,22 +401,34 @@ def graph_freshness(build_dir: str, cmake_path: str = CMAKE) -> tuple:
                     "longer exists" % (recorded[:12], current[:12]))
         return "fresh", ("CMakeLists.txt content is unchanged since the last "
                          "configure (sha256 %s)" % current[:12])
-    # No recorded hash: fall back to mtime, and SAY SO.
-    try:
-        marker_m = os.path.getmtime(marker)
-        cmake_m = os.path.getmtime(cmake_path)
-    except OSError as error:
-        return "unknown", "cannot read the configure marker: %s" % error
-    if cmake_m > marker_m + 1:
-        return ("stale",
-                "no content hash recorded, so this falls back to mtime: "
-                "CMakeLists.txt is %ds newer than the last configure"
-                % int(cmake_m - marker_m))
-    return "fresh", "no content hash recorded; the marker is newer than CMakeLists.txt"
+    # No recorded hash.  This used to fall back to mtime and report "fresh"
+    # whenever the marker happened to be newer -- measured 2026-12-08 (§10.348),
+    # deleting the record file produced exactly that: "no content hash
+    # recorded; the marker is newer than CMakeLists.txt", fresh, rc=0.  So if
+    # CMake ever stopped writing the record, the criterion would silently
+    # degrade from a content question back to a timestamp question and keep
+    # saying fresh.  A reading that cannot see what it grades does not get to
+    # pass: the absence is reported as unknown, which reddens.
+    return ("unknown",
+            "no configure-time record of CMakeLists.txt (%s is missing or "
+            "empty) -- CMakeLists.txt is supposed to write it with "
+            "file(SHA256) on every configure, so its absence means the "
+            "configure wrote nothing and this criterion cannot grade the graph"
+            % os.path.basename(stamp))
 
 
 def record_graph_freshness(build_dir: str, cmake_path: str = CMAKE) -> bool:
-    """Store the CMakeLists hash beside the marker.  Called after a configure."""
+    """Store the CMakeLists hash beside the marker.
+
+    CMakeLists.txt does this itself now, on every configure, with file(SHA256)
+    plus file(WRITE).  This function survives as the fixture builder for the
+    self-check: a test that had to run a full cmake to get a record could not
+    exercise the fresh/stale/absent branches cheaply, and it is also what makes
+    the "CMake stopped writing the record" case testable at all.
+
+    There is deliberately NO command-line entry point: an entry point is a step
+    a human must remember, and §10.347 measured what that produces.
+    """
     import hashlib
     stamp = os.path.join(build_dir, CONFIGURE_MARKER) + ".cmakelists.sha256"
     try:
@@ -930,11 +942,18 @@ def self_test() -> int:
         mk_path = os.path.join(groot2, "CMakeFiles", "cmake.check_cache")
         open(cm_path, "w").close()
         open(mk_path, "w").close()
+        # Three branches of the CONTENT rule.  The mtime fallback that stood
+        # here is gone: §10.348 measured it answering "fresh" whenever the
+        # marker happened to be newer, so a configure that stopped writing the
+        # record would have degraded the criterion silently.
         _cm_m = os.path.getmtime(cm_path)
         os.utime(mk_path, (_cm_m + 60, _cm_m + 60))
-        age_fresh = graph_freshness(groot2, cm_path)[0]
+        age_norecord = graph_freshness(groot2, cm_path)[0]   # no record at all
+        record_graph_freshness(groot2, cm_path)
+        age_fresh = graph_freshness(groot2, cm_path)[0]      # record matches
         os.utime(mk_path, (_cm_m - 60, _cm_m - 60))
-        age_stale = graph_freshness(groot2, cm_path)[0]
+        age_fresh_oldmtime = graph_freshness(groot2, cm_path)[0]
+        os.utime(mk_path, (_cm_m + 60, _cm_m + 60))
         os.remove(cm_path)
         age_missing = graph_freshness(groot2, cm_path)[0]
         # CONTENT, not mtime: touching the file must stay fresh, changing a byte
@@ -949,8 +968,16 @@ def self_test() -> int:
             fh.write("# a real edit\n")                 # content changed
         age_edited = graph_freshness(groot2, cm_path)[0]
         more.extend([
-            ("a configure newer than CMakeLists is fresh", age_fresh == "fresh"),
-            ("a configure older than CMakeLists is stale", age_stale == "stale"),
+            ("a matching configure record is fresh", age_fresh == "fresh"),
+            # The mtime of the marker must not decide this: a correct record
+            # with an old marker is still fresh, which is exactly what git
+            # commit produces on every run.
+            ("an old marker does not override a matching record",
+             age_fresh_oldmtime == "fresh"),
+            # No record is NOT a licence to fall back to mtime -- it is the
+            # criterion saying it cannot grade the graph.
+            ("no configure record is unknown, never fresh",
+             age_norecord == "unknown"),
             ("a missing CMakeLists is unknown, not fresh",
              age_missing == "unknown"),
             ("a touched-but-unchanged CMakeLists is still fresh",
@@ -1000,19 +1027,10 @@ def main(argv: list[str]) -> int:
     parser.add_argument("--report", action="store_true")
     parser.add_argument("--self-test", action="store_true")
     parser.add_argument("--build", default=None)
-    parser.add_argument("--record-graph", action="store_true",
-                        help="store the CMakeLists hash beside the configure "
-                             "marker; run it after every cmake configure")
     args = parser.parse_args(argv)
 
     if args.self_test:
         return self_test()
-    if args.record_graph:
-        build = args.build or os.path.join(REPO_ROOT, "build")
-        ok = record_graph_freshness(build, CMAKE)
-        print("check_build_orphans: recorded the CMakeLists hash: %s"
-              % ("ok" if ok else "FAILED (the marker directory is not writable)"))
-        return 0 if ok else 2
 
     result, orphans = scan(args.build)
     if result is None:
@@ -1091,6 +1109,9 @@ def main(argv: list[str]) -> int:
     # splits a --shape value on `;` (CMake list semantics) and this line is
     # pinned character by character.  Measured 2026-12-08: adding a `;` to the
     # pin turned it into two clauses and the regression reddened on clause 13.
+    # Anything that is not an explicit "fresh" reddens: "unknown" means the
+    # criterion could not grade the graph at all, and §10.348 measured that the
+    # old form let exactly that case through with rc=0.
     print("check_build_orphans: the dependency graph is %s" % graph_age)
     print("check_build_orphans: %d artifact(s) compared against CMake's OWN "
           "dependency graph. %d stale" % (len(graph_rows), len(graph_bad)))
@@ -1099,7 +1120,7 @@ def main(argv: list[str]) -> int:
               "measured (docs/STATUS.md 10.293)", file=sys.stderr)
         return 2
     return 1 if (orphans or over or enum_over or env_bad or stale_bad
-                  or graph_bad or graph_age == "stale") else 0
+                  or graph_bad or graph_age != "fresh") else 0
 
 
 if __name__ == "__main__":

@@ -1911,7 +1911,7 @@ add_test(NAME build_orphans_regression
          COMMAND ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/gated_run.py --shape "check_build_orphans: [0-9]+ top-level entr\\(y/ies\\); [0-9]+ declared target\\(s\\), [0-9]+ cmake-configured, [0-9]+ cmake-MAKE_DIRECTORY, [0-9]+ exempt, 0 ORPHAN; [0-9]+ file\\(s\\) below the top level, 0 of them under an ORPHAN; 3 watched growth director\\(y/ies\\); 0 over their bound; 1 enum-bounded director\\(y/ies\\); 0 with an unlisted child; 1 environment-derived name director\\(y/ies\\); 0 whose producer could not be read; 2 artifact\\(s\\) compared against CMake's OWN dependency graph. 0 stale; the dependency graph is fresh" --exit 0 -- ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/check_build_orphans.py)
 set_tests_properties(build_orphans_regression PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR} TIMEOUT 120 LABELS "tools;regression;hygiene")
 add_test(NAME build_orphans_selfcheck
-         COMMAND ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/gated_run.py --shape "BUILD-ORPHAN-SELFTEST-VERDICT\\|cases=29\\|red=0\\|verdict=PASS" --exit 0 -- ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/check_build_orphans.py --self-test)
+         COMMAND ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/gated_run.py --shape "BUILD-ORPHAN-SELFTEST-VERDICT\\|cases=30\\|red=0\\|verdict=PASS" --exit 0 -- ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/check_build_orphans.py --self-test)
 set_tests_properties(build_orphans_selfcheck PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR} TIMEOUT 120 LABELS "tools;regression;hygiene")
 add_test(NAME mir_access_selftest
          COMMAND ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/gated_run.py --shape "MIR-ACCESS-SELFTEST-VERDICT\\|cases=7\\|red=0\\|verdict=PASS" --exit 0 -- ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/mir_access_probe.py --self-test)
@@ -2637,3 +2637,17 @@ set_tests_properties(census_populations_regression PROPERTIES WORKING_DIRECTORY 
 add_test(NAME census_populations_selfcheck
          COMMAND ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/gated_run.py --shape "check_census_populations --self-test: ok \\(10 cases\\)" --exit 0 -- ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/check_census_populations.py --self-test)
 set_tests_properties(census_populations_selfcheck PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR} TIMEOUT 120 LABELS "docs;regression")
+
+# Record the CMakeLists.txt this configure read, so a later reading can tell
+# whether the dependency graph it inspects came from THESE bytes.
+#
+# Why this is not a separate step a human must remember (§10.347's bound): the
+# first version had people run check_build_orphans.py --record-graph after every
+# cmake.  A convention nobody can enforce is not a criterion -- a configure that
+# skipped it left a stale hash behind and the reading reported "stale" about a
+# tree that was fine, which is noise that teaches people to ignore the reading.
+# Having CMake write the record itself makes it impossible for a configure not
+# to record one.
+file(SHA256 "${CMAKE_SOURCE_DIR}/CMakeLists.txt" INIMERSE_CMAKE_SHA256)
+file(WRITE "${CMAKE_BINARY_DIR}/CMakeFiles/cmake.check_cache.cmakelists.sha256"
+     "${INIMERSE_CMAKE_SHA256}\n")

@@ -24630,3 +24630,49 @@ set_tests_properties(op_hot_regression PROPERTIES ... PASS_REGULAR_EXPRESSION "o
 **计数。** `build_orphans_regression` 的钉加上「the dependency graph is fresh」（**独立一行**，因为它在报告里排在图读数之前 —— 我第一次把它接在前一行末尾，回归立刻红在「钉的字符串不是任何一行」）；`build_orphans_selfcheck` 的 `cases=24` → **29**（含两条专测「mtime 变了但内容没变」与「内容变了」的对照）。**未新增 CTest**，`EXP_CTEST` 与 `recon.ctest-count` 保持 **280**。
 
 **诚实边界。** ①**这条判据只回答「重配过没有」，不回答「图对不对」**：一次重配可以留下一个**仍然错误**的图（例如 CMakeLists 里一个 `if()` 分支在这台机器上没进去），而那在这条读数下与正确的图**不可区分**。②**`cmake.check_cache` 的职责是从它自己的首行读来的**，不是从 CMake 文档：如果某个版本不再写这个文件，读数会变 `unknown`（红），**而红的原因会是「这个约定变了」**。③**1 秒的余量**与 §10.345 那个同源，都是拍的。④**图形的「新鲜」与「正确」之间还有一个未量的空间**：本轮没有把图的**内容**与 `CMakeLists.txt` 的**声明**逐条比对 —— 那是另一个判据，而 §10.342 的枚举判据只比了一个目录名。
+
+### 10.348 一个必须人记住的步骤不是判据：让配置自己写记录
+
+**起点**：§10.347 的诚实边界③：「**`--record-graph` 是 cmake 之后的一个独立步骤**：配置了却没人跟着跑它，会留着旧哈希 ⇒ 报 **stale（吵）而不是 fresh（危险）**——方向是安全的那一侧，**但人得知道要跑它**。」本轮去把这个「人得知道」拿掉。
+
+**为什么「安全方向」不够。** 一条**会持续误报**的判据，教出来的是**忽略它**。而 `tools/gate.sh:217` 里跑的 `cmake -S ... -B ...` 之后**没有任何东西**在记哈希 ⇒ 每一次门禁配置都会把一个「陈旧记录」留在树上，于是**下一次读数对一棵好树报 stale**[obs: HEAD]。
+
+**让 CMake 自己写。** 3.20 的 `file(SHA256 ...)` 在**配置阶段**就能算：
+
+    file(SHA256 "${CMAKE_SOURCE_DIR}/CMakeLists.txt" INIMERSE_CMAKE_SHA256)
+    file(WRITE "${CMAKE_BINARY_DIR}/CMakeFiles/cmake.check_cache.cmakelists.sha256"
+         "${INIMERSE_CMAKE_SHA256}\n")
+
+⇒ **一次配置不可能不留下记录**，因为它就是配置的一部分。`--record-graph` 这个 CLI 入口**删掉了**；`record_graph_freshness()` 留着，**只作为自检的 fixture 构造器**（要测「记录在/不在/不匹配」三条分支，跑一次完整的 cmake 太贵），函数注释里写明了这一点。
+
+**然后量到一个更该修的：记录缺失时那条回退是危险的。**
+
+    rm build/CMakeFiles/cmake.check_cache.cmakelists.sha256
+    → BUILD-GRAPH-AGE|fresh|no content hash recorded; the marker is newer than CMakeLists.txt
+    → rc=0
+
+**「记录不见了」被读成了「一切正常」。** 那正是我在 §10.347 里给它找的借口（「回退到 mtime 且说明」）—— 而**说明**救不了它：一次配置若**停止写记录**（CMake 版本变了、`file(WRITE)` 那行被误删、某个分支没进去），判据就**从内容问题悄悄退化成时间戳问题，同时继续报 fresh**。⇒ **看不见自己在评什么，就不许通过**：改为 `unknown`，并把 `unknown` 并入退出码（`graph_age != "fresh"` ⇒ rc=1）。
+
+**三个方向实测。**
+
+| 状态 | 读数 | rc |
+| --- | --- | --- |
+| 记录匹配 | `fresh`（`content is unchanged … sha256 f4257dc9…`） | 0 |
+| 真改内容不重配 | `stale`（印出 `hash -> hash`） | **1** |
+| **记录文件缺失** | **`unknown`**（说清「配置本该写它而现在没有」） | **1** |
+
+**自检 29 → 30 条**，三条新的各测一侧：**记录匹配 ⇒ fresh**、**标记虽旧但记录匹配 ⇒ 仍 fresh**（这正是 `git commit` 每次造成的形状，而旧版的 mtime 规则会在这一格说谎）、**没有记录 ⇒ unknown，绝不是 fresh**。
+
+**变异验证。**
+
+| 变异 | 期望 | 实测 |
+| --- | --- | --- |
+| 忽略记录内容、只看 mtime | 匹配与「旧标记」两条红 | `RED a matching configure record is fresh` + `RED an old marker does not override a matching record` |
+| 缺记录时回退成 fresh（旧行为） | 「没有记录」一条红 | `RED no configure record is unknown, never fresh` |
+| 还原 | 30 条绿 | — |
+
+**一次自己的事故，值得记。** 我在验证「真改内容」时用 `git checkout -- CMakeLists.txt` 还原，结果**把还没提交的 `file(SHA256 ...)` 那段一起冲掉了** —— 于是紧接着的「重配后应 fresh」报了 `stale`，而我先以为判据坏了。**恢复到的从来不是「我改之前」，而是「上一次提交」。**
+
+**计数。** `build_orphans_regression` 的钉不变；`build_orphans_selfcheck` 的 `cases=29` → **30**。**未新增 CTest**，`EXP_CTEST` 与 `recon.ctest-count` 保持 **280**。
+
+**诚实边界。** ①**`file(SHA256)` 读的是配置开始时的文件**：一次配置若在它**之后**那几百毫秒里文件被改，记录的就是**它读到的**那份，而那与「配置所用的」是同一个字节流 —— 这一格是**对的**，但如果有人用 `--check-system-vars` 之类绕过，不在本判据里。②**记录仍然活在 `build/` 里**：删掉整个 build 目录，读数变 `unknown`（红）—— 正确的方向，但**它不知道「从没配置过」与「configure 忘了写」的区别**，两者都报同一句。③**`record_graph_freshness()` 现在没有生产调用者**：它只为自检活着，所以**一个删掉它的重构会让 3 条对照消失**，而那不会让别的判据变红。④**本条仍只回答「这是不是被配置的那份 CMakeLists」**，不回答「图对不对」——与 §10.347 的边界①同一条，本轮没有推进它。
