@@ -24521,3 +24521,58 @@ set_tests_properties(op_hot_regression PROPERTIES ... PASS_REGULAR_EXPRESSION "o
 **计数。** `build_orphans_regression` 的钉加上「2 artifact(s) compared against their own sources; 0 stale」；`build_orphans_selfcheck` 的 `cases=20` → **22**。**未新增 CTest**，`EXP_CTEST` 与 `recon.ctest-count` 保持 **280**。
 
 **诚实边界。** ①**这条判据只覆盖两个产物**：`inimerse.cpython-314-….so` 与 `libinimerse_bridge.so` 共用同一个生成头，但**它自己没有被单独比过** —— 一个只有它陈旧的情形看不见。②**比的是 mtime，不是内容**：`touch` 过的文件、从 tar 解出来的文件、以及一个内容变了但 mtime 被保留的构建，都能让这条读数说谎。**mtime 是「构建系统有没有跑过」的代理，不是「字节对不对」的证明。** ③**1 秒的余量是拍的**：一个在同一秒内完成的构建可能被误判成新鲜（或陈旧）。这个数没有依据，只是它能跑。④**`SOURCE_PAIRS` 是手写的源列表**：一个新源文件加进某个构建目标而没人把它写进这张表，它就**不在比较范围内** —— 那与 §10.338 的豁免表同一种脆弱性，只是方向相反（那张表管「多出来的」，这张管「该比却没比」）。
+
+### 10.346 手写的源列表漏了 56 个：CMake 自己的依赖图里有 58 个
+
+**起点**：§10.345 的诚实边界④：「**`SOURCE_PAIRS` 是手写的源列表**：一个新源文件加进某个构建目标而没人把它写进这张表，它就**不在比较范围内**」。本轮用 **CMake 自己的依赖图**替代它。
+
+**先量两者差多少，而差得比我预想的多。**
+
+    我对 libinimerse_bridge.so 手写了 3 项源
+    CMake 的 build.make 说它依赖 58 个 .o
+
+⇒ **我漏了 56 个。** 而那不是无关的 56 个：`src/vm/vm.c`、`src/compiler/compiler.c`、整个 `inimerse_engine` 的对象集**都被链进这个 `.so`**。**任何一个变了，`.so` 就陈旧，而我的手写列表看不见。**
+
+**依赖图在哪，以及它为什么不可能是过期的。** `build/CMakeFiles/*/dir/build.make` 里逐行写着 `target: dep`。**这份文件是构建自己写的** ⇒ 它与构建**不可能漂开**，而手写列表会。
+
+两种依赖形态，追一层：
+
+    bridge/InimerseBridge.jar: bindings/java/classes/javac.stamp
+      bindings/java/classes/javac.stamp: bindings/java/InimerseBridge.java
+                                          /home/…/src/bridge/InimerseBridgeMain.java
+    bridge/libinimerse_bridge.so: CMakeFiles/inimerse_bridge.dir/src/bridge/bridge_abi.c.o
+                                  … 57 more .o
+
+⇒ **`.jar` 要追一层 stamp；`.so` 的依赖是 `.o`，要把它还原成 `.c`。** 两条路径的**相对基准不同**，这是本轮踩到的一个坑（见下）。
+
+**读数（两条都 fresh）。**
+
+    BUILD-GRAPH-STALE|bridge/InimerseBridge.jar|fresh|2 dep(s), newest source bindings/java/InimerseBridge.java
+    BUILD-GRAPH-STALE|bridge/libinimerse_bridge.so|fresh|58 dep(s), newest source src/bridge/bridge_jni.c
+    … 2 artifact(s) compared against CMake's OWN dependency graph. 0 stale
+
+**决定性验证：手写列表看不见、依赖图看得见的那一处。**
+
+    touch -d "+1 hour" src/vm/vm.c
+    → BUILD-GRAPH-STALE|bridge/libinimerse_bridge.so|STALE|newer source src/vm/vm.c by 4185s (graph has 58 dep(s))
+    → rc=1
+
+**`src/vm/vm.c` 不在我手写的那 3 项里**，所以旧判据对这次改动完全沉默。**这就是把「该比却没比」变成不可能的全部价值。**
+
+**路径基准的坑，以及它怎么暴露的。** 我第一版只对 `REPO_ROOT` 解析相对路径，于是 `.jar` 报 `no sources exist` —— 而 `bindings/java/InimerseBridge.java` **就在 `build/` 下面**，因为 `build.make` 在 `build/` 里、它写的相对路径**以 `build/` 为基准**。而 `.o` 还原出来的 `src/vm/vm.c` **以仓库根为基准**。⇒ **同一份文件里两种基准**，所以候选顺序是「仓库根 → build → 原样」，三个都试。
+
+**自检 22 → 24 条**，两条新的用受控时钟各测一侧：**图里的依赖比产物旧 ⇒ fresh**、**比产物新 ⇒ STALE**。
+
+**变异验证。**
+
+| 变异 | 期望 | 实测 |
+| --- | --- | --- |
+| `src/vm/vm.c` 改成比 `.so` 新 | STALE 且点名 | `newer source src/vm/vm.c by 4185s (graph has 58 dep(s))`，**rc=1** |
+| 让 `graph_staleness` 忽略 `.o` 依赖 | 自检两条红 | `RED a graph-recorded dependency older…is fresh` + `…newer…is STALE` |
+| 还原 | 2 fresh、24 条绿 | — |
+
+**钉住这行时踩到一个 `gated_run` 的语义坑。** `--shape` 的值**按 `;` 切成子句**（CMake 列表语义），所以我把两条读数用 `;` 连起来钉时，子句数从 5 变成 **13**，回归红在「13 条里第 12 条没匹配」。⇒ **那条读数末尾的分号改成了句号**，工具里也加了注释说明**为什么**是句号。
+
+**计数。** `build_orphans_regression` 的钉加上「2 artifact(s) compared against CMake's OWN dependency graph. 0 stale」；`build_orphans_selfcheck` 的 `cases=22` → **24**。**未新增 CTest**，`EXP_CTEST` 与 `recon.ctest-count` 保持 **280**。
+
+**诚实边界。** ①**手写列表没有删，两条读数并存**：手写的跑了「源 → 产物」，图驱动的跑了同一件事但覆盖面大得多；**我没有把旧的删掉**，因为它们是两个独立的证据，而删掉其中一个会让「两把尺子一致」这件事失去证据。（代价是报告多一行。）②**只钉了两个产物**：`GRAPH_TARGETS` 是手写的名字列表 —— **同一个脆弱性换了个位置**：一个新增的产物若没人把它写进这张表，它就不在图上被比。③**依赖图是「上一次 configure 的」**：它由 CMake 生成，而 CMakeLists 改了没重配时，图是旧的 —— 本轮**没有**把这份图与 CMakeLists 的 mtime 挂钩。④**58 个依赖里 57 个来自 `inimerse_engine`**：这条判据实际上在说「整个引擎变了，`.so` 就该重建」，**那是对的但也很粗** —— 一个只改了注释的 `vm.c` 也会让它红。

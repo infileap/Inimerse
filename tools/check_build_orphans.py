@@ -348,6 +348,103 @@ SOURCE_PAIRS = {
 }
 
 
+def build_make_rules(build_dir: str) -> dict:
+    """{target: [deps]} read from CMake's own build.make files.
+
+    Why this replaces a hand-written source list (§10.345's bound (4)): measured
+    2026-12-08, the hand-written list for `libinimerse_bridge.so` named THREE
+    sources while CMake's graph names FIFTY-EIGHT -- the whole
+    `inimerse_engine` object set is linked into it.  A changed `src/vm/vm.c`
+    makes that .so stale and the hand list could not see it.  The graph is also
+    the one thing that cannot drift from the build, because the build wrote it.
+    """
+    rules = {}
+    pattern = os.path.join(build_dir, "CMakeFiles", "*.dir", "build.make")
+    import glob as _glob
+    for path in _glob.glob(pattern):
+        try:
+            with open(path, encoding="utf-8", errors="replace") as fh:
+                for line in fh:
+                    m = re.match(r"^([A-Za-z0-9_./-]+):\s+(\S+)\s*$", line)
+                    if m:
+                        rules.setdefault(m.group(1), []).append(m.group(2))
+        except OSError:
+            continue
+    return rules
+
+
+def source_of_object(dep: str) -> str:
+    """`CMakeFiles/X.dir/src/a/b.c.o` -> `src/a/b.c`."""
+    stripped = re.sub(r"^CMakeFiles/[^/]+\.dir/", "", dep)
+    return stripped[:-2] if stripped.endswith(".o") else stripped
+
+
+def graph_staleness(build_dir: str, targets, rules=None) -> list:
+    """[(target, verdict, detail)] using the BUILD's own dependency edges.
+
+    Follows one level of stamp indirection (`jar -> javac.stamp -> sources`),
+    because that is how CMake records a two-step custom command.
+    """
+    rules = rules if rules is not None else build_make_rules(build_dir)
+    out = []
+    for target in targets:
+        path = os.path.join(build_dir, target)
+        if not os.path.exists(path):
+            out.append((target, "absent", "no such artifact"))
+            continue
+        deps = rules.get(target, [])
+        if not deps:
+            out.append((target, "no-rule", "CMake recorded no edge for it"))
+            continue
+        sources, stamps = [], []
+        for dep in deps:
+            if dep.endswith(".o"):
+                sources.append(source_of_object(dep))
+            elif dep.endswith(".stamp"):
+                stamps.append(dep)
+            elif not dep.endswith((".make", ".ts", ".txt", ".a")):
+                sources.append(dep)
+        # one level of stamp indirection
+        for stamp in stamps:
+            for dep in rules.get(stamp, []):
+                clean = dep.lstrip("/").replace(REPO_ROOT + "/", "")
+                sources.append(clean)
+        present = []
+        for src in sources:
+            # build.make lives INSIDE build/, so a relative dependency is
+            # relative to build/ -- not to the repository root and not to the
+            # cwd.  Measured 2026-12-08: resolving `bindings/java/
+            # InimerseBridge.java` against the repo root reported the jar as
+            # "no sources exist" while the file was right there under build/.
+            # Three bases, and the ORDER matters because the two dependency
+            # shapes name paths from different roots (measured 2026-12-08):
+            #   an `.o` dep reduces to a REPO-relative source (`src/vm/vm.c`)
+            #   a stamp's dep is BUILD-relative (`bindings/java/X.java`)
+            # Trying only one base reported "no sources exist" for the other
+            # shape while the file was there.
+            for candidate in (os.path.join(REPO_ROOT, src),
+                              os.path.join(build_dir, src), src):
+                if os.path.exists(candidate):
+                    present.append((src, os.path.getmtime(candidate)))
+                    break
+        if not present:
+            out.append((target, "no-sources",
+                        "the graph names %d dep(s) and none exist on disk"
+                        % len(sources)))
+            continue
+        artifact_m = os.path.getmtime(path)
+        newest_src, newest_m = max(present, key=lambda x: x[1])
+        if newest_m > artifact_m + 1:
+            out.append((target, "STALE",
+                        "newer source %s by %ds (graph has %d dep(s))"
+                        % (newest_src, int(newest_m - artifact_m), len(sources))))
+        else:
+            out.append((target, "fresh",
+                        "%d dep(s) from CMake's graph, newest source %s"
+                        % (len(sources), newest_src)))
+    return out
+
+
 def staleness_readings(build_dir: str, repo_root: str = REPO_ROOT) -> list:
     """[(rel, verdict, detail)] -- is an artifact older than its own sources?"""
     out = []
@@ -717,7 +814,37 @@ def self_test() -> int:
         finally:
             SOURCE_PAIRS.clear()
             SOURCE_PAIRS.update(old_pair)
+        # The GRAPH reading: a dependency CMake records that the hand list never
+        # named must still make the artifact stale.  This is the whole point of
+        # replacing the hand list -- 58 deps where it had 3.
+        groot = _tf2.mkdtemp(prefix="graph-")
+        os.makedirs(os.path.join(groot, "build", "CMakeFiles", "t.dir"))
+        os.makedirs(os.path.join(groot, "src"))
+        open(os.path.join(groot, "build", "bridge_artifact.bin"), "w").close()
+        open(os.path.join(groot, "src", "deep.c"), "w").close()
+        with open(os.path.join(groot, "build", "CMakeFiles", "t.dir",
+                               "build.make"), "w", encoding="utf-8") as fh:
+            fh.write("bridge_artifact.bin: CMakeFiles/t.dir/src/deep.c.o\n")
+        # `graph_staleness` resolves relative deps against REPO_ROOT, so the
+        # fixture has to BE the root while it runs (the same lesson the
+        # env-derived control taught one section above).
+        _saved_root3 = globals()["REPO_ROOT"]
+        globals()["REPO_ROOT"] = groot
+        rules_fix = build_make_rules(os.path.join(groot, "build"))
+        art_m = os.path.getmtime(os.path.join(groot, "build",
+                                              "bridge_artifact.bin"))
+        os.utime(os.path.join(groot, "src", "deep.c"), (art_m - 50, art_m - 50))
+        g_fresh = graph_staleness(os.path.join(groot, "build"),
+                                  ["bridge_artifact.bin"], rules_fix)[0][1]
+        os.utime(os.path.join(groot, "src", "deep.c"), (art_m + 50, art_m + 50))
+        g_stale = graph_staleness(os.path.join(groot, "build"),
+                                  ["bridge_artifact.bin"], rules_fix)[0][1]
+        globals()["REPO_ROOT"] = _saved_root3
         more.extend([
+            ("a graph-recorded dependency older than the artifact is fresh",
+             g_fresh == "fresh"),
+            ("a graph-recorded dependency newer than the artifact is STALE",
+             g_stale == "STALE"),
             ("an artifact newer than its source is fresh", fresh_verdict == "fresh"),
             ("an artifact older than its source is STALE", stale_verdict == "STALE"),
             ("a producer that derives its tag from the interpreter is accepted",
@@ -818,6 +945,13 @@ def main(argv: list[str]) -> int:
     print("check_build_orphans: %d watched growth director(y/ies); %d over "
           "their bound; %d enum-bounded director(y/ies); %d with an unlisted child"
           % (len(growth), len(over), len(enum_rows), len(enum_over)))
+    # The graph-driven reading replaced the hand-written source list (§10.346):
+    # 58 deps for one .so where the hand list had 3.
+    GRAPH_TARGETS = ["bridge/InimerseBridge.jar", "bridge/libinimerse_bridge.so"]
+    graph_rows = graph_staleness(build, GRAPH_TARGETS)
+    graph_bad = [t for t, v, _ in graph_rows if v == "STALE"]
+    for target, verdict, detail in graph_rows:
+        print("BUILD-GRAPH-STALE|%s|%s|%s" % (target, verdict, detail))
     stale_rows = staleness_readings(build, REPO_ROOT)
     stale_bad = [rel for rel, v, _ in stale_rows if v == "STALE"]
     for rel, verdict, detail in stale_rows:
@@ -825,13 +959,19 @@ def main(argv: list[str]) -> int:
               % (rel.replace(os.sep, "/"), verdict, detail))
     print("check_build_orphans: %d environment-derived name director(y/ies); "
           "%d whose producer could not be read" % (len(env_rows), len(env_bad)))
-    print("check_build_orphans: %d artifact(s) compared against their own "
-          "sources; %d stale" % (len(stale_rows), len(stale_bad)))
+    print("check_build_orphans: %d artifact(s) compared against a HAND-WRITTEN "
+          "source list; %d stale" % (len(stale_rows), len(stale_bad)))
+    # The separator here is a period, not a semicolon, because `gated_run`
+    # splits a --shape value on `;` (CMake list semantics) and this line is
+    # pinned character by character.  Measured 2026-12-08: adding a `;` to the
+    # pin turned it into two clauses and the regression reddened on clause 13.
+    print("check_build_orphans: %d artifact(s) compared against CMake's OWN "
+          "dependency graph. %d stale" % (len(graph_rows), len(graph_bad)))
     if not result:
         print("check_build_orphans: no entries were read, so nothing was "
               "measured (docs/STATUS.md 10.293)", file=sys.stderr)
         return 2
-    return 1 if (orphans or over or enum_over or env_bad or stale_bad) else 0
+    return 1 if (orphans or over or enum_over or env_bad or stale_bad or graph_bad) else 0
 
 
 if __name__ == "__main__":
