@@ -424,7 +424,7 @@ EXP_LINE_REFS_BASE = os.environ.get("EXP_LINE_REFS_BASE", "1c6b3381f3db8b77ca90c
 # CMakeLists.txt lines each carry the test name that sits on the cited line:
 # +15.  Net +14.  A reference removed is not a reference gained, and a
 # reference added is not one either.
-EXP_LINE_REFS_DELTA = int(os.environ.get("EXP_LINE_REFS_DELTA", "14"))
+EXP_LINE_REFS_DELTA = int(os.environ.get("EXP_LINE_REFS_DELTA", "15"))
 # Re-taken 12 -> 14 by the commit that registers the five self-checks nothing
 # ran, and it is its OWN commit because the ratchet below says raising the
 # ceiling needs one.  The two are new references, not moved ones: `git show
@@ -446,6 +446,24 @@ EXP_LINE_REFS_DELTA = int(os.environ.get("EXP_LINE_REFS_DELTA", "14"))
 # off line 241, so this reference lost an anchor it never really had.  The
 # ceiling says so instead of hiding it: one more number now has nothing
 # holding it, and nothing else may join it.
+#
+# Re-taken 14 -> 15 by the commit that lets the configure write its own
+# CMakeLists hash (§10.348), and again this is its OWN commit because the
+# ratchet below says raising the ceiling needs one.  The one new reference is
+# the configure call in tools/gate.sh, written in prefix form: it pins the
+# exact line of the `cmake -S ... -B ...` call that §10.348's prose asserts
+# about -- the line the whole §10.348 argument turns on, because configure ran
+# and nothing after it recorded the hash.  `git show 05338343 --
+# docs/STATUS.md` plus that grep prints exactly this one match, so the growth
+# is one new reference and not a moved one.  The ceiling still bounds growth:
+# the next new explicit reference must come with its own commit and its own
+# reading.
+#
+# One caution this re-taking learned: an earlier draft of this paragraph wrote
+# the reference out in full, inside THIS file's own comment, and the checker
+# counted it -- the same way it counts references in docs/.  A comment that
+# names a line number is a citation whether it intends to be one or not, so
+# the rationale above spells the location out instead of citing it.
 #
 # Re-taken 1 -> 2 by the census wiring (`a121aa1`), and the reason is a
 # mechanism worth naming: that commit kept `CMakeLists.txt` at 1483 lines
