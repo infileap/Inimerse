@@ -2394,7 +2394,7 @@ set_tests_properties(probe_failure_paths_selfcheck PROPERTIES WORKING_DIRECTORY 
 # reading cannot report "0 do not" over an empty population: the population
 # itself is pinned at 55 and the exercising count at 39.
 add_test(NAME reader_exercise_regression
-         COMMAND ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/gated_run.py --shape "check_reader_exercise: 60 tool\\(s\\) with a self-check; 57 touch the tree when their self-check runs, 0 touch nothing, 0 could not be measured, 0 could not be read" --exit 0 -- ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/check_reader_exercise.py)
+         COMMAND ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/gated_run.py --shape "check_reader_exercise: 61 tool\\(s\\) with a self-check; 58 touch the tree when their self-check runs, 0 touch nothing, 0 could not be measured, 0 could not be read" --exit 0 -- ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/check_reader_exercise.py)
 set_tests_properties(reader_exercise_regression PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR} TIMEOUT 1800 LABELS "tools;tests;regression")
 add_test(NAME reader_exercise_selfcheck
          COMMAND ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/gated_run.py --shape "READER-EXERCISE-SELFTEST-VERDICT\\|cases=5\\|red=0\\|verdict=PASS" --exit 0 -- ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/check_reader_exercise.py --self-test)
@@ -2637,6 +2637,28 @@ set_tests_properties(census_populations_regression PROPERTIES WORKING_DIRECTORY 
 add_test(NAME census_populations_selfcheck
          COMMAND ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/gated_run.py --shape "check_census_populations --self-test: ok \\(10 cases\\)" --exit 0 -- ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/check_census_populations.py --self-test)
 set_tests_properties(census_populations_selfcheck PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR} TIMEOUT 120 LABELS "docs;regression")
+
+# A ceiling in this repository lives in ONE place -- a module-level integer
+# constant under tools/ -- and the tree copies it into documents and into
+# assertions.  The copy is not the reader of the number: the number's reader
+# is the code.  A copy is a CLAIM, and a claim about a number that has moved
+# is false.
+#
+# The failure this registration exists for is not that a copy is wrong; it is
+# that a wrong copy is INVISIBLE.  On the night of 2026-12-08 a ceiling moved
+# from 14 to 15 and the self-check that asserted the old value was not moved
+# with it.  That one stale copy reached three unrelated gates as three
+# unrelated red tests, and none of the three said "a number moved and a copy
+# of it did not".
+#
+# So the shape pins the POPULATION, not a verdict: a census that stops
+# reading must fail here rather than report a clean tree.
+add_test(NAME constant_copies_regression
+         COMMAND ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/gated_run.py --shape "CONST-COPIES\\|homes=[0-9]+\\|home-conflicts=[0-9]+\\|copies=[0-9]+\\|prose=[0-9]+\\|records=[0-9]+\\|snippets=[0-9]+\\|overrides=[0-9]+\\|controls=[0-9]+" --exit 0 -- ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/check_constant_copies.py)
+set_tests_properties(constant_copies_regression PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR} TIMEOUT 300 LABELS "docs;regression")
+add_test(NAME constant_copies_selfcheck
+         COMMAND ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/gated_run.py --shape "CONST-COPIES-SELFTEST-VERDICT\\|cases=13\\|red=0\\|verdict=PASS" --exit 0 -- ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/check_constant_copies.py --self-test)
+set_tests_properties(constant_copies_selfcheck PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR} TIMEOUT 300 LABELS "docs;regression")
 
 # Record the CMakeLists.txt this configure read, so a later reading can tell
 # whether the dependency graph it inspects came from THESE bytes.

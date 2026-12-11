@@ -2283,8 +2283,17 @@ def self_check() -> int:
     # carries that debt instead of hiding it.  This case exists so that raising
     # the number SILENTLY -- without an argument written next to it -- fails
     # the self-test first; the number below is that argument, not a memory of it.
-    expect("the explicit delta is still the equation it was, +14",
-           EXP_LINE_REFS_DELTA, 14)
+    #
+    # Re-taken to 15 here, in the same commit that raised the ceiling above:
+    # the commit that lets the configure write its own CMakeLists hash wrote
+    # ONE true prefix-form reference (the configure call in the gate script)
+    # and left the reading at +15.  The number below is that argument, not a
+    # memory of it -- the same rule as the re-taking above it: the ceiling may
+    # move, but only in a commit that says why, and the reason is written HERE
+    # as well as beside the constant, so that the self-test is the place where
+    # a silent move would have to survive.
+    expect("the explicit delta is still the equation it was, +15",
+           EXP_LINE_REFS_DELTA, 15)
     for name in fails:
         print(f"FAIL -- {name}")
     if fails:

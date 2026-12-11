@@ -81,7 +81,7 @@
 - 语料：`tools/crp_engine_crosscheck.js` 增加「登记 / 未登记 / 错证明」三组记录；**分歧数不许靠放宽 crosscheck 掩盖**。
 - 既有套件补登记表（它们今天都用全局密钥算证明）：`tools/crp_session.test.py`、`tools/crp_closed_loop.test.py`、`tools/crp_wire_neg.test.js`、`tools/reconnect_generation.test.py`、`tools/node_suites/crp_session_flow.test.js`、`tools/node_suites/crp_client.test.js`、`tools/crp_client.js`。
 - 同笔：`tools/gate.sh` 的 `EXP_CTEST`（只按新增注册数加）、`CMakeLists.txt` 注册、`docs/STATUS.md` §7.7 那句「只做认证不做逐 (verse, peer) 授权」改到事实、`docs/BOARD.md` 本行状态。
-- 门禁：`./tools/gate.sh --jobs 4`（**禁 `--fast`、禁搬 `.verify`**）全绿；`EXP_LINE_REFS_UNANCHORED_DELTA_MAX=12` **余量为零**——要动行号就重钉 citations pin，**不许用 `citations.exempt.json` 豁免**。
+- 门禁：`./tools/gate.sh --jobs 4`（**禁 `--fast`、禁搬 `.verify`**）全绿；`EXP_LINE_REFS_UNANCHORED_DELTA_MAX=12` **余量为零**——要动行号就重钉 citations pin，**不许用 `citations.exempt.json` 豁免**。**这个 `12` 是这份作业单自己那棵树上的口径，不是今天的** [obs: 58e1a6b]：该树上的默认值确实是 12，而今天树上的这个上限是 0。门禁在今天跑的时候用今天的数；这里写 12 是说「照做的时候这条作业单在 12 的余量下动行号」，不是「今天的上限是 12」。
 
 ## 8. 诚实边界（落地时写进 STATUS，不许事后补）
 
