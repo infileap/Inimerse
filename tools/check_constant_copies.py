@@ -586,10 +586,18 @@ def self_test():
     # 13. THE REAL TREE, END TO END.  The controls above inject the tree's
     #     answer; this one asks git for it.  A census whose production path
     #     cannot read a real tree would pass all twelve and be useless.
+    #
+    #     The expectation is NOT a literal.  A literal here is exactly the
+    #     defect this tool exists to report: a number that lives in the code,
+    #     copied into an assertion, ageing quietly until the copy and the
+    #     home disagree -- and the disagreement shows up as three unrelated
+    #     red tests in three unrelated subsystems.  So this case asks the
+    #     tree what the number IS, and requires only that the tree ANSWER
+    #     with an integer.  If the home moves, this case still passes.
     def real(d):
         found = value_at("HEAD", "tools/check_reader_exercise.py",
                          "EXPECTED_POPULATION")
-        if found == 60:
+        if isinstance(found, int) and not isinstance(found, bool):
             return []
         return [{"why": "the real tree said %r" % found}]
     one("the production path reads a real tree", 0, real)
