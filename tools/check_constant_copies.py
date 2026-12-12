@@ -262,6 +262,45 @@ def value_at(tree, rel, name):
     return entries[0][0] if entries else None
 
 
+def homes_at(tree):
+    """Every home a tree had, by NAME.
+
+    The lookup for a record cannot be "the file the home lives in today",
+    because a home can MOVE.  A tool that was `tools/a.py` when the record
+    was written can be `tools/b.py` now, and then the record -- which is
+    perfectly honest -- would be reported as "the home did not exist on
+    that tree".  That is a false accusation: the home existed, under a
+    different name for its file.
+
+    So the tree is asked for the NAME, and every tracked tool of that tree
+    is asked whether it held that name.  The file is not part of the
+    question.
+    """
+    try:
+        proc = subprocess.run(
+            ["git", "-C", GIT_ROOT, "ls-tree", "-r", "--name-only", tree],
+            capture_output=True, text=True, timeout=120)
+    except (OSError, subprocess.TimeoutExpired):
+        return {}
+    if proc.returncode != 0:
+        return {}
+    out = {}
+    for rel in proc.stdout.splitlines():
+        if not rel.endswith(".py"):
+            continue
+        try:
+            blob = subprocess.run(
+                ["git", "-C", GIT_ROOT, "show", "%s:%s" % (tree, rel)],
+                capture_output=True, text=True, timeout=120)
+        except (OSError, subprocess.TimeoutExpired):
+            continue
+        if blob.returncode != 0:
+            continue
+        for name, entries in constants_in(blob.stdout).items():
+            out.setdefault(name, entries[0][0])
+    return out
+
+
 # ── the copies ─────────────────────────────────────────────────────────────
 
 def block_flags(lines):
@@ -374,8 +413,10 @@ def code_rows(tool_files, homes):
 
 # ── the reading ────────────────────────────────────────────────────────────
 
-def judge(rows, homes, at_tree):
+def judge(rows, homes, at_tree, tree_homes=None):
     """Every row that disagrees with its home, with the reason it did."""
+    if tree_homes is None:
+        tree_homes = homes_at
     problems = []
     for row in rows:
         home = homes[row["name"]]
@@ -383,6 +424,12 @@ def judge(rows, homes, at_tree):
             continue
         if row["kind"] == RECORD:
             found = at_tree(row["tree"], home["file"], row["name"])
+            if found is None:
+                # The home may have MOVED since the record was written.
+                # Ask the tree for the NAME, not for today's file.
+                elsewhere = tree_homes(row["tree"])
+                if row["name"] in elsewhere:
+                    found = elsewhere[row["name"]]
             if found is None:
                 problems.append({
                     "row": row, "home": None,
@@ -413,7 +460,7 @@ def judge(rows, homes, at_tree):
     return problems
 
 
-def census(doc_files=None, tool_files=None, at_tree=None):
+def census(doc_files=None, tool_files=None, at_tree=None, tree_homes=None):
     """The whole reading: the homes, the copies, and what disagrees."""
     if tool_files is None:
         tool_files = tracked_files(os.path.join("tools"))
@@ -421,9 +468,11 @@ def census(doc_files=None, tool_files=None, at_tree=None):
         doc_files = tracked_files(os.path.join("docs"))
     if at_tree is None:
         at_tree = value_at
+    if tree_homes is None:
+        tree_homes = homes_at
     homes = find_homes(tool_files)
     rows = doc_rows(doc_files, homes) + code_rows(tool_files, homes)
-    problems = judge(rows, homes, at_tree)
+    problems = judge(rows, homes, at_tree, tree_homes)
     kinds = {}
     for row in rows:
         kinds[row["kind"]] = kinds.get(row["kind"], 0) + 1
@@ -583,7 +632,34 @@ def self_test():
     finally:
         shutil.rmtree(directory, ignore_errors=True)
 
-    # 13. THE REAL TREE, END TO END.  The controls above inject the tree's
+    # 13. A HOME THAT MOVED.  A record is honest about the VALUE it read,
+    #     but it does not say which file the home lived in.  A tool that
+    #     moved from one file to another makes the file-based lookup miss,
+    #     and the miss reads as "the home did not exist on that tree" --
+    #     a false accusation against an honest record.
+    #
+    #     So the record is judged by NAME on its tree.  The home is not in
+    #     today's file on that tree; it is in another one; the record is
+    #     still right, and must not be reported.
+    def moved_home(d):
+        os.makedirs(os.path.join(d, "tools"), exist_ok=True)
+        os.makedirs(os.path.join(d, "docs"), exist_ok=True)
+        with open(os.path.join(d, "tools/house.py"), "w", encoding="utf-8") as fh:
+            fh.write("CEILING = 4\n")
+        with open(os.path.join(d, "docs/a.md"), "w", encoding="utf-8") as fh:
+            fh.write("it was `CEILING = 6` then [obs: HEAD]\n")
+        saved = globals()["REPO_ROOT"]
+        try:
+            globals()["REPO_ROOT"] = d
+            return census(doc_files=["docs/a.md"],
+                          tool_files=["tools/house.py"],
+                          at_tree=lambda *a: None,
+                          tree_homes=lambda *a: {"CEILING": 6})["problems"]
+        finally:
+            globals()["REPO_ROOT"] = saved
+    one("a record whose home had moved is judged by name", 0, moved_home)
+
+    # 14. THE REAL TREE, END TO END.  The controls above inject the tree's
     #     answer; this one asks git for it.  A census whose production path
     #     cannot read a real tree would pass all twelve and be useless.
     #

@@ -2657,7 +2657,7 @@ add_test(NAME constant_copies_regression
          COMMAND ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/gated_run.py --shape "CONST-COPIES\\|homes=[0-9]+\\|home-conflicts=[0-9]+\\|copies=[0-9]+\\|prose=[0-9]+\\|records=[0-9]+\\|snippets=[0-9]+\\|overrides=[0-9]+\\|controls=[0-9]+" --exit 0 -- ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/check_constant_copies.py)
 set_tests_properties(constant_copies_regression PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR} TIMEOUT 300 LABELS "docs;regression")
 add_test(NAME constant_copies_selfcheck
-         COMMAND ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/gated_run.py --shape "CONST-COPIES-SELFTEST-VERDICT\\|cases=13\\|red=0\\|verdict=PASS" --exit 0 -- ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/check_constant_copies.py --self-test)
+         COMMAND ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/gated_run.py --shape "CONST-COPIES-SELFTEST-VERDICT\\|cases=14\\|red=0\\|verdict=PASS" --exit 0 -- ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/check_constant_copies.py --self-test)
 set_tests_properties(constant_copies_selfcheck PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR} TIMEOUT 300 LABELS "docs;regression")
 
 # Record the CMakeLists.txt this configure read, so a later reading can tell
