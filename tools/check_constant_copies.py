@@ -104,6 +104,7 @@ GIT_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 # A home's name: the tree spells them in caps, and the census is about those.
 NAME_RE = re.compile(r"^[A-Z][A-Z0-9_]*$")
+HEX_RE = re.compile(r"^[0-9a-f]{7,40}$")
 
 # A copy: a home's name, an equals sign, a number.  The spaces are optional
 # because the tree writes both `NAME = 6` and `NAME=6`.
@@ -460,6 +461,74 @@ def judge(rows, homes, at_tree, tree_homes=None):
     return problems
 
 
+def string_homes(tool_files):
+    """name -> {value, file, line} for every STRING constant at module level.
+
+    The census above is about NUMBERS, because a number is a reading that
+    ages: the code says 17, a document says 17, and the day the code says
+    18 the document is wrong.  A string is not that.  Most strings in this
+    tree are paths, messages and regexes -- a path quoted four hundred times
+    is not a copy of anything, it is a name.
+
+    So the string homes are COUNTED, and the ones that are shaped like a
+    TREE are counted separately.  This is a report about the blind spot of
+    the census, not a second census: a string copy cannot be judged, because
+    "is this document's string the same as the code's string" has no
+    answer that is true in general.
+    """
+    out = {}
+    for rel in tool_files:
+        try:
+            with open(os.path.join(REPO_ROOT, rel), encoding="utf-8") as fh:
+                src = fh.read()
+        except OSError:
+            continue
+        try:
+            tree = ast.parse(src)
+        except SyntaxError:
+            continue
+        for node in tree.body:
+            if not isinstance(node, ast.Assign) or len(node.targets) != 1:
+                continue
+            target = node.targets[0]
+            if not isinstance(target, ast.Name) or not NAME_RE.match(target.id):
+                continue
+            value = node.value
+            if not (isinstance(value, ast.Constant)
+                    and isinstance(value.value, str)
+                    and not isinstance(value.value, bool)):
+                continue
+            out.setdefault(target.id, {
+                "value": value.value, "file": rel, "line": node.lineno,
+            })
+    return out
+
+
+def hex_homes(string_home_map):
+    """The string homes whose value is shaped like a tree or a digest."""
+    out = {}
+    for name, row in string_home_map.items():
+        if HEX_RE.match(row["value"]):
+            out[name] = row
+    return out
+
+
+def tree_mention_kind(value):
+    """What a hex-shaped string is: a tree, a digest, or neither.
+
+    A hex string of seven to forty characters is either the name of a
+    commit or the fingerprint of something else -- a digest of a generated
+    script, say.  The two LOOK the same and MEAN different things, and the
+    difference is exactly what a reader cannot see: only the repository
+    can say whether that hex names a commit.
+
+    So the question is asked of the repository, not of the shape.  A value
+    that resolves is a tree; a value that does not is a digest of
+    something else, or a tree that is gone.
+    """
+    return "tree" if resolves(value) else "digest"
+
+
 def census(doc_files=None, tool_files=None, at_tree=None, tree_homes=None):
     """The whole reading: the homes, the copies, and what disagrees."""
     if tool_files is None:
@@ -476,6 +545,12 @@ def census(doc_files=None, tool_files=None, at_tree=None, tree_homes=None):
     kinds = {}
     for row in rows:
         kinds[row["kind"]] = kinds.get(row["kind"], 0) + 1
+    strings = string_homes(tool_files)
+    hexes = hex_homes(strings)
+    hex_kinds = {}
+    for name, row in hexes.items():
+        kind = tree_mention_kind(row["value"])
+        hex_kinds[kind] = hex_kinds.get(kind, 0) + 1
     return {
         "homes": len(homes),
         "home_conflicts": sum(1 for row in homes.values()
@@ -487,6 +562,10 @@ def census(doc_files=None, tool_files=None, at_tree=None, tree_homes=None):
         "overrides": kinds.get(OVERRIDE, 0),
         "controls": kinds.get(CONTROL, 0),
         "stale": len(problems),
+        "string_homes": len(strings),
+        "hex_homes": len(hexes),
+        "hex_trees": hex_kinds.get("tree", 0),
+        "hex_digests": hex_kinds.get("digest", 0),
         "rows": rows,
         "problems": problems,
     }
@@ -678,6 +757,69 @@ def self_test():
         return [{"why": "the real tree said %r" % found}]
     one("the production path reads a real tree", 0, real)
 
+    # 15. A STRING HOME IS COUNTED, NOT JUDGED.  The census above is about
+    #     numbers, because a number is a reading that ages.  A string is
+    #     not that: most strings here are paths and messages, and a path
+    #     quoted four hundred times is a NAME, not a copy.  So the string
+    #     homes are counted, and the count is reported as a blind spot
+    #     rather than silently omitted -- a census that only says what it
+    #     can see reads as a census of everything.
+    #
+    #     This case does not check a number.  It checks that the blind spot
+    #     is REPORTED: a fixture with one string home and one integer home
+    #     must say so.
+    def blind(d):
+        os.makedirs(os.path.join(d, "tools"), exist_ok=True)
+        os.makedirs(os.path.join(d, "docs"), exist_ok=True)
+        with open(os.path.join(d, "tools/house.py"), "w", encoding="utf-8") as fh:
+            fh.write("CEILING = 4\nPATH = 'tools/gate.sh'\n")
+        with open(os.path.join(d, "docs/a.md"), "w", encoding="utf-8") as fh:
+            fh.write("nothing to copy\n")
+        saved = globals()["REPO_ROOT"]
+        try:
+            globals()["REPO_ROOT"] = d
+            got = census(doc_files=["docs/a.md"], tool_files=["tools/house.py"],
+                         at_tree=lambda *a: None)
+            if (got["homes"] == 1 and got["string_homes"] == 1
+                    and got["hex_homes"] == 0):
+                return []
+            return [{"why": "the blind-spot reading said %r"
+                             % ((got["homes"], got["string_homes"],
+                                 got["hex_homes"]),)}]
+        finally:
+            globals()["REPO_ROOT"] = saved
+    one("the blind spot of the census is reported, not omitted", 0, blind)
+
+    # 16. A HEX THAT NAMES A TREE IS A TREE; A HEX THAT DOES NOT IS A
+    #     DIGEST.  The two look identical and mean different things, and
+    #     the difference is exactly what a reader cannot see by looking.
+    #     So the repository is asked, not the shape.  A value that resolves
+    #     as a commit is a tree; one that does not is a fingerprint of
+    #     something else -- and calling that a dead tree would be a false
+    #     accusation.
+    def hex_kind(d):
+        os.makedirs(os.path.join(d, "tools"), exist_ok=True)
+        os.makedirs(os.path.join(d, "docs"), exist_ok=True)
+        with open(os.path.join(d, "tools/house.py"), "w", encoding="utf-8") as fh:
+            fh.write("TREE = '319fd35'\nDIGEST = 'dda5ff4a5fc75eb5'\n")
+        with open(os.path.join(d, "docs/a.md"), "w", encoding="utf-8") as fh:
+            fh.write("nothing to copy\n")
+        saved = globals()["REPO_ROOT"]
+        try:
+            globals()["REPO_ROOT"] = d
+            got = census(doc_files=["docs/a.md"], tool_files=["tools/house.py"],
+                         at_tree=lambda *a: None)
+            if got["hex_homes"] == 2 and got["hex_trees"] == 1 \
+                    and got["hex_digests"] == 1:
+                return []
+            return [{"why": "the hex reading said %r"
+                             % ((got["hex_homes"], got["hex_trees"],
+                                 got["hex_digests"]),)}]
+        finally:
+            globals()["REPO_ROOT"] = saved
+    one("a hex is a tree or a digest, and the repository says which", 0,
+        hex_kind)
+
     red = 0
     for label, ok, got in cases:
         red += 0 if ok else 1
@@ -718,6 +860,13 @@ def main(argv):
           % (reading["homes"], reading["home_conflicts"], reading["copies"],
              reading["prose"], reading["records"], reading["snippets"],
              reading["overrides"], reading["controls"]))
+    # The blind spot, stated as a number rather than as a silence.  A census
+    # that only says what it CAN see reads as a census of everything, and a
+    # string home is invisible to it.
+    print("CONST-COPIES-BLIND|int-homes=%d|string-homes=%d|hex-homes=%d|"
+          "hex-trees=%d|hex-digests=%d"
+          % (reading["homes"], reading["string_homes"], reading["hex_homes"],
+             reading["hex_trees"], reading["hex_digests"]))
     if not reading["homes"] or not reading["copies"]:
         print("CONST-COPIES: no homes or no copies were read, so the census "
               "asserted nothing (docs/STATUS.md 10.293)", file=sys.stderr)

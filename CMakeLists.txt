@@ -2655,9 +2655,12 @@ set_tests_properties(census_populations_selfcheck PROPERTIES WORKING_DIRECTORY $
 # reading must fail here rather than report a clean tree.
 add_test(NAME constant_copies_regression
          COMMAND ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/gated_run.py --shape "CONST-COPIES\\|homes=[0-9]+\\|home-conflicts=[0-9]+\\|copies=[0-9]+\\|prose=[0-9]+\\|records=[0-9]+\\|snippets=[0-9]+\\|overrides=[0-9]+\\|controls=[0-9]+" --exit 0 -- ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/check_constant_copies.py)
+add_test(NAME constant_copies_blindspot_regression
+         COMMAND ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/gated_run.py --shape "CONST-COPIES-BLIND\\|int-homes=[0-9]+\\|string-homes=[0-9]+\\|hex-homes=[0-9]+\\|hex-trees=[0-9]+\\|hex-digests=[0-9]+" --exit 0 -- ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/check_constant_copies.py)
+set_tests_properties(constant_copies_blindspot_regression PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR} TIMEOUT 300 LABELS "docs;regression")
 set_tests_properties(constant_copies_regression PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR} TIMEOUT 300 LABELS "docs;regression")
 add_test(NAME constant_copies_selfcheck
-         COMMAND ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/gated_run.py --shape "CONST-COPIES-SELFTEST-VERDICT\\|cases=14\\|red=0\\|verdict=PASS" --exit 0 -- ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/check_constant_copies.py --self-test)
+         COMMAND ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/gated_run.py --shape "CONST-COPIES-SELFTEST-VERDICT\\|cases=16\\|red=0\\|verdict=PASS" --exit 0 -- ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/check_constant_copies.py --self-test)
 set_tests_properties(constant_copies_selfcheck PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR} TIMEOUT 300 LABELS "docs;regression")
 
 # Record the CMakeLists.txt this configure read, so a later reading can tell
