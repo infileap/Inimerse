@@ -544,6 +544,12 @@ def run_selftest():
             import shutil
             shutil.rmtree(empty, ignore_errors=True)
 
+    if not cases:
+        print("PROVENANCE-SELFTEST|cases=0|red=0|verdict=FAIL|why=the case "
+              "table is empty, and a suite that runs no cases reports success "
+              "by arithmetic alone")
+        return 3
+
     red = [label for label, ok in cases if not ok]
     print("PROVENANCE-SELFTEST|cases=%d|red=%d|verdict=%s"
           % (len(cases), len(red), "PASS" if not red else "FAIL"))
