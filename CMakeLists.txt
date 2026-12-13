@@ -2676,3 +2676,21 @@ set_tests_properties(constant_copies_selfcheck PROPERTIES WORKING_DIRECTORY ${CM
 file(SHA256 "${CMAKE_SOURCE_DIR}/CMakeLists.txt" INIMERSE_CMAKE_SHA256)
 file(WRITE "${CMAKE_BINARY_DIR}/CMakeFiles/cmake.check_cache.cmakelists.sha256"
      "${INIMERSE_CMAKE_SHA256}\n")
+
+# A tree credit is a promise that a reader holding only that sha can re-run the
+# lines.  docs/streams/dec-formal-bounds-t5.md §11 credited five control
+# readings to `47b4d6d`, the parent of the commit that added the control mode;
+# `git show 47b4d6d:tools/z3bounds/gen_bounds_proof.py` has neither
+# `--self-check-pins` nor `SELF_CHECK_EXPECT_SHA256`, so that tree cannot print
+# the lines.  The page said it twice -- in §11's prose and in the closing
+# paragraph -- and nothing in the gate read either sentence.  See §10.352.
+#
+# The shape pins the zero, not a count: a new claim that contradicts its tree
+# must fail here rather than be folded into a larger total.
+add_test(NAME reading_provenance_regression
+         COMMAND ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/gated_run.py --shape "PROVENANCE\\|summary\\|files=[0-9]+\\|claims=[0-9]+\\|judged=[0-9]+\\|reproducible=[0-9]+\\|not-reproducible=0" --exit 0 -- ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/check_reading_provenance.py --report)
+set_tests_properties(reading_provenance_regression PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR} TIMEOUT 300 LABELS "docs;regression")
+
+add_test(NAME reading_provenance_selfcheck
+         COMMAND ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/gated_run.py --shape "PROVENANCE-SELFTEST\\|cases=18\\|red=0\\|verdict=PASS" --exit 0 -- ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/check_reading_provenance.py --self-test)
+set_tests_properties(reading_provenance_selfcheck PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR} TIMEOUT 300 LABELS "docs;regression")

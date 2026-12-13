@@ -24792,3 +24792,54 @@ set_tests_properties(op_hot_regression PROPERTIES ... PASS_REGULAR_EXPRESSION "o
 **这一节的计数。** 自检 14 → **16** 例（`CONST-COPIES-SELFTEST-VERDICT|cases=16|red=0|verdict=PASS`）；真树读数不变（`CONST-COPIES|homes=37|home-conflicts=0|copies=24|prose=7|records=5|snippets=7|overrides=1|controls=4`、`CONST-COPIES-VERDICT|stale=0|verdict=PASS`），**多出来的是一行盲区读数**；**新增一条 CTest**（`constant_copies_blindspot_regression`，形状钉 `CONST-COPIES-BLIND\|int-homes=[0-9]+\|string-homes=[0-9]+\|hex-homes=[0-9]+\|hex-trees=[0-9]+\|hex-digests=[0-9]+`）⇒ `EXP_CTEST` 与 `recon.ctest-count` 282 → **283**，三个权威（`add_test=` / `ctest -N` / `EXP_CTEST`）一致。
 
 **这一节的三个教训。** ①**一把尺子必须报出它看不见的那一半**——只报看得见的，读起来就像普查了全部；37 与 161 之比是这一节唯一真正有用的数。②**形状分不出的东西，要问仓库**——「像 sha 的字符串」既可能是树也可能是指纹，判据不是「长得像不像」，是「能不能 `git show` 到」。③**一份抄本对不对，和它将来会不会对，是两件事**——那 8 处旧 digest 带着树号所以将来还对，那 7 处新 digest 没带树号所以将来未必；今天它们全都对，而今天的对**不能替明天的对**担保。
+
+### 10.352 一把尺子只判一侧：树号承诺的是「能重跑」，不是「一定是它做的」
+
+上一节收尾时，拿「§11 的读数产生于 `47b4d6d`」当**纪律已经立起来**的证据。这一节先把那句话本身判了一遍：**它是本仓库里第一处被一把可重跑的尺子抓到的树号违约，而抓它的正是上一节引用的那一句。**
+
+**先说明「产生于」为什么有两种含义。** §0–§10 的读数是用 lane 树覆盖进来的生成器量的，§1 的 `git status` 就写着「本轮工具从 lane 树覆盖进来」——所以在那里，「读数产生于 `d064f8d`」的意思是**模型在那棵树的 checkout 里被量**。§11 没有这条免责，它那句「加了整整一节控制组」是**关于树内容**的断言：那一节的代码必须在那棵树上。**同一句式、两种含义，而 §11 的句子没有写免责，于是它把子提交的树号抄到了父提交上。**
+
+**三棵树的差，`git show` 一读就清楚。** 控制组模式（`--self-check-pins` 与基线常量 `SELF_CHECK_EXPECT_SHA256`）落在 `09d4db4c`，它是 `47b4d6d` 的子提交；`9c13615c` 补回 A4 第二条 pin 之后，基线从 `434b93d1d0508758` 变成 `dda5ff4a5fc75eb5`。实测：
+
+    $ git rev-parse --short 09d4db4c^
+    47b4d6d
+    $ git show 47b4d6d:tools/z3bounds/gen_bounds_proof.py | grep -c -e '--self-check-pins' -e 'SELF_CHECK_EXPECT_SHA256'
+    0
+    $ git show 09d4db4c:tools/z3bounds/gen_bounds_proof.py | grep -c -e '--self-check-pins' -e 'SELF_CHECK_EXPECT_SHA256'
+    4
+    $ git show 09d4db4c:tools/z3bounds/gen_bounds_proof.py | grep -o 'SELF_CHECK_EXPECT_SHA256 = "[0-9a-f]*"'
+    SELF_CHECK_EXPECT_SHA256 = "434b93d1d0508758"
+    $ git show 9c13615c:tools/z3bounds/gen_bounds_proof.py | grep -o 'SELF_CHECK_EXPECT_SHA256 = "[0-9a-f]*"'
+    SELF_CHECK_EXPECT_SHA256 = "dda5ff4a5fc75eb5"
+
+**而 §11 引用的五行逐字带着 `dda5ff4a5fc75eb5`。** 产生它们的树**至少**是 `9c13615c`——`47b4d6d` 里连这个模式都没有，**印不出任何一行 `SELFCHECK-PIN`**。同一句话里还有另一处打架：那一节的正文写的是「§11 上面那五行是 T6 当时在 `47b4d6d` 上的读数（`434b93d1d0508758`）」，而它上面五行自己的基线是 `dda5ff4a5fc75eb5`。**页面说了两次，两处都错，而没有人读出任何一句。**
+
+**尺子的形状：只判节，只判一侧。** 判据是——一句句子把某个**节**的读数认领给一棵树，而这个节里写了**唯一**的一条 `python3 tools/x.py --flag`，那么 T 上 `x.py` 的源码必须字面出现每一个 `--flag`；读者只拿着这个 sha 时，否则跑不了那一行。工具不存在、树不存在、节里多把工具、节里没有调用、整页或整文件的认领，**都不判**，而是各自报成一条 UNSAID / DEAD-TREE，而不是沉默。**只判一侧是这把尺子唯一的信用**：判 REPRODUCIBLE 只证「这棵树具备跑这些行的能力」，**不证**「这些行当初就是从这棵树产生的」。
+
+**改页面之前先量一遍。** 读数（改前，exit 1）：
+
+    PROVENANCE|docs/streams/dec-formal-bounds-t5.md:267|tree=47b4d6d|scope=上面那五行|tool=tools/z3bounds/gen_bounds_proof.py|mode=--self-check-pins|verdict=NOT-REPRODUCIBLE|the tool at that tree does not accept --self-check-pins
+    PROVENANCE|docs/streams/dec-formal-bounds-t5.md:338|tree=47b4d6d|scope=§11|tool=tools/z3bounds/gen_bounds_proof.py|mode=--self-check-pins|verdict=NOT-REPRODUCIBLE|the tool at that tree does not accept --self-check-pins
+    PROVENANCE|summary|files=112|claims=5|judged=2|reproducible=0|not-reproducible=2|dead-trees=0|unsaid=3
+
+两行红都在同一页上，都是真的。**修改有四处**：正文第 267 行那句改成「上面那五行显示的基线是 `dda5ff4a5fc75eb5`，它只属于补回 A4 第二条 pin 之后的那棵树（`9c13615c` 及之后）；T6 第一次打印这五格时，基线是 `434b93d1d0508758`，量的是 main 上合并 T5 之后的 `47b4d6d`，模式在 lane 里、模型在树里」；末段的认领改成一句能被判的话：「控制组五格读数（`dda5ff4a5fc75eb5` 那版）产生于 `9c13615c`」，并写明模式落在 `09d4db4c`、`47b4d6d` 印不出任何一行 `SELFCHECK-PIN`，同时保留同一棵树上 `SUMMARY|variants=17|pass=17|fail=0` 与 `bytes=37591 sha256=434b93d1d0508758` 仍然成立这一句（控制组代码没动模型一个字节）；页首那两句整页认领收窄成「本页 §0–§10 的读数产生于 `d064f8d`」。**上一节的引用留在原处不动**：它是已发布的历史，纠正写在新一节里，比改写旧文更诚实。
+
+**改完之后的读数（exit 0）：**
+
+    PROVENANCE|docs/streams/dec-formal-bounds-t5.md:339|tree=9c13615c|scope=§11|tool=tools/z3bounds/gen_bounds_proof.py|mode=--self-check-pins|verdict=REPRODUCIBLE
+    PROVENANCE|summary|files=112|claims=4|judged=1|reproducible=1|not-reproducible=0|dead-trees=0|unsaid=3
+
+唯一被判的一句是真且通过的；三处 UNSAID 都是刻意不判的整页认领。
+
+**自检跑的是真 git，变异也咬。** `tools/check_reading_provenance.py` 的自检在临时仓库里建三个提交（Z 没有工具、A 的工具没有该 flag、B 加上 `--self-check-pins`），18 例各自守一条判据：
+
+    $ python3 tools/check_reading_provenance.py --self-test
+    PROVENANCE-SELFTEST|cases=18|red=0|verdict=PASS
+
+变异一：把「flag 必须出现在树的源码里」换成恒假 ⇒ `PROVENANCE-SELFTEST|cases=18|red=2|verdict=FAIL`，红的两格正是「坏 flag 必须红」与「合计必须 1 绿 3 红 1 死 5 未说」。变异二：把「引用里的认领不算认领」换成恒不跳 ⇒ 两格红，落在「引用里的认领必须不计」与合计那格。**两次变异各打在它守的那条判据上，其余仍绿**——说明这 18 例各自守的是独立的判据，而不是被一个总开关带着走。
+
+**这一节的计数。** 自检 **18** 例；**新增两条 CTest**（`reading_provenance_regression` 形状钉 summary 里的 `not-reproducible=0`，`reading_provenance_selfcheck` 形状钉 `cases=18|red=0|verdict=PASS`）⇒ `EXP_CTEST` 与 `recon.ctest-count` 283 → **285**，三个权威（`add_test=` / `ctest -N` / `EXP_CTEST`）一致；另按惯例各重取一次 headings pin 与 citations pin。
+
+**这一节的诚实边界。** ①**整页/整文件的认领不判**——本页 §0 与 §9 那两处是盲区，本节只用手改的方式把它们收窄，不声称被尺子判过；`docs/streams/v06-decision-points.md` 里那句「本文件」也是盲区，未动。②**英文不解析**——只认中文的树号句式，一句英文认领会被当成零句式放过。③**只认 `python3 tools/*.py` 这一种调用**，别的命令行不建节。④**flag 在源码里不等于它印出那一行**——本节判的是能力，不是输出。⑤**digest 的值不在射程内**——`09d4db4c` 与 `9c13615c` 都被判绿，而第 267 行与 §11 末段的 digest 矛盾是读三棵树的常量手找的，尺子不报它。⑥**写这一节时，本节引文里的三句先被尺子判成 UNSAID**：把引文整句放进引用号内，它们就退回「提及」，读数也归零——引文要整句加引号，不然会被当成认领。
+
+**这一节的三个教训。** ①**一把尺子必须只判一侧**——「树能不能跑」有可重跑的读数，「当初是不是它做的」没有；把两侧混进一条判据，尺子会一条也判不动。②**覆盖约定要写在句子旁边**——「产生于」在 §0–§10 指模型被量的树，在 §11 指代码所在的树；约定不写出来，读数就会把子提交的树号抄到父提交上，而页面和上一节都没人读出来。③**引用一段读数是引用它的树号，不是引用它的正确性**——上一节拿那句读数当纪律成立的证据，它恰好是纪律失效的样本；纠正写在新一节里，旧文留作历史，比改旧文更经得起再读。

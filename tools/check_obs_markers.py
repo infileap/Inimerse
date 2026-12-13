@@ -172,7 +172,16 @@ EXP_OBS_BASE = os.environ.get("EXP_OBS_BASE", "e3e97c71e51ba491cf28d4b7a064ecbec
 # now name their tree.  Those pages state their tree once, in their own 树号 section;
 # the other 32 stay pointers on purpose, and paying it down means turning them
 # into records and lowering this number in the same commit.
-EXP_OBS_POINTERS_DELTA_MAX = int(os.environ.get("EXP_OBS_POINTERS_DELTA_MAX", "170"))
+# The EIGHTH reading is this one, and it is the first since the seventh that goes
+# UP.  Measured 2026-12-13 (§10.352): the section that records it quotes three
+# lines of the tree-credit reader's own report, and each of those lines names a
+# line of `docs/streams/dec-formal-bounds-t5.md` -- 2404 -> 2407.  A pointer is
+# what a reference to a moving line is, and the ceiling counts it; the reading and
+# the number that holds it move in this same commit, or the number on the page
+# describes a tree that no longer exists.  The three are quoted verbatim because
+# the section's evidence is the report as it printed, and a reader who wants the
+# lines can read them on the trees the report names.
+EXP_OBS_POINTERS_DELTA_MAX = int(os.environ.get("EXP_OBS_POINTERS_DELTA_MAX", "173"))
 
 # Which classes may exempt a citation from the HEAD check.  A record is the
 # only one: it names its own tree.
