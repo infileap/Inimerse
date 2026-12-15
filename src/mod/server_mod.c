@@ -14,7 +14,7 @@
      server_stop(room)         -> 1/0
      server_rooms()            -> "room:project\n" list
 */
-#ifdef _WIN32
+#ifdef IM_PLATFORM_WINDOWS
 #include <winsock2.h>
 #include <ws2tcpip.h>
 #include <windows.h>

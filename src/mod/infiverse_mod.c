@@ -28,7 +28,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <stdint.h>
-#ifndef _WIN32
+#ifndef IM_PLATFORM_WINDOWS
 #define _strdup strdup
 #endif
 

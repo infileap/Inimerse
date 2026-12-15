@@ -2694,3 +2694,17 @@ set_tests_properties(reading_provenance_regression PROPERTIES WORKING_DIRECTORY 
 add_test(NAME reading_provenance_selfcheck
          COMMAND ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/gated_run.py --shape "PROVENANCE-SELFTEST\\|cases=18\\|red=0\\|verdict=PASS" --exit 0 -- ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/check_reading_provenance.py --self-test)
 set_tests_properties(reading_provenance_selfcheck PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR} TIMEOUT 300 LABELS "docs;regression")
+
+# A capability flag with no consumer is a declaration nobody reads.
+# src/platform/pal_features.h declares IM_PLATFORM_* / IM_HAS_*, and measured
+# 2026-12-15 it had ZERO consumers while seven files under src/mod/ each tested
+# the raw _WIN32 macro -- the table existed and the modules kept their own copy
+# of the answer.  The modules now ask by name (carried in through
+# src/platform/sync.h, which vm.h includes); this pins the zero.
+add_test(NAME platform_macros_regression
+         COMMAND ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/gated_run.py --shape "PLATFORM-MACRO\\|summary\\|modules=[0-9]+\\|findings=0" --exit 0 -- ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/check_platform_macros.py)
+set_tests_properties(platform_macros_regression PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR} TIMEOUT 120 LABELS "docs;regression")
+
+add_test(NAME platform_macros_selfcheck
+         COMMAND ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/gated_run.py --shape "PLATFORM-MACROS-SELFTEST\\|cases=7\\|red=0\\|verdict=PASS" --exit 0 -- ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/check_platform_macros.py --self-test)
+set_tests_properties(platform_macros_selfcheck PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR} TIMEOUT 120 LABELS "docs;regression")

@@ -25,7 +25,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#ifdef _WIN32
+#ifdef IM_PLATFORM_WINDOWS
 #include <winsock2.h>
 #include <ws2tcpip.h>
 #include <windows.h>
@@ -124,7 +124,7 @@ static unsigned int crc32_buf(const unsigned char *d, int len) {
 }
 
 /* ---------- http GET (sync, full body, binary-safe) ---------- */
-#ifdef _WIN32
+#ifdef IM_PLATFORM_WINDOWS
 static char *http_get_body(const char *url, int *out_len) {
     *out_len = 0;
     if (strncmp(url, "http://", 7) != 0 && strncmp(url, "https://", 8) != 0) return NULL;
@@ -385,7 +385,7 @@ static int verse_zip_extract(const char *zipPath, const char *outDir) {
         char outPath[1024];
         if (im_platform_path_join(outPath, sizeof outPath, outDir, name) != 0) continue;
         char *slash = strrchr(outPath, '/');
-#ifdef _WIN32
+#ifdef IM_PLATFORM_WINDOWS
         { char *bs = strrchr(outPath, '\\'); if (bs && (!slash || bs > slash)) slash = bs; }
 #endif
         if (slash) { char sep = *slash; *slash = 0; verse_jar_mkdir_p(outPath); *slash = sep; }
@@ -1056,7 +1056,7 @@ static void verse_parse_uri(const char *uri, char *fetch_uri, int fus,
 static int verse_launch(const char *base, const char *entry) {
     char cmd[1600];
     int ok = 0;
-#ifdef _WIN32
+#ifdef IM_PLATFORM_WINDOWS
     snprintf(cmd, sizeof cmd, "cmd /c start \"\" \"%s\\inimerse.exe\" \"%s%s\"", home_dir(), base, entry);
     DWORD cpid = child_proc_spawn(cmd, "verse", 0);
     ok = cpid != 0;
@@ -1127,7 +1127,7 @@ static int do_open_vverse(VM *vm, const char *fetch_uri, const void *pkg, size_t
     if (!entry[0]) { fprintf(stderr, "[VDP] package manifest declares no entry\n"); return 0; }
 
     char base[1300];
-#ifdef _WIN32
+#ifdef IM_PLATFORM_WINDOWS
     snprintf(base, sizeof base, "%s\\", dest);
 #else
     snprintf(base, sizeof base, "%s/", dest);
@@ -1174,7 +1174,7 @@ static int do_open(VM *vm, const char *uri) {
     if (!verse_unpack(vm, pkg, m.id, m.mainf, pkg_json)) { free(pkg_json); return 0; }
     free(pkg_json);
     char base[1200];
-#ifdef _WIN32
+#ifdef IM_PLATFORM_WINDOWS
     snprintf(base, sizeof base, "%s/universe/%s\\", home_dir(), m.id);
 #else
     snprintf(base, sizeof base, "%s/universe/%s/", home_dir(), m.id);
@@ -1306,7 +1306,7 @@ static int b_verse_remove(VM *vm) {
         remove(fp);
     }
     im_dir_close(dir);
-#ifdef _WIN32
+#ifdef IM_PLATFORM_WINDOWS
     RemoveDirectoryA(path);
 #else
     rmdir(path);
@@ -1319,7 +1319,7 @@ static int b_verse_remove(VM *vm) {
 /* ---------- register ---------- */
 
 /* ---------- verse_listen(port): local HTTP server for packages ---------- */
-#ifdef _WIN32
+#ifdef IM_PLATFORM_WINDOWS
 static SOCKET g_listen_sock = INVALID_SOCKET;
 static int g_listen_port = 0;
 static volatile int g_listen_run = 0;

@@ -12,7 +12,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#ifdef _WIN32
+#ifdef IM_PLATFORM_WINDOWS
 #include <windows.h>
 #else
 /* POSIX: sources are UTF-8; emulate the two CP_ACP helpers losslessly.
@@ -73,11 +73,11 @@ static void json_escape_str(const char *s, char *out, int *pos, int outsz) {
         else if (c >= 0x80) {
             /* GBK lead byte: try to convert one GBK char (1-2 bytes) to UTF-16 */
             int blen = 1;
-#ifdef _WIN32
+#ifdef IM_PLATFORM_WINDOWS
             blen = (c >= 0x81 && c <= 0xFE && p[1] != 0) ? 2 : 1;
 #endif
             WCHAR wc[2] = {0};
-#ifdef _WIN32
+#ifdef IM_PLATFORM_WINDOWS
             int wn = MultiByteToWideChar(CP_ACP, 0, (const char *)p, blen, wc, 2);
 #else
             int wn = json_acp_to_wide(p, blen, wc, 2);
@@ -200,7 +200,7 @@ static void json_decode_string(const char *s, int *i, char *out, int *opos, int 
                     *i += 5; /* \uXXXX */
                     WCHAR wc = (WCHAR)cp;
                     char mb[8];
-#ifdef _WIN32
+#ifdef IM_PLATFORM_WINDOWS
                     int mbLen = WideCharToMultiByte(CP_ACP, 0, &wc, 1, mb, 8, NULL, NULL);
 #else
                     int mbLen = json_wide_to_acp(&wc, 1, mb, 8);

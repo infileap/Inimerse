@@ -1763,6 +1763,37 @@ static Stmt *parse_simple_stmt(Parser *p) {
     else if (t.type == TOK_DELETE) { advance(p); Stmt *stmt = calloc(1, sizeof(Stmt)); stmt->type = STMT_DELETE; stmt->deleteStmt.target = parse_expr(p); return stmt; }
     else if (t.type == TOK_SAY) {
         advance(p);
+        /* `say.<name>(...)`: `say` is a STATEMENT keyword (TOK_SAY), so `.`
+           never reaches parse_postfix and the member-call path that flattens
+           `a.b(...)` into a builtin could not be used for the one family the
+           docs spell with a dot -- measured 2026-12-15: `say.console("hi")`
+           was `expected 'expression', but got '.' (102)` while `say_console`
+           worked, and the engine registers BOTH.  Rewrite to the identifier
+           form here, which the existing EXPR_CALL path already resolves. */
+        if (peek(p).type == TOK_DOT && peek_next(p).type == TOK_IDENT) {
+            Token part = (advance(p), consume(p, TOK_IDENT, "say target"));
+            char *joined = malloc(part.text.length + 5);
+            snprintf(joined, part.text.length + 5, "say_%.*s",
+                     (int)part.text.length, part.text.start);
+            Expr *callee = calloc(1, sizeof(Expr)), *call = calloc(1, sizeof(Expr));
+            callee->type = EXPR_IDENT;
+            /* NOT freed: sv_from_cstr stores the POINTER (src/common/common.h)
+               and this AST outlives the parse. */
+            callee->identName = sv_from_cstr(joined);
+            call->type = EXPR_CALL; call->call.callee = callee;
+            if (match(p, TOK_LPAREN)) {
+                while (peek(p).type != TOK_RPAREN && peek(p).type != TOK_EOF) {
+                    call->call.args = realloc(call->call.args,
+                        (call->call.argCount + 1) * sizeof(Expr *));
+                    call->call.args[call->call.argCount++] = parse_expr(p);
+                    if (!match(p, TOK_COMMA)) break;
+                }
+                consume(p, TOK_RPAREN, "')'");
+            }
+            Stmt *routed = calloc(1, sizeof(*routed));
+            routed->type = STMT_EXPR; routed->exprStmt.expr = call;
+            return routed;
+        }
         Stmt *say = calloc(1, sizeof(*say)); say->type = STMT_SAY; say->sayStmt.message = parse_expr(p);
         if (postfix_cond_here(p)) {
             int invert = (peek(p).type == TOK_UNLESS); advance(p);

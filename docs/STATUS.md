@@ -44,7 +44,7 @@ E0 概念 · E1 文字设计 · E2 静态样例 · E3 可运行原型 · E4 自�
 | 全量测试 | **148 / 148 真通过**（Linux，`8256924`/`6de3d9ad` 时点）；**2026-10-20 在 `069c316` 上重测为 157 / 157**（`ctest --test-dir build -j8` → 逐字 `100% tests passed, 0 tests failed out of 157`；`tools/gate.sh --jobs 6` 同一棵树 16/16 全过），无 `WILL_FAIL` 记账项；`-j12` 高争用单轮约 13 s。**按平台并列，且每个读数带自己的 ref**：本树（合并后的 `main`）Linux `Total Tests: 148` / `release/051-final` @ `c71ea00` （导出树 `ab70a71` 与它逐字相同，**两个 sha 都要写**：读数是在那棵导出树上取的，`c71ea00` 是它的工具链归属）上 Windows `ctest -N` 的 `Total Tests:` **131**（**122 是 ctest 汇总分母、120 是实跑，都不是 `Total Tests:`**；**`122 = 131 − 9`**：分母只排除 9 条 `(Disabled)`，2 条 `***Skipped` 仍在 122 里；见 §10.81） | `ctest --test-dir build -j$(nproc)`；Windows 读数见 §10.81（ucrt64，CI 同款工具链） |
 | 高争用稳定性 | §2.9 的端口窗口**已关闭**：hub 一律用内核分配端口（`--port 0 --http-port 0`），不再由 harness 猜号。`tools/ports_race_probe.py` 实测 1224 次启动 **5 → 0**（对照格「已修引擎但仍猜端口」为 **6**，证明竞态在 harness 而非引擎）。**这两个数作于本轮之前的某一棵树，写这一格时没有记下是哪一棵** —— 2026-11-29 在 `7798c52` 上按同一形状复跑（4 workers × 10 rounds × 6 hubs）：`never ready: 0 of 240`，结论仍成立，但那次读数需要它自己的 ref 才算完整。本行原来的「80 轮失败 1 轮」是**内核分配之前**的数字，未复测 | `python3 tools/ports_race_probe.py`；`for i in $(seq 80); do ctest --test-dir build -j12; done` |
 | 编译器诊断 | **0 条 warning，0 error**（2026-11-29 从零重建：224 个编译单元、`warning:` 零命中） | `rm -rf build && cmake --build build -j` 的完整输出 |
-| 引擎代码 | `src/` **118** 个 `.c` + **53** 个 `.h`，合计 **65,467** 行（`.c` 单独 **62,291** 行） | 文件个数与行数是**两个量，各给自己的命令**：`find src -name '*.c' \| wc -l`、`find src -name '*.h' \| wc -l`；`find src \( -name '*.c' -o -name '*.h' \) \| xargs cat \| wc -l`。**原值 `101`/`49`/`48,753`/`46,120` 已陈**，且原来只给了一条**数行数**的命令却拿它当**文件个数**的出处 —— 引的证据与它证的命题不是同一个量（@ `0ebd68d` 重取） |
+| 引擎代码 | `src/` **118** 个 `.c` + **53** 个 `.h`，合计 **65,509** 行（`.c` 单独 **62,322** 行） | 文件个数与行数是**两个量，各给自己的命令**：`find src -name '*.c' \| wc -l`、`find src -name '*.h' \| wc -l`；`find src \( -name '*.c' -o -name '*.h' \) \| xargs cat \| wc -l`。**原值 `101`/`49`/`48,753`/`46,120` 已陈**，且原来只给了一条**数行数**的命令却拿它当**文件个数**的出处 —— 引的证据与它证的命题不是同一个量（@ `0ebd68d` 重取） |
 | 内建函数注册 | 613 处 `vm_register_builtin*` 调用 | `grep -rho 'vm_register_builtin[a-z_]*' src \| wc -l` |
 | 自举编译器 | `selfhost/` 49 个 `.im`、2,686 行 | `find selfhost -name '*.im'` |
 | 脚本规模 | 仓库 398 个 `.im`（根目录 148 个为回归测试；两条都数**被跟踪**的文件，因为在工作区里走文件系统会把 `website/scratch/.build/` 里的生成物也数进去——2026-11-29 实测那个数在 642 与 406 之间摆动） | `git ls-files '*.im'`（**被跟踪**的，不是工作区里走文件系统——后者会把 `website/scratch/.build/` 的生成物数进去） |
@@ -24885,3 +24885,42 @@ set_tests_properties(op_hot_regression PROPERTIES ... PASS_REGULAR_EXPRESSION "o
 **这一节没有改引擎一行，也没有新增 CTest**，`EXP_CTEST` 保持 **285**。⇒ **它不改变任何行为，它改变的是「下一轮照着文档动手时会不会先撞上一次我这种错」。**
 
 **这一节的三个教训。** ①**「文档说要修 X」不等于「X 存在」**——三处陈述里有两处是我上一轮自己写错的（负数实参、无括号调用），一处是文档落地后没人回头改的；**判据永远是在今天的树上重跑，不是读任何一句。** ②**一条判据的写法本身要能证伪**：`say bit_not -5` 与 `say bit_not(-5)` 是两棵不同的语法树，用错那一种，报告出来的缺陷就不存在——**报缺陷之前先确认你测的是你以为的那件事**。 ③**在被引文件里加行是别人的代价**：+4 行换来一条红，而那一条红指向的是 `SYNTAX.md` §6 一带的五处引用，**不是我的改动**——就地替换才是这份仓库里对「加一句解释」的标准答案。
+
+### 10.354 两个「已实现」的东西，一个到不了，一个没人读
+
+**这一节修的是两处「声明在、路不在」的缺陷，它们的共同形状是：能力已经存在，但没有任何调用路径能到达它。**
+
+**B：`say` 家族实现完整，点号形式却解析不了。** `src/mod/say_mod_posix.c`（5281 B）注册了 **13 个**名字，`say_console` / `say_log` / `say_json` / `say_chat` / `say_ui` / `say_world` / `say_character` / `say_system` / `say_network` 等，下划线形式全部能跑。而文档承诺的是点号形式：`say.console(text)`、`say.log(text, level)`、`say.ui(text, region)`——实测全是
+
+    Error: expected 'expression', but got '.' (type 102)
+
+**根因是语法层，不是实现层**：`say` 是**语句关键字**（`TOK_SAY`），`parse_simple_stmt` 在 `TOK_SAY` 分支里直接 `advance` 然后 `parse_expr`，那个 `.` 永远到不了 `parse_postfix`，于是编译器里**已经写好的**「`a.b(...)` 拼成内建名」那条路（`EXPR_CALL` 的 member 分支）对 `say` 家族完全不可达。⇒ **同一个功能有两套名字，一套能用一套不能，而文档写的是不能的那套。**
+
+**修法是把它接回已有的路**：在 `TOK_SAY` 分支里识别 `TOK_DOT + TOK_IDENT`，拼成 `say_<name>` 再构造一个 `EXPR_CALL`，交给现成的 `EXPR_CALL`/内建回退路径。**不新增 AST 节点、不新增操作码、三个后端一处未动。** 实测：
+
+    say.console("hi")        => hi
+    say.log("msg","warn")    => [warn] msg
+    say.json("null")         => null
+    say.log("just one")      => [info] just one      （单参数回落 info）
+    say "plain"              => plain                （旧形式不变）
+
+★ **第一次实现是错的，值得记下来**：我给 `say_<name>` 拼了字符串就 `free()` 掉，运行时得到 `unknown builtin function '<乱码>'`。原因是 `sv_from_cstr`（`src/common/common.h`）**只存指针不拷贝**，而这个 AST 的寿命长于那次解析——释放后字节被复用。**这条纪律在本文件里早有先例**（token 文本的 `StringView` 指向源码缓冲区，从不释放），我漏了它。
+
+**C：能力声明表存在，而消费者是零。** `src/platform/pal_features.h` 定义 `IM_PLATFORM_WINDOWS/POSIX` 与 `IM_HAS_GUI/SERIAL/NATIVE_INPUT/PE_EMBED/WINHTTP`。实测 `grep -rn 'IM_HAS_\|IM_PLATFORM_' src/` 在头文件之外**零命中**；同时 `src/mod/` 有 **7 个文件**、**17 处条件行**各自直接判 `_WIN32`。⇒ **一张被建起来的表，没有任何代码读它**，这正是本仓库 `check_reader_exercise` 那族普查专门在找的形状。
+
+**修法与一处硬约束**：把 7 个模块的条件改成 `IM_PLATFORM_WINDOWS`，并让宏可见。**宏从哪来是被 `check_line_refs` 逼出来的**：先试「每个模块加一行 `#include`」⇒ **unanchored +1**（`SYNTAX.md` 引 `parser.c` 的一句被推后）；再试「加进 `vm.h`」⇒ **`vm.h` 被文档引用 27 处**，+7 行会全部推后；再试「CMake `set_source_files_properties`」⇒ **CMakeLists 被引用极多，+12 行**，`unanchored +22`。⇒ **最终解是 `src/platform/sync.h`**：它**不被任何文档引用**，而 `vm.h` 包含它、每个模块包含 `vm.h`——加 11 行，零引用漂移。**这是同一笔账的第三次演算，前两次都是先量再改。**
+
+**守卫：`tools/check_platform_macros.py`。** 断言 `src/mod/` 下没有任何 `#if/#ifdef/#ifndef` 条件行判 `_WIN32`；**注释里的 `#ifdef _WIN32` 不算**（多处模块的注释在讲它曾经有什么分支，判据是编译器走哪个分支，不是这个词出没出现）。自检 7 例，含多行块注释、单行注释、`#if defined(_WIN32) && !defined(_WIN64)` 三种应当/不应当命中的形状：
+
+    $ python3 tools/check_platform_macros.py --self-test
+    PLATFORM-MACROS-SELFTEST|cases=7|red=0|verdict=PASS
+    $ python3 tools/check_platform_macros.py
+    PLATFORM-MACRO|summary|modules=22|findings=0
+
+**反向对照（改实现不改断言）**：把 `src/mod/mod.c` 的 `#ifdef IM_PLATFORM_WINDOWS` 改回 `#ifdef _WIN32` ⇒ 守卫点名那一行（`mod.c` 的 `#ifdef`）并给出「7 files asked the same thing」的解释；恢复 ⇒ 绿。**一个只被我见过绿的守卫，是没人看它工作过的守卫。**
+
+**这一节的计数。** 新增两条 CTest（`platform_macros_regression` 钉 `findings=0`，`platform_macros_selfcheck` 钉 `cases=7`）⇒ `EXP_CTEST` 与 `recon.ctest-count` 285 → **287**；全量 `ctest` **287/287 通过**（B 的改动落进 `parser.c`，285 条既有测试一条未红）。**基线表两行随改同步**：`src/` 合计 65,467 → **65,509** 行、`.c` 单独 62,291 → **62,322** 行（这是 `check_baseline_counts` 逼出来的，不是我抄的：它先报 STALE，我按它给的命令重取）。
+
+**这一节的诚实边界。** ①**B 只接了点号形式，没有实现 `say@chat` 那族语法糖**——`PLAN_V06.md` §6.2 的 `say@log.warn` 等仍然未实现。②**C 是重命名，不是修复**：它让 7 个文件改读权威答案，**没有验证任何一条分支在 Windows 上是对的**——那条分支在本机（POSIX）根本不参与编译。③**`IM_HAS_*` 那五个标志今天仍然没有消费者**，本节只把「平台」这一问接到了表上；「GUI/串口/原生输入/PE 嵌入/WinHTTP 各自有没有被读到」是另一件事，未做。④**`sync.h` 承载这个 include 事出有因**：它是全仓唯一「所有模块都经过、且没有文档引用它」的头——**这是一条被引用纪律推出来的位置，不是设计上的选择**。
+
+**这一节的三个教训。** ①**「实现存在」与「调用可达」是两件事**——`say` 家族 13 个名字全在，而文档承诺的写法在语法层就被拦下；查这类缺陷要问「谁能到达它」，不是「它在不在」。②**一条纪律在文件里有过先例，不等于它会被想起来**：`sv_from_cstr` 不拷贝这件事，同文件的 token 文本天天在遵守，我照样踩了一次——**先例不会自动生效，只有断言会**。③**引用纪律会反过来决定代码该怎么放**：同一个「让宏可见」的动作，有四种放法，只有 `sync.h` 是零代价的；**在被引仓库里，位置不是风格问题，是别人的行号。**

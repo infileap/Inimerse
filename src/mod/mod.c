@@ -6,7 +6,7 @@
 #pragma GCC diagnostic push
 #pragma GCC diagnostic ignored "-Wformat-truncation"
 
-#ifdef _WIN32
+#ifdef IM_PLATFORM_WINDOWS
 #include <windows.h>
 #else
 #include <dlfcn.h>

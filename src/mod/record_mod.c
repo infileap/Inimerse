@@ -14,7 +14,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#ifdef _WIN32
+#ifdef IM_PLATFORM_WINDOWS
 #include <windows.h>
 #endif
 

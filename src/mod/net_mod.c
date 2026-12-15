@@ -12,7 +12,7 @@
  *   net_status(sock)          -> 1 = connected (may have data), 0 = closed/error
  *   net_close(sock)           -> 1
  * ============================================================ */
-#ifdef _WIN32
+#ifdef IM_PLATFORM_WINDOWS
 #include <winsock2.h>
 #include <ws2tcpip.h>
 #endif
@@ -319,7 +319,7 @@ static int builtin_udp_close(VM *vm) {
     return 1;
 }
 
-#ifdef _WIN32
+#ifdef IM_PLATFORM_WINDOWS
 void net_mod_register(VM *vm) {
     vm_register_builtin_full(vm, "net_connect", builtin_net_connect, 1|CAP_NET, 0);
     vm_register_builtin_full(vm, "net_listen", builtin_net_listen, 1|CAP_NET, 0);
