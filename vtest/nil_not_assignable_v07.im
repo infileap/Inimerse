@@ -1,0 +1,11 @@
+# nil is the value that every undeclared name answers; it is not a variable.
+# Before this was refused, `nil = 42` succeeded and then `1 == nil` answered
+# false -- the language's own nothing could be redefined by an ordinary
+# assignment.  The refusal is at the assignment site, NOT by making nil a
+# keyword: `s = nil, 5` builds a set whose first item is nil, and that spelling
+# must keep working (docs/STATUS.md 10.356 measured what a keyword broke).
+#
+# This file must FAIL TO PARSE.  Its PASS condition is the message, because a
+# program that cannot run proves nothing by exiting zero.
+nil = 42
+say "must-not-be-reached"

@@ -2723,3 +2723,19 @@ set_tests_properties(say_at_sugar_regression PROPERTIES WORKING_DIRECTORY ${CMAK
 add_test(NAME say_at_sugar_selfcheck
          COMMAND ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/gated_run.py --shape "SAY-AT-SUGAR-SELFTEST\\|cases=4\\|red=0\\|verdict=PASS" --exit 0 -- ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/check_say_at_sugar.py --self-test)
 set_tests_properties(say_at_sugar_selfcheck PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR} TIMEOUT 300 LABELS "docs;regression")
+
+# nil is the value every undeclared name answers, not a variable.
+# Measured 2026-12-16: `nil = 42` succeeded and `1 == nil` then answered false,
+# because nil was an ordinary global that merely started nil.  The refusal sits
+# at the ASSIGNMENT site; making nil a keyword was measured to break
+# `s = nil, 5` (a set literal whose first item is nil), and that spelling has
+# its own test directly below so a future fix cannot quietly take it away.
+add_test(NAME nil_not_assignable_runtime COMMAND inimerse ${CMAKE_SOURCE_DIR}/vtest/nil_not_assignable_v07.im)
+set_tests_properties(nil_not_assignable_runtime PROPERTIES
+    PASS_REGULAR_EXPRESSION "'nil' cannot be assigned"
+    LABELS "runtime;nil;v0.7")
+
+add_test(NAME nil_in_set_literal_runtime COMMAND inimerse ${CMAKE_SOURCE_DIR}/vtest/nil_in_set_literal_v07.im)
+set_tests_properties(nil_in_set_literal_runtime PROPERTIES
+    PASS_REGULAR_EXPRESSION "set\\(2\\)"
+    LABELS "runtime;nil;v0.7")

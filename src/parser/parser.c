@@ -1694,6 +1694,22 @@ static Stmt *parse_stmt_impl(Parser *p) {
             peek(p).type == TOK_STAR_EQ || peek(p).type == TOK_SLASH_EQ ||
             peek(p).type == TOK_PLUS_PLUS || peek(p).type == TOK_MINUS_MINUS) {
             InimerseTokenType op = peek(p).type; advance(p);
+            /* `nil = ...` must be refused, and refused as a NAME rather than by
+               making nil a literal.  nil is not a keyword in this language
+               (docs/SYNTAX.md 2: "nil | no literal | undeclared variables and
+               missing arguments evaluate to nil"), so `nil` is an ordinary
+               global that happens to start as nil -- which is why `nil = 42`
+               succeeds today and `1 == nil` then answers false.  Reassigning
+               the language's own nothing is the defect; how nil is SPELLED is
+               not, and making it a keyword was measured to break `s = nil, 5`
+               (a set literal whose first item is nil).  See STATUS 10.356
+               and 10.357. */
+            if (expr->type == EXPR_IDENT && expr->identName.length == 3 &&
+                strncmp(expr->identName.start, "nil", 3) == 0) {
+                fprintf(stderr, "Error: 'nil' cannot be assigned; it is the "
+                                "value of every undeclared name, not a variable\n");
+                parse_fatal();
+            }
             Expr *val = NULL;
             if (op == TOK_PLUS_PLUS || op == TOK_MINUS_MINUS) {
                 /* A2: x++ / x-- => x = x +1 / x = x -1 (simple variable only) */

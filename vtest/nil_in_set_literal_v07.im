@@ -1,0 +1,2 @@
+s = nil, 5
+say s
