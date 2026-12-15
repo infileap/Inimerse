@@ -44,12 +44,12 @@ E0 概念 · E1 文字设计 · E2 静态样例 · E3 可运行原型 · E4 自�
 | 全量测试 | **148 / 148 真通过**（Linux，`8256924`/`6de3d9ad` 时点）；**2026-10-20 在 `069c316` 上重测为 157 / 157**（`ctest --test-dir build -j8` → 逐字 `100% tests passed, 0 tests failed out of 157`；`tools/gate.sh --jobs 6` 同一棵树 16/16 全过），无 `WILL_FAIL` 记账项；`-j12` 高争用单轮约 13 s。**按平台并列，且每个读数带自己的 ref**：本树（合并后的 `main`）Linux `Total Tests: 148` / `release/051-final` @ `c71ea00` （导出树 `ab70a71` 与它逐字相同，**两个 sha 都要写**：读数是在那棵导出树上取的，`c71ea00` 是它的工具链归属）上 Windows `ctest -N` 的 `Total Tests:` **131**（**122 是 ctest 汇总分母、120 是实跑，都不是 `Total Tests:`**；**`122 = 131 − 9`**：分母只排除 9 条 `(Disabled)`，2 条 `***Skipped` 仍在 122 里；见 §10.81） | `ctest --test-dir build -j$(nproc)`；Windows 读数见 §10.81（ucrt64，CI 同款工具链） |
 | 高争用稳定性 | §2.9 的端口窗口**已关闭**：hub 一律用内核分配端口（`--port 0 --http-port 0`），不再由 harness 猜号。`tools/ports_race_probe.py` 实测 1224 次启动 **5 → 0**（对照格「已修引擎但仍猜端口」为 **6**，证明竞态在 harness 而非引擎）。**这两个数作于本轮之前的某一棵树，写这一格时没有记下是哪一棵** —— 2026-11-29 在 `7798c52` 上按同一形状复跑（4 workers × 10 rounds × 6 hubs）：`never ready: 0 of 240`，结论仍成立，但那次读数需要它自己的 ref 才算完整。本行原来的「80 轮失败 1 轮」是**内核分配之前**的数字，未复测 | `python3 tools/ports_race_probe.py`；`for i in $(seq 80); do ctest --test-dir build -j12; done` |
 | 编译器诊断 | **0 条 warning，0 error**（2026-11-29 从零重建：224 个编译单元、`warning:` 零命中） | `rm -rf build && cmake --build build -j` 的完整输出 |
-| 引擎代码 | `src/` **118** 个 `.c` + **53** 个 `.h`，合计 **65,509** 行（`.c` 单独 **62,322** 行） | 文件个数与行数是**两个量，各给自己的命令**：`find src -name '*.c' \| wc -l`、`find src -name '*.h' \| wc -l`；`find src \( -name '*.c' -o -name '*.h' \) \| xargs cat \| wc -l`。**原值 `101`/`49`/`48,753`/`46,120` 已陈**，且原来只给了一条**数行数**的命令却拿它当**文件个数**的出处 —— 引的证据与它证的命题不是同一个量（@ `0ebd68d` 重取） |
+| 引擎代码 | `src/` **118** 个 `.c` + **53** 个 `.h`，合计 **65,577** 行（`.c` 单独 **62,382** 行） | 文件个数与行数是**两个量，各给自己的命令**：`find src -name '*.c' \| wc -l`、`find src -name '*.h' \| wc -l`；`find src \( -name '*.c' -o -name '*.h' \) \| xargs cat \| wc -l`。**原值 `101`/`49`/`48,753`/`46,120` 已陈**，且原来只给了一条**数行数**的命令却拿它当**文件个数**的出处 —— 引的证据与它证的命题不是同一个量（@ `0ebd68d` 重取） |
 | 内建函数注册 | 613 处 `vm_register_builtin*` 调用 | `grep -rho 'vm_register_builtin[a-z_]*' src \| wc -l` |
 | 自举编译器 | `selfhost/` 49 个 `.im`、2,686 行 | `find selfhost -name '*.im'` |
 | 脚本规模 | 仓库 398 个 `.im`（根目录 148 个为回归测试；两条都数**被跟踪**的文件，因为在工作区里走文件系统会把 `website/scratch/.build/` 里的生成物也数进去——2026-11-29 实测那个数在 642 与 406 之间摆动） | `git ls-files '*.im'`（**被跟踪**的，不是工作区里走文件系统——后者会把 `website/scratch/.build/` 的生成物数进去） |
 | 测试注册 | `CMakeLists.txt` 中 `add_test(` 的个数**不写在这里**（它是 `grep -c 'add_test(' CMakeLists.txt` 的读数；**它不等于 `EXP_CTEST`** —— `EXP_CTEST` 是 `tools/gate.sh` 里那个常量，`stage_ctest` 用它断言输出里确有 `0 tests failed out of $EXP_CTEST`，量的是**跑起来的**条数；两者今天相等是巧合，不是约束。历史增量见各 §10.x）。**注册数不是任一平台的实跑数**：注册还受 `INIMERSE_NODE`（`:233` `find_program(INIMERSE_NODE node)`）、`INIMERSE_CLANG`（`:367`，条件为 `:368 if(INIMERSE_CLANG AND NOT WIN32)`）、`INIMERSE_PYTHON`（`:66`）三个**环境**条件裁剪，而它们都不是平台条件，所以平台间的差**无法只由 `CMakeLists.txt` 推出**（这四个行号已在合并树上复核）。Windows 的实测留痕是 `release/051-final` @ `c71ea00`（**导出树 `ab70a71` 与它逐字相同**，两个 sha 都要写）上 `ctest -N` 的 `Total Tests:` **131**（汇总分母 **122**、实跑 **120**；**`122 = 131 − 9`** —— `ctest -N` 印了 131 条 `Test #N:`，其中 9 条带 `(Disabled)` 不进汇总分母，2 条 `***Skipped` 仍在分母里；**`ctest -N` 不检查可执行文件是否存在**，所以它是**注册表读数**、不是实跑数；见 §10.81）。**`131` 就是 Windows 配置出的注册数** —— 它作为 **Windows 读数**的出处是 `docs/RELEASE_0.5.1.md:14`；在 `EXP_CTEST` 记账里的出处是 §10.81 的「计数 131 → 132」（`docs/STATUS.md` §10.81（@ 57ece55 → :3663）），与同一行的 CTest 序号 `#132` 同处一行（`#131` 在同日的另一节 §10.80），**同一个数字在两个语境里是两个角色**（平台注册数 / 记账增量），这正是它容易被读错的原因。**本条不要写成「零命中」**：引用它的每一行都是它的一次出现，写下结论这个动作本身就会让那个计数失效（`docs/AUDIT.md` §1.65 已按此更正） | — |
-| 工具 | `tools/` 235 个条目 | `ls -1 tools \| grep -cv '^tmp'`（**不是** `ls tools \| wc -l`：四个检查器在 `tools/` 里建临时目录，那个读数在两个值之间摆动） |
+| 工具 | `tools/` 236 个条目 | `ls -1 tools \| grep -cv '^tmp'`（**不是** `ls tools \| wc -l`：四个检查器在 `tools/` 里建临时目录，那个读数在两个值之间摆动） |
 | 性能（`sum(1..2000000)`） | 解释器 88 ms = 1.00x · AOT 打包 = 与解释器**等同**（分布中位 **0.98x**） · Wasm MVP 58 ms = 1.51x | [SELFHOST_BENCHMARK.md](archive/SELFHOST_BENCHMARK.md)（**2026-09-29** 的读数，不是本树的） |
 
 ### 2.1 复现命令
@@ -24924,3 +24924,38 @@ set_tests_properties(op_hot_regression PROPERTIES ... PASS_REGULAR_EXPRESSION "o
 **这一节的诚实边界。** ①**B 只接了点号形式，没有实现 `say@chat` 那族语法糖**——`PLAN_V06.md` §6.2 的 `say@log.warn` 等仍然未实现。②**C 是重命名，不是修复**：它让 7 个文件改读权威答案，**没有验证任何一条分支在 Windows 上是对的**——那条分支在本机（POSIX）根本不参与编译。③**`IM_HAS_*` 那五个标志今天仍然没有消费者**，本节只把「平台」这一问接到了表上；「GUI/串口/原生输入/PE 嵌入/WinHTTP 各自有没有被读到」是另一件事，未做。④**`sync.h` 承载这个 include 事出有因**：它是全仓唯一「所有模块都经过、且没有文档引用它」的头——**这是一条被引用纪律推出来的位置，不是设计上的选择**。
 
 **这一节的三个教训。** ①**「实现存在」与「调用可达」是两件事**——`say` 家族 13 个名字全在，而文档承诺的写法在语法层就被拦下；查这类缺陷要问「谁能到达它」，不是「它在不在」。②**一条纪律在文件里有过先例，不等于它会被想起来**：`sv_from_cstr` 不拷贝这件事，同文件的 token 文本天天在遵守，我照样踩了一次——**先例不会自动生效，只有断言会**。③**引用纪律会反过来决定代码该怎么放**：同一个「让宏可见」的动作，有四种放法，只有 `sync.h` 是零代价的；**在被引仓库里，位置不是风格问题，是别人的行号。**
+
+### 10.355 语法糖能脱糖、不能跑；能力表写着 0、而东西是通的
+
+**这一节做两件事：把 ①`say@` 那条路接通，并把 ②能力表的矛盾量成读数——②只记录、不改，因为它涉及一次裁定。**
+
+**① `say@chat "hi"` 一直能被脱糖，却一直是语法错误。** `src/desugar_mod.c` 里那条规则逐字写着 `say@target expr -> say_target("target", expr)`，`--desugar` 也一直正确输出 `say_target("chat", "hi")`。但 `run` 路径**从不调用它**——实测：
+
+    $ ./build/inimerse run         s.im   → Error: expected 'expression', but got '@' (type 142)
+    $ ./build/inimerse --desugar   s.im   → say_target("chat", "hi")
+    $ ./build/inimerse run         d.im   → [chat] hi        （d.im 是上一行的输出）
+
+⇒ **引擎能脱糖一个文件、能运行一个文件，却不能运行它刚刚脱完糖的那个程序**，除非先把它写到磁盘上。这与 §10.354 的 `say.console` 是同一个形状：**能力存在、没有到达它的路、而文档承诺的是那条路。**
+
+**修法与一处必须说清的取舍：糖没有默认打开。** 同一个脱糖器还改写 `.im` **今天已经接受**的语法——`unless`、`i++`/`i--`、`print`、`&&`/`||`、`fn`。实测 **81 个 `vtest/*.im` 里有 8 个会被改写**（`gc_runtime_v04.im` 的 `i++`、`postfix_condition_v04.im` 的 `unless`、`neg_bool_v06.im` 等）。逐一比对过**运行输出完全相同**（脱糖保语义），但「保语义」不等于「不会改变编译路径」——把七条规则默认接到每个程序上，是一次**语言层面的决定**，不是接通一条现成的路。⇒ 因此做成 `run --desugar`：**默认行为一字未变**（不带标志时 `say@` 仍是 `type 142`，与今天一致），需要糖的程序显式打开。
+
+**同一处 `sv_from_cstr` 的坑，第二次踩。** `desugar_source()` 返回的缓冲区**不能释放**：`parse_program` 的 AST `StringView` 指向它，而编译发生在这个函数返回之后。第一次实现里我 `free(desugared)`，得到 `unknown builtin function '<乱码>'`。`parse_program_file()` 的注释早就写明这件事（「不能 free：AST 的 StringView 名字指向源码缓冲区」），我照抄了它的做法并把这个理由写回新代码。
+
+**守卫：`tools/check_say_at_sugar.py`。** 对每个 fixture 走两条路——`run --desugar`，和「先脱糖到临时文件再 `run` 那个文件」——**输出必须逐字相同，且不得为空**（空对空也会「相同」，所以那一条被显式排除）。自检 4 例，反向对照实测：把 `if (g_desugar)` 改成 `if (0 && g_desugar)` ⇒ **4/4 变红**并逐条点名 `type 142`；恢复 ⇒ 绿。
+
+**② 能力表的矛盾：`IM_HAS_SERIAL` 说 0，而串口在 POSIX 上是通的。** 这一项**只量、不改**。`src/platform/pal_features.h` 在 `#else`（POSIX）分支里把 `IM_HAS_GUI`、`IM_HAS_SERIAL`、`IM_HAS_NATIVE_INPUT`、`IM_HAS_PE_EMBED`、`IM_HAS_WINHTTP` **一律定义成 0**。实测：
+
+    $ say serial_open("x")          → x            （POSIX 上可用）
+    $ say serial_write("x")         → x            （POSIX 上可用）
+    $ say gui_sprite("x")           → unknown builtin function 'gui_sprite'
+    $ say http_get("x")             → unknown builtin function 'http_get'  （无 Wintip/curl 路径）
+
+`src/platform/serial_posix.c` **存在且参与 POSIX 构建**，`io_mod.c` 的四个串口内建在两边都注册。⇒ **`IM_HAS_SERIAL=0` 这句话对 POSIX 是假的**；而 `IM_HAS_GUI=0`、`IM_HAS_WINHTTP=0` 是真的（那两个内建在 POSIX 上根本不存在）。**五个标志里三个写对、一个写反、一个（`IM_HAS_NATIVE_INPUT`）今天没有任何内建可对照**。
+
+**为什么不顺手改它。** 「`IM_HAS_SERIAL` 在 POSIX 上应该是 1 还是 0」是一个**关于能力定义的决定**：如果它指的是「有串口 API」，POSIX 有；如果它指的是「Windows 那套 COM 语义」，POSIX 没有。**同一个名字下两个含义，改哪一个都会让另一半变成假的**——这正是本仓库反复记录的「一个名字两个口径」缺陷。⇒ 本轮把它**量成读数写进文档**，不改宏值、不加消费者：**一个被记下来的矛盾，比一个我替它选好答案的宏更诚实。**
+
+**这一节的计数。** 新增两条 CTest（`say_at_sugar_regression` 钉 `mismatch=0`，`say_at_sugar_selfcheck` 钉 `cases=4`）⇒ `EXP_CTEST` 与 `recon.ctest-count` 287 → **289**；`run` 默认路径零改动，既有 287 条一条未红。
+
+**这一节的诚实边界。** ①**糖没有默认打开**，所以「写了 `say@chat` 的程序能直接 `run`」这件事**仍然不成立**——成立的是「加上 `--desugar` 就能跑」。要不要默认打开是一次语言决定，本节没有替它做。②**只接了 `say@` 这一条**；`say@log.warn` 那种带点号的二级形式、`say@character(...)` 的带参形式**没有验证**——脱糖器只认「`say@` + 单词 + 空白」，带括号或多级点号不在它的规则里。③**②只是读数**：五个标志今天的真值与假值都写在这里，而 `pal_features.h` 一个字节没改。④**`IM_HAS_*` 的消费者仍然是 0**——本节没有新增任何一个。
+
+**这一节的三个教训。** ①**「能脱糖」与「能运行脱糖后的程序」是两条路**——`--desugar` 与 `run` 从不交汇，而两边的代码都在；**查这类缺陷要问「谁调用它」，不是「它存在吗」**（§10.354 的教训第二次出现，说明它不是偶发）。②**保语义不等于可以默认打开**：8 个测试文件的输出逐字相同，但把七条规则接到所有程序上仍是一次语言决定——**等价性证明的是「不会算错」，不是「应该默认」。** ③**一个名字两个口径，量出来比改掉更有价值**：`IM_HAS_SERIAL` 我可以在十分钟内改成 1 让它「对」，但那样只是把矛盾搬到另一半；**把它写成读数，下一步才有得选。**

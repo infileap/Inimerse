@@ -2708,3 +2708,19 @@ set_tests_properties(platform_macros_regression PROPERTIES WORKING_DIRECTORY ${C
 add_test(NAME platform_macros_selfcheck
          COMMAND ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/gated_run.py --shape "PLATFORM-MACROS-SELFTEST\\|cases=7\\|red=0\\|verdict=PASS" --exit 0 -- ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/check_platform_macros.py --self-test)
 set_tests_properties(platform_macros_selfcheck PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR} TIMEOUT 120 LABELS "docs;regression")
+
+# The sugar the CLI rewrites must also be reachable from `run`.
+# `say@chat "hi"` has been rewritable since desugar_mod.c was written, and
+# measured 2026-12-16 it was a SYNTAX ERROR under `run`: the rewrite was
+# reachable only through `--desugar`, so the engine could desugar a file and
+# run a file and could not run what it had just desugared.  Same shape as
+# 10.354's say.console -- a capability with no path to it.
+if(INIMERSE_PYTHON)
+  add_test(NAME say_at_sugar_regression
+           COMMAND ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/gated_run.py --shape "SAY-AT\\|summary\\|cases=[0-9]+\\|agree=[0-9]+\\|mismatch=0" --exit 0 -- ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/check_say_at_sugar.py)
+  set_tests_properties(say_at_sugar_regression PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR} TIMEOUT 300 LABELS "docs;regression")
+
+  add_test(NAME say_at_sugar_selfcheck
+           COMMAND ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/gated_run.py --shape "SAY-AT-SUGAR-SELFTEST\\|cases=4\\|red=0\\|verdict=PASS" --exit 0 -- ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/check_say_at_sugar.py --self-test)
+  set_tests_properties(say_at_sugar_selfcheck PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR} TIMEOUT 300 LABELS "docs;regression")
+endif()

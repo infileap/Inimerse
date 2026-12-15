@@ -13,6 +13,7 @@
  */
 #include "vm.h"
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <ctype.h>
 
@@ -164,6 +165,43 @@ int desugar_file(const char *in, const char *out) {
     if (fo != stdout) fclose(fo);
     fprintf(stderr, "desugar: %d lines processed -> %s\n", lineno, out ? out : "(stdout)");
     return 0;
+}
+
+/* Apply the whole rewrite to one buffer.  Same per-line rules as the CLI, so
+   the two paths cannot drift: this calls desugar_line() rather than
+   re-implementing it.  `out` may be NULL to measure the result.
+   Line-at-a-time because desugar_line() is (it carries the block-comment
+   state across calls), and the CLI has always been line-oriented. */
+char *desugar_source(const char *src) {
+    if (!src) return NULL;
+    size_t cap = strlen(src) * 4 + 64;   /* the sugar expansions can grow lines */
+    char *out = malloc(cap);
+    if (!out) return NULL;
+    size_t d = 0;
+    char raw[DS_MAX_LINE];
+    char clean[DS_MAX_LINE];
+    int in_block = 0;
+    const char *p = src;
+    out[0] = 0;
+    while (*p) {
+        size_t n = 0;
+        while (*p && *p != '\n' && n < sizeof raw - 1) raw[n++] = *p++;
+        raw[n] = 0;
+        if (*p == '\n') p++;
+        desugar_line(raw, clean, sizeof clean, &in_block);
+        size_t cl = strlen(clean);
+        if (d + cl + 2 >= cap) {
+            cap = (d + cl + 2) * 2;
+            char *grown = realloc(out, cap);
+            if (!grown) { free(out); return NULL; }
+            out = grown;
+        }
+        memcpy(out + d, clean, cl);
+        d += cl;
+        if (*p || n) out[d++] = '\n';
+        out[d] = 0;
+    }
+    return out;
 }
 
 void desugar_mod_register(VM *vm) {

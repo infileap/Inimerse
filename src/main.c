@@ -62,7 +62,7 @@ void replay_mod_register(VM *vm);
 
 /* forced resource caps (--limit-mem/--limit-vram MB, --limit-time s, --low-config preset) */
 static double g_lim_mem = 0, g_lim_vram = 0, g_lim_time = 0;
-static int g_gc_on = 0; static int g_lint = 0;
+static int g_gc_on = 0; static int g_lint = 0; static Program *parse_script_or_desugared(const char *path); static int g_desugar = 0; /* run --desugar, off by default: the same rewrite also touches syntax this language ALREADY accepts (unless, i++, print, &&), so enabling it everywhere would change how existing code compiles. See docs/STATUS.md 10.355. */
 
 /* --err-json helper: structured JSON error for file-level failures (AI loop) */
 static void main_err_json(const char *kind, const char *detail, const char *fix) {
@@ -326,7 +326,7 @@ static int load_and_run(VM *vm, const char *path) {
         if (vm->last_error) return 1;
         return 0;
     }
-    Program *prog = parse_program_file(path);
+    Program *prog = parse_script_or_desugared(path);
     if (!prog) { if (g_err_json) { main_err_json("io", path, "check that the script path exists"); return 1; } fprintf(stderr, "error: cannot read script '%s'\n", path); return 1; }
     Compiler *comp = compiler_new();
 
@@ -998,7 +998,7 @@ unsigned long timeout_ms = 0;
         }
         else if (argc >= 2 && strcmp(argv[1], "--safe") == 0) safe_mode = 1;
         else if (argc >= 2 && strcmp(argv[1], "--no-mods") == 0) load_mods = 0;
-        else if (argc >= 2 && strcmp(argv[1], "--lint") == 0) g_lint = 1;
+        else if (argc >= 2 && strcmp(argv[1], "--lint") == 0) g_lint = 1; else if (argc >= 2 && strcmp(argv[1], "--run-desugar") == 0) g_desugar = 1;
         else if (argc >= 3 && strcmp(argv[1], "--limit-mem") == 0) { g_lim_mem = atof(argv[2]); }
         else if (argc >= 3 && strcmp(argv[1], "--limit-vram") == 0) { g_lim_vram = atof(argv[2]); }
         else if (argc >= 3 && strcmp(argv[1], "--limit-time") == 0) { g_lim_time = atof(argv[2]); }
@@ -1269,9 +1269,16 @@ if (argc == 1) {
             fprintf(stderr, "error: wasm backend is not in the stable channel yet (v0.5 roadmap); run interpreted instead\n");
             return 2;
         }
-        const char *script = argv[2];
-        vm.argc = argc - 3;
-        vm.argv = argv + 3;
+        /* `run --desugar <script>`: the flag is meaningful here, so accept it
+           in this position too.  Shifting argv keeps vm.argv (the script's own
+           arguments) correct -- a program that reads its args must not see this
+           flag. */
+        int argi = 2;
+        while (argi < argc && strcmp(argv[argi], "--desugar") == 0) { g_desugar = 1; argi++; }
+        if (argi >= argc) { fprintf(stderr, "usage: %s run <script.im|script.inim> [args...]\n", argv[0]); return 1; }
+        const char *script = argv[argi];
+        vm.argc = argc - argi - 1;
+        vm.argv = argv + argi + 1;
         if (timeout_set) vm.exec_timeout_ms = timeout_ms;
         char *abs_script = chdir_to_script_dir(script);
         const char *read_path = abs_script ? abs_script : script;
@@ -1367,4 +1374,19 @@ if (argc == 1) {
     int rc_run = load_and_run(&vm, read_path);
     free(abs_script);
     return rc_run;
+}
+
+/* Parse a script, applying the sugar rewrite first when `run --desugar` asked
+   for it.  Kept OUT of load_and_run()'s body because docs/ cites that
+   function's lines: a helper added above them moves every number below it, and
+   check_line_refs measures exactly that.  The desugared buffer is deliberately
+   never freed -- parse_program()'s AST StringViews point into it and are read
+   at compile time (the same reason parse_program_file() leaks its source). */
+static Program *parse_script_or_desugared(const char *path) {
+    if (!g_desugar) return parse_program_file(path);
+    char *raw = inim_load_text(path);
+    if (!raw) return NULL;
+    char *desugared = desugar_source(raw);
+    free(raw);
+    return desugared ? parse_program(desugared) : NULL;
 }
