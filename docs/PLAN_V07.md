@@ -104,9 +104,17 @@
 
 ### 1.4 今天的现状
 
-- **一个位运算内建都没有**：`band` / `bor` / `bxor` / `bnot` / `shl` / `shr` 零注册。
-- **真实树里位运算写法零用户**。
-- ★ `docs/SYNTAX.md` 里那句「**要做位运算只能走内建函数**」**今天是假的** —— 内建一个都没有。⇒ **这一节的决定正好把它变成真的**：它被写下时不是描述，是预言。
+★ **这一节的三条断言写在 `V1` 被裁定的那一刻，此后被实现推翻了；原文保留，读数改记在下面。** 判据不是「有没有人改过这节」，是**今天在树上能不能复现**：
+
+| 原文断言 | 今天的读数 | 复现命令 |
+| --- | --- | --- |
+| 「**一个位运算内建都没有**：`band` / `bor` / `bxor` / `bnot` / `shl` / `shr` 零注册」 | **不成立，且原文列的是另一组名字。** `V1` 裁的六个是 `bit_and`/`bit_or`/`bit_xor`/`bit_not`/`shl`/`shr`（§1.1）；今天这六个在**两条注册路径**上都在：`src/runtime/runtime.c` 与 `src/runtime/runtime_posix.c`。原文写的 `band`/`bor`/`bxor`/`bnot` 是**从未被采纳的拼写**，它们**今天仍然零注册**——所以那句话「零注册」对旧拼写成真、对已裁定的拼写成假，**两者被同一句话盖住了** | `grep -c 'vm_register_builtin(vm, "bit_and"' src/runtime/runtime.c src/runtime/runtime_posix.c`；旧拼写 `grep -rn '"band"\|"bor"\|"bxor"\|"bnot"' src/` |
+| 「**真实树里位运算写法零用户**」 | **不成立。** `selfhost/compiler.im` 的 `le_byte()` 是真实调用：`bit_and(shr(v, k * 8), 255)`，由 `91c3008f` 引入（自举器自己写 INIMBC 那一笔） | `grep -rnE '\b(bit_and\|bit_or\|bit_xor\|bit_not\|shl\|shr)\s*\(' --include=*.im selfhost/` |
+| 「`docs/SYNTAX.md` 那句『要做位运算只能走内建函数』**今天是假的**」 | **这句话的时态对、主语错。** 它写下时 `SYNTAX.md` 那句确实是空头支票；**今天那句是真的**（六个内建已注册），所以该改的是这一节，不是 `SYNTAX.md` | 同第一行 |
+
+★ **落地树：`995436ab`**（2026-10-08，「bitwise: six names on both registration paths, and A3 asserted as its boundary」），它是 `HEAD` 的祖先。**这一格里除了树号，没有第二个数**：注册数与用户数都会随树漂，要新数就重跑上表的命令，不要抄这里的字。
+
+★ **`A3` 不在这一节里，它是另一件事**：`shl(1, 62)` = `4611686018427387904` 而 `shl(1, 63)` 起是 `numeric_overflow`——`1 << 1000`（1001 位数）**今天做不到**，`vtest/bitwise_shift_boundary_v07.im` 与 CTest `bitwise_shift_boundary_runtime` 就是**故意钉住这个拒绝**的边界，注释写明「`A3` 落地时这条要红」。⇒ **「六个名字在了」与「`V2` 的任意精度在了」是两个读数，不能互相顶替。**
 
 ### 1.5 位宽与溢出（**已裁定 A**）
 
