@@ -92,6 +92,9 @@ EXPECTED_UNCOMPILABLE = {
     "vtest/finally_goto_control_flow_probe_v04.im",
     "vtest/member_on_nonname_v06.im",
     "vtest/range_metadata_probe_v06.im",
+    # nil cannot be assigned: this file exists to prove the frontend REFUSES it
+    # (STATUS 10.357), so a compile failure is its correct outcome.
+    "vtest/nil_not_assignable_v07.im",
 }
 
 # .inim files the engine's own reader refuses (older format version).  Declared
