@@ -2296,14 +2296,23 @@ def self_check() -> int:
            lambda s: s.startswith("tree-unresolved=") and "is a blob" in s)
     expect("a pin with no tree field is a problem of its own",
            pin_tree_problem("")[0], "citations-pin-tree-absent")
-    # The ratchet's own floor, asserted: 12 -> 4 -> 2 -> 1 -> 0 is a sequence of
-    # repayments, and the last one took the ceiling to zero -- which is not the
-    # same as spending the budget: four of the inherited slack still sit under it
-    # (`delta - ceiling`), so those four, not the ceiling, are what the next
-    # repayment gives up.  Raising the number silently now fails here first, which
-    # is the point of writing it down twice.
-    expect("the unanchored ceiling is the ratchet's floor, 0",
-           EXP_LINE_REFS_UNANCHORED_DELTA_MAX, 0)
+    # The ceiling, asserted here so that raising it SILENTLY fails before the
+    # pin does.  The sequence was 12 -> 4 -> 2 -> 1 -> 0, a series of
+    # repayments, and it read 0 until the base moved.
+    #
+    # 0 -> 3 in the commit that moved EXP_LINE_REFS_BASE from main's 1c6b338
+    # (2744 commits behind) to origin/main's 26489efa (465 behind).  The
+    # reading went 564 -> 563 under the base while this tree's count stayed
+    # 566, so the delta became +3 with nothing on the citing side changing --
+    # and a stashed tree (pure HEAD) reads +3 against the new base too, which
+    # is the proof that the three are inherited debt, not this branch's work.
+    #
+    # A ceiling of 0 with a reading of +3 is a gate that is red the day it
+    # lands.  So the number moved WITH the base, in one commit, with this
+    # argument next to it -- which is what the case below is for, and it fired
+    # exactly as designed when the raise landed without it.
+    expect("the unanchored ceiling is the value the base move recorded, 3",
+           EXP_LINE_REFS_UNANCHORED_DELTA_MAX, 3)
     # Re-taken to 14 here, in the same commit that raised the ceiling above
     # and for the same reason: the commit registering the five self-checks
     # nothing ran wrote two true prefix-form references (CMakeLists.txt:1673,
@@ -2320,8 +2329,13 @@ def self_check() -> int:
     # move, but only in a commit that says why, and the reason is written HERE
     # as well as beside the constant, so that the self-test is the place where
     # a silent move would have to survive.
-    expect("the explicit delta is still the equation it was, +15",
-           EXP_LINE_REFS_DELTA, 15)
+    # 15 -> 3 in the same base move.  The explicit COUNT did not change at all
+    # (188 before and after); the base's own count did (173 -> 185), so the
+    # delta is what shrank.  A delta pin that moves when the count does not is
+    # reporting the base's age -- which is the reading this pin is for, and the
+    # reason its docstring prints "is N commit(s) behind HEAD" beside it.
+    expect("the explicit delta is the equation the base move recorded, +3",
+           EXP_LINE_REFS_DELTA, 3)
     for name in fails:
         print(f"FAIL -- {name}")
     if fails:
