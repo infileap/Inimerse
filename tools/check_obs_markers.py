@@ -126,7 +126,7 @@ EXP_OBS_BASE = os.environ.get("EXP_OBS_BASE", "e3e97c71e51ba491cf28d4b7a064ecbec
 # The number is not a constant of this repository, and it must not be copied
 # from anywhere else: it read 156 at e8bddcd, 154 after 83a3829 turned two
 # pointers into records, 162 at 60f0572, 211 at d36f1ba, 223 at 73c7f0e5, 231 at
-# 6d002fbc, 170 at 73238105, and 173 here -- eight readings, seven ordinary
+# 6d002fbc, 170 at 73238105, and 172 here -- eight readings, seven ordinary
 # docs/ edits and one PAYMENT.  Taking it and writing it must be the same
 # commit, or the number on
 # the page describes a tree that no longer exists.  Only docs/ moves it (this
@@ -187,7 +187,13 @@ EXP_OBS_BASE = os.environ.get("EXP_OBS_BASE", "e3e97c71e51ba491cf28d4b7a064ecbec
 # `73238105`, which the audit re-measures where it was actually read.  A reading
 # that names a tree that no longer moves is what keeps the ledger re-checkable
 # after the next commit.
-EXP_OBS_POINTERS_DELTA_MAX = int(os.environ.get("EXP_OBS_POINTERS_DELTA_MAX", "173"))
+# 173 -> 172: the section that narrowed the §9 item 17 downgrade
+# marker gave its own citations a tree marker, and a reference that names its
+# tree stops being a pointer (this file counts the ones that name none).  The
+# number went DOWN, which is the direction a repayment goes; the ceiling follows
+# it for the same reason it was raised in 10.352 -- a ceiling above the reading
+# is headroom nobody argued for.
+EXP_OBS_POINTERS_DELTA_MAX = int(os.environ.get("EXP_OBS_POINTERS_DELTA_MAX", "172"))
 
 # Which classes may exempt a citation from the HEAD check.  A record is the
 # only one: it names its own tree.
