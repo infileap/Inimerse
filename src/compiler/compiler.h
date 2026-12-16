@@ -99,4 +99,11 @@ Bytecode *compiler_get_main_bytecode(Compiler *comp);
 /* 杩斿洖鑴氭湰涓?using 鐨勬ā缁勫悕锛堥€楀彿鍒嗛殧锛宮alloc锛岃皟鐢ㄨ€?free锛夛紝鏃犲垯杩斿洖 NULL */
 char *compiler_get_using_mods(Compiler *comp);
 
+/* Declared here (at the END of the header, past every cited line) rather than
+   included in compiler.c: compiler.c's lines are cited in docs/ by number, so
+   an #include added above them moves every citation below it.  types/typeset_eval.c
+   is the first consumer of src/types/typeset.c -- see docs/STATUS.md 10.360. */
+struct Expr;
+const char *im_compile_time_set_says(const struct Expr *e);
+
 #endif

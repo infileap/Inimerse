@@ -2258,7 +2258,7 @@ case STMT_WITH: {
             char tname[256];
             snprintf(tname, sizeof(tname), "%.*s", (int)stmt->typeStmt.name.length, stmt->typeStmt.name.start);
             int g = register_global(comp, tname);
-            int setReg = compile_expr(comp, stmt->typeStmt.set);
+            int setReg = compile_expr(comp, stmt->typeStmt.set); /* first consumer of src/types/typeset.c (STATUS 10.360) */ if (getenv("INIMERSE_DIAG_TYPESET")) fprintf(stderr, "diag: type %s = compile-time set cardinality %s\n", tname, im_compile_time_set_says(stmt->typeStmt.set));
             emit(comp->curBC, OP_STORE_GLOBAL, g, setReg, 0);
             release_temps(comp);
             break;

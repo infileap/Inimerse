@@ -414,7 +414,7 @@ if(INIMERSE_BUILD_ENGINE)
     src/platform/dir.c
     src/common/common.c src/common/sha256.c src/common/ed25519.c
     src/common/gzip.c src/common/vverse_pack.c
-    src/types/typeset.c src/types/enum.c src/types/error_types.c src/types/registry.c
+    src/types/typeset.c src/types/typeset_eval.c src/types/enum.c src/types/error_types.c src/types/registry.c
     src/vm/closure.c
     src/lexer/lexer.c src/parser/parser.c
     src/compiler/bytecode.c src/compiler/compiler.c src/compiler/mir.c
@@ -2754,3 +2754,21 @@ set_tests_properties(nil_in_set_literal_runtime PROPERTIES
 add_test(NAME mir_corpus_not_forked
          COMMAND ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/gated_run.py --shape "MIR-CORPUS-CHECK\\|forked=0" --exit 0 -- ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/mir_corpus.py --check)
 set_tests_properties(mir_corpus_not_forked PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR} TIMEOUT 120 LABELS "docs;regression")
+
+# src/types/typeset.c is 248 lines of set algebra with ZERO consumers until
+# 10.360: the VM runs its own copy of "is this value in that set", so two
+# implementations existed and nothing compared them.  This asks both.
+add_test(NAME typeset_consumer_regression
+         COMMAND ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/gated_run.py --shape "TYPESET-CONSUMER\\|summary\\|cases=3\\|agree=3\\|disagree=0" --exit 0 -- ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/check_typeset_consumer.py)
+set_tests_properties(typeset_consumer_regression PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR} TIMEOUT 300 LABELS "docs;regression")
+
+# The fixture the consumer check runs, registered so that orphan-fixtures can
+# see it: a fixture nothing names cannot fail and cannot pass either.
+add_test(NAME typeset_consumer_fixture COMMAND inimerse ${CMAKE_SOURCE_DIR}/vtest/typeset_consumer_v06.im)
+set_tests_properties(typeset_consumer_fixture PROPERTIES
+    PASS_REGULAR_EXPRESSION "in255=true"
+    LABELS "runtime;types;v0.6")
+
+add_test(NAME typeset_consumer_selfcheck
+         COMMAND ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/gated_run.py --shape "TYPESET-CONSUMER-SELFTEST\\|cases=4\\|red=0\\|verdict=PASS" --exit 0 -- ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/check_typeset_consumer.py --self-test)
+set_tests_properties(typeset_consumer_selfcheck PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR} TIMEOUT 300 LABELS "docs;regression")
