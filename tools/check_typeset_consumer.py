@@ -164,19 +164,35 @@ def self_test():
     check("every membership probe agrees with the declared set",
           all(not r["wrong"] for r in results))
 
-    # The comparison must be able to FAIL.  Feed it a case whose declared
-    # cardinality is deliberately wrong and confirm the same comparison the
-    # production path uses calls it wrong -- otherwise "all agree" is arithmetic.
+    # DECFY_DESIGN 6 names this criterion exactly: "故意把某处 CompilerSet
+    # 收窄成不含实际值的一格，该测试必须变红".  Two DIFFERENT mutations, because
+    # they fail in different places and one does not imply the other:
+    #
+    #   (a) the declared cardinality is wrong -- catches arithmetic in the工具;
+    #   (b) the SET is narrowed so a value that is really inside falls outside
+    #       -- catches the membership comparison itself, which is the criterion.
     global CASES
     saved = CASES
     try:
-        CASES = [("deliberately-wrong", "type T = [0~255]", 255,
+        CASES = [("narrowed-cardinality", "type T = [0~255]", 255,
                   [0, 255], [-1, 256])]
         wrong_results = measure()
     finally:
         CASES = saved
     check("a wrong declared cardinality is caught",
           wrong_results is not None and any(not r["card_ok"] for r in wrong_results))
+
+    # (b) the set narrowed to [0~254]: 255 is now OUTSIDE, so a case that
+    # declares 255 to be inside must be reported.  This is 6's own wording.
+    try:
+        CASES = [("narrowed-set", "type T = [0~254]", 255,
+                  [0, 255], [-1, 256])]
+        narrow_results = measure()
+    finally:
+        CASES = saved
+    check("a CompilerSet narrowed past a real member is caught",
+          narrow_results is not None
+          and any(r["wrong"] for r in narrow_results))
 
     if not cases:
         print("TYPESET-CONSUMER-SELFTEST|cases=0|red=0|verdict=FAIL|why=no case ran")

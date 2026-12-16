@@ -2770,5 +2770,5 @@ set_tests_properties(typeset_consumer_fixture PROPERTIES
     LABELS "runtime;types;v0.6")
 
 add_test(NAME typeset_consumer_selfcheck
-         COMMAND ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/gated_run.py --shape "TYPESET-CONSUMER-SELFTEST\\|cases=4\\|red=0\\|verdict=PASS" --exit 0 -- ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/check_typeset_consumer.py --self-test)
+         COMMAND ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/gated_run.py --shape "TYPESET-CONSUMER-SELFTEST\\|cases=5\\|red=0\\|verdict=PASS" --exit 0 -- ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/check_typeset_consumer.py --self-test)
 set_tests_properties(typeset_consumer_selfcheck PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR} TIMEOUT 300 LABELS "docs;regression")
