@@ -327,6 +327,11 @@ CENSUS_FAIL_CLASSES = (
      lambda m: bool(re.search(r"(break|continue|goto) is not allowed in finally cleanup", m))),
     ("unknown-label", lambda m: "unknown label" in m),
     ("member-on-nonname", lambda m: "on something that is not a name" in m),
+    # nil is not assignable: the frontend refuses `nil = ...` on purpose, and the
+    # fixture that proves it is therefore SUPPOSED not to compile (STATUS
+    # 10.357).  Classified by message rather than by file, like every other row
+    # here, so the census stays a reader of causes and not of names.
+    ("nil-not-assignable", lambda m: "'nil' cannot be assigned" in m),
 )
 
 

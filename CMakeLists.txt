@@ -2730,7 +2730,12 @@ set_tests_properties(say_at_sugar_selfcheck PROPERTIES WORKING_DIRECTORY ${CMAKE
 # at the ASSIGNMENT site; making nil a keyword was measured to break
 # `s = nil, 5` (a set literal whose first item is nil), and that spelling has
 # its own test directly below so a future fix cannot quietly take it away.
-add_test(NAME nil_not_assignable_runtime COMMAND inimerse ${CMAKE_SOURCE_DIR}/vtest/nil_not_assignable_v07.im)
+# `.imt`, not `.im`, on purpose: three MIR censuses glob `vtest/*.im` and each
+# treats a compile failure as a corpus gap -- correctly, because a fixture that
+# cannot compile is no evidence for anything.  This one MUST not compile; it is
+# the proof that `nil = ...` is refused.  A separate extension keeps it out of
+# their population instead of making three tools learn an exception.
+add_test(NAME nil_not_assignable_runtime COMMAND inimerse ${CMAKE_SOURCE_DIR}/vtest/nil_not_assignable_v07.imt)
 set_tests_properties(nil_not_assignable_runtime PROPERTIES
     PASS_REGULAR_EXPRESSION "'nil' cannot be assigned"
     LABELS "runtime;nil;v0.7")
