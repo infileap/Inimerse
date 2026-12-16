@@ -2772,3 +2772,15 @@ set_tests_properties(typeset_consumer_fixture PROPERTIES
 add_test(NAME typeset_consumer_selfcheck
          COMMAND ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/gated_run.py --shape "TYPESET-CONSUMER-SELFTEST\\|cases=5\\|red=0\\|verdict=PASS" --exit 0 -- ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/check_typeset_consumer.py --self-test)
 set_tests_properties(typeset_consumer_selfcheck PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR} TIMEOUT 300 LABELS "docs;regression")
+
+# DECFY_DESIGN 9 item 17 obligation 1 asks what a compile-time veto would cost.
+# 3.9 answered it for `be` (10 occurrences in 346 tracked .im), and `be` was
+# removed in 2026-10 -- the construct carrying the same obligation today is
+# `name: set = init`, which emits OP_BIND.  Nobody re-ran the census against
+# the current spelling, so this does, and it asks the sharper question: how many
+# of the candidates actually emit OP_BIND?  A declaration that parses as an
+# annotation or a case pattern is not reachable by the veto, and counting it
+# would inflate the price of a rule nobody has built.
+add_test(NAME bind_blast_radius_regression
+         COMMAND ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/gated_run.py --shape "BIND-RADIUS\\|summary\\|tracked=[0-9]+\\|shape-files=[0-9]+\\|bind-files=[0-9]+\\|bind-sites=[0-9]+" --exit 0 -- ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/check_bind_blast_radius.py)
+set_tests_properties(bind_blast_radius_regression PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR} TIMEOUT 600 LABELS "docs;regression")
