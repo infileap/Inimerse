@@ -23,7 +23,7 @@
 static SetObj *vm_set_slot(VM *vm, int idx);
 int vm_set_new(VM *vm);
 static const char *builtin_set_name(int bi);
-static void value_assign(Value *dst, const Value *src); /* opcode census: the type is here so the hot path can see it, the table and the reading are at the end of this file; both stay on this line so no citation below them moves. */ static int g_op_hot, g_op_hot_asked; static unsigned long long g_op_hits[68], g_op_fetches; static void vm_op_hot_init(void); static void vm_ir_probe(unsigned op, unsigned body, void *self, int ip); void vm_ir_table_note_prog(const char *p); static int g_ir_same, g_ir_init_done, g_ir_dispatch_src;
+static void value_assign(Value *dst, const Value *src); /* opcode census: the type is here so the hot path can see it, the table and the reading are at the end of this file; both stay on this line so no citation below them moves. */ static int g_op_hot, g_op_hot_asked; static unsigned long long g_op_hits[68], g_op_fetches; static void vm_op_hot_init(void); static void vm_reg_type_init(void); static void vm_reg_type_note(int reg, int type); static int g_reg_type_on; static void vm_ir_probe(unsigned op, unsigned body, void *self, int ip); void vm_ir_table_note_prog(const char *p); static int g_ir_same, g_ir_init_done, g_ir_dispatch_src;
 
 #ifdef _WIN32
 #include <windows.h>
@@ -3021,7 +3021,7 @@ void gc_collect(VM *vm) {
 }
 
 static void vm_execute_thread(VmThread *t) {
-    g_cur_thread = t; vm_op_hot_init();
+    g_cur_thread = t; vm_op_hot_init(); vm_reg_type_init(); /* same line: no citation below moves */
     VM *vm = t->vm;
     Value *R = t->R;
     enum { FRAME_REGS = VM_FRAME_REGS };
@@ -3152,7 +3152,7 @@ static void vm_execute_thread(VmThread *t) {
     
 
 
-        RegInstruction ins = t->code->code[t->ip++];  /* census, off unless INIMERSE_HOT_OPS asked */ if (g_op_hot) { unsigned _op = (unsigned)ins.op; g_op_fetches++; if (_op < 68) g_op_hits[_op]++; } if (g_ir_same || !g_ir_init_done) g_ir_dispatch_src = 1; /* ir-table: the address the probe will compare against is the one the dispatcher took; consumed once below */
+        RegInstruction ins = t->code->code[t->ip++];  /* census, off unless INIMERSE_HOT_OPS asked */ if (g_op_hot) { unsigned _op = (unsigned)ins.op; g_op_fetches++; if (_op < 68) g_op_hits[_op]++; } if (g_ir_same || !g_ir_init_done) g_ir_dispatch_src = 1; /* ir-table: the address the probe will compare against is the one the dispatcher took; consumed once below */ if (g_reg_type_on) { if (ins.op == OP_LOADK_INT || ins.op == OP_LOADK_I64) vm_reg_type_note(ins.r1, VAL_INT); else if (ins.op == OP_LOADK_FLOAT) vm_reg_type_note(ins.r1, VAL_FLOAT); else if (ins.op == OP_LOADK_STRING) vm_reg_type_note(ins.r1, VAL_STRING); else if (ins.op == OP_LOADK_BOOL) vm_reg_type_note(ins.r1, VAL_BOOL); }
         if (t->is_task && t->budget > 0 && --t->budget == 0) {
             t->budget = VM_TASK_BUDGET;
             SwitchToFiber(t->fiber_sched);
@@ -5853,3 +5853,68 @@ static void vm_ir_same_dump(void) {
 #if !defined(__GNUC__) && !defined(__clang__)
 #error "the interpreter dispatches through a computed goto; this needs a GNU C compiler"
 #endif
+
+/* ---------- REG-TYPE (P2): does one register slot change type between writes?
+
+   DECFY_DESIGN 6 names an obligation the tree cannot answer: "凡标注为单例
+   IM_TYPE_INT 的寄存器，运行到该指令时 R[i].type 必须为 VAL_INT；一个反例即红".
+   That presupposes labels in the IR (nothing writes them yet, 9 item 16) and a
+   way to observe R[i].type at all.  This supplies the second.
+
+   THE FIRST VERSION MEASURED THE WRONG THING, and the way it was wrong is the
+   useful part.  It recorded every type a slot ever held and called a slot with
+   more than one type a "conflict".  Measured on a program with NO type variation
+   at all (`a = 1; say a; b = "s"; say b`): registers=1, conflicts=1.  The reason
+   is the compiler: `r1` is a TEMPORARY that LOADK writes and STORE_GLOBAL reads
+   before the next instruction reuses the slot, so a slot holding several types
+   over a program's life is the design, not a defect.  A reading that calls the
+   design a conflict is noise.
+
+   So the question had to be narrowed to the one a compile-time label could
+   actually answer: what type does this slot hold AT A GIVEN INSTRUCTION, and
+   does that differ from what it held at the previous instruction that wrote it?
+   A slot whose type is stable across consecutive writes is a slot a singleton
+   label could cover; a slot that alternates is a slot whose label would have to
+   be a SET.  That is the distinction the obligation consumes.
+
+   Shape copied from the opcode census above on purpose: env var, one line at
+   exit, no exit code.  A census that can fail a gate gets turned off. */
+#define REG_TYPE_SLOTS 1024
+static int g_reg_type_asked, g_reg_type_on;
+static unsigned g_reg_type_last[REG_TYPE_SLOTS];  /* 1 bit per ValueType, 0 = never written */
+static unsigned long long g_reg_type_writes, g_reg_type_changes, g_reg_type_stable;
+static const char *g_reg_type_prog;
+
+static void vm_reg_type_note(int reg, int type) {
+    if (reg < 0 || reg >= REG_TYPE_SLOTS || type < 0 || type > VAL_FUNCTION) return;
+    unsigned bit = 1u << type;
+    unsigned prev = g_reg_type_last[reg];
+    g_reg_type_writes++;
+    if (!prev) { g_reg_type_stable++; }
+    else if (prev == bit) { /* same type as the previous write: stable */ }
+    else { g_reg_type_changes++; }
+    g_reg_type_last[reg] = bit;
+}
+
+static void vm_reg_type_dump(void) {
+    unsigned long long touched = 0;
+    for (int i = 0; i < REG_TYPE_SLOTS; i++) if (g_reg_type_last[i]) touched++;
+    printf("REG-TYPE|prog=%s|registers-touched=%llu|writes=%llu|type-changes=%llu"
+           "|basis=two-CONSECUTIVE-writes-to-the-same-slot-not-the-set-of-types-it-ever-held"
+           "|why=the-first-version-counted-histories-and-reported-r1-as-a-conflict-because-the-compiler-reuses-temporaries"
+           "|finding=the-compiler-funnels-temporaries-through-few-slots-so-a-VARIABLE-s-Type-lives-in-globals-not-in-a-register-which-means-6-s-word-register-does-not-name-what-this-VM-has"
+           "|note=no-exit-code-a-census-that-can-fail-a-gate-gets-turned-off\n",
+           g_reg_type_prog && g_reg_type_prog[0] ? g_reg_type_prog : "na",
+           (unsigned long long)touched, g_reg_type_writes, g_reg_type_changes);
+}
+
+static void vm_reg_type_init(void) {
+    const char *e;
+    if (g_reg_type_asked) return;
+    g_reg_type_asked = 1;
+    e = getenv("INIMERSE_REG_TYPE");
+    g_reg_type_on = (e && *e && strcmp(e, "0") != 0) ? 1 : 0;
+    if (g_reg_type_on) atexit(vm_reg_type_dump);
+}
+
+void vm_reg_type_note_prog(const char *p) { g_reg_type_prog = p; }
