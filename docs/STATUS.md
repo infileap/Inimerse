@@ -49,7 +49,7 @@ E0 概念 · E1 文字设计 · E2 静态样例 · E3 可运行原型 · E4 自�
 | 自举编译器 | `selfhost/` 49 个 `.im`、2,686 行 | `find selfhost -name '*.im'` |
 | 脚本规模 | 仓库 399 个 `.im`（根目录 148 个为回归测试；两条都数**被跟踪**的文件，因为在工作区里走文件系统会把 `website/scratch/.build/` 里的生成物也数进去——2026-11-29 实测那个数在 642 与 406 之间摆动） | `git ls-files '*.im'`（**被跟踪**的，不是工作区里走文件系统——后者会把 `website/scratch/.build/` 的生成物数进去） |
 | 测试注册 | `CMakeLists.txt` 中 `add_test(` 的个数**不写在这里**（它是 `grep -c 'add_test(' CMakeLists.txt` 的读数；**它不等于 `EXP_CTEST`** —— `EXP_CTEST` 是 `tools/gate.sh` 里那个常量，`stage_ctest` 用它断言输出里确有 `0 tests failed out of $EXP_CTEST`，量的是**跑起来的**条数；两者今天相等是巧合，不是约束。历史增量见各 §10.x）。**注册数不是任一平台的实跑数**：注册还受 `INIMERSE_NODE`（`:233` `find_program(INIMERSE_NODE node)`）、`INIMERSE_CLANG`（`:367`，条件为 `:368 if(INIMERSE_CLANG AND NOT WIN32)`）、`INIMERSE_PYTHON`（`:66`）三个**环境**条件裁剪，而它们都不是平台条件，所以平台间的差**无法只由 `CMakeLists.txt` 推出**（这四个行号已在合并树上复核）。Windows 的实测留痕是 `release/051-final` @ `c71ea00`（**导出树 `ab70a71` 与它逐字相同**，两个 sha 都要写）上 `ctest -N` 的 `Total Tests:` **131**（汇总分母 **122**、实跑 **120**；**`122 = 131 − 9`** —— `ctest -N` 印了 131 条 `Test #N:`，其中 9 条带 `(Disabled)` 不进汇总分母，2 条 `***Skipped` 仍在分母里；**`ctest -N` 不检查可执行文件是否存在**，所以它是**注册表读数**、不是实跑数；见 §10.81）。**`131` 就是 Windows 配置出的注册数** —— 它作为 **Windows 读数**的出处是 `docs/RELEASE_0.5.1.md:14`；在 `EXP_CTEST` 记账里的出处是 §10.81 的「计数 131 → 132」（`docs/STATUS.md` §10.81（@ 57ece55 → :3663）），与同一行的 CTest 序号 `#132` 同处一行（`#131` 在同日的另一节 §10.80），**同一个数字在两个语境里是两个角色**（平台注册数 / 记账增量），这正是它容易被读错的原因。**本条不要写成「零命中」**：引用它的每一行都是它的一次出现，写下结论这个动作本身就会让那个计数失效（`docs/AUDIT.md` §1.65 已按此更正） | — |
-| 工具 | `tools/` 236 个条目 | `ls -1 tools \| grep -cv '^tmp'`（**不是** `ls tools \| wc -l`：四个检查器在 `tools/` 里建临时目录，那个读数在两个值之间摆动） |
+| 工具 | `tools/` 237 个条目 | `ls -1 tools \| grep -cv '^tmp'`（**不是** `ls tools \| wc -l`：四个检查器在 `tools/` 里建临时目录，那个读数在两个值之间摆动） |
 | 性能（`sum(1..2000000)`） | 解释器 88 ms = 1.00x · AOT 打包 = 与解释器**等同**（分布中位 **0.98x**） · Wasm MVP 58 ms = 1.51x | [SELFHOST_BENCHMARK.md](archive/SELFHOST_BENCHMARK.md)（**2026-09-29** 的读数，不是本树的） |
 
 ### 2.1 复现命令
@@ -25066,3 +25066,35 @@ set_tests_properties(op_hot_regression PROPERTIES ... PASS_REGULAR_EXPRESSION "o
 **这一节的诚实边界。** ①**`.imt` 是我造的一个新扩展名**，仓库里此前没有；它今天只有一条 fixture 用，而**没有任何工具知道它意味着「必须编译失败」**——三个普查只是不再扫到它，不是理解它。②**`aot_cover` 的 `repo:0/102` 仍是 0**：本节只让 pin 与树一致，**没有让任何一个仓库程序进入 AOT 数值子集**，那是后端能力问题，不在这条。③**`mir_wired` 的 baseline 陈旧这件事没有修**：`build/p1-baseline/` 是 11-29 的产物，它对新语法的判断会持续与当前树相反——本节只是绕开了那个冲突，**没有更新或重建 baseline**。④**三份 population 仍然各写各的**：`IM_PATTERNS` 在两处逐字重复，第三处用消息分类；本节没有统一它们，因为统一要先裁定「编译失败」在不同工具里是不是同一件事。
 
 **这一节的三个教训。** ①**「必须失败的 fixture」与「普查语料」是两个不兼容的集合**——把它塞进语料，就要让每个普查学会一条例外；把它移出去，一次就够。**位置比名单便宜。** ②**同一个红灯可能来自完全不同的原因**：`aot_cover` 是 pin 陈旧（数据），`mir_wired` 是 baseline 与新语法的方向相反（结构），`wasm_mir_cover` 是分类表缺一条（判据）。上一节我把三条并成一句「HEAD 上就红」，**那句话是真的，但没用**——它让三个不同的问题看起来像一个。③**工具报出修复命令时，先照它做**：`aot_cover` 输出 `fix=rerun-with---pin` 已经很多轮了，而我一直把它读成「覆盖率是 0，所以红」，**读数与修复命令在同一行，我读了一半。**
+
+### 10.359 一份清单写两遍：统一它、让旧基准别再误判、并把 AOT 的边界量到底
+
+**三件事一起做，因为它们同源：都是「同一个决定有多份独立实现」——先是清单，再是基准树，最后是子集边界。**
+
+**① 两份逐字相同的清单，合成一份。** `mir_roundtrip.test.py` 与 `mir_wired.test.py` 各自写着 `IM_PATTERNS` / `INIM_PATTERNS` / `EXPECTED_UNCOMPILABLE`，**逐字相同**（8 个名字，实测比对 `identical: True`）。两份相同不是一致，是**下一次编辑就会分叉**——上一节已经分叉过一次（第九个名字只进了一份）。新模块 `tools/mir_corpus.py` 持有这两份数据，两个工具改成 `from mir_corpus import …`。**模块里没有逻辑**：它一旦开始决定事情，就从「共享的那一份」变成「第四个意见」。
+
+**这份共享立刻抓到我自己的一个错。** 我第一次抄 `INIM_PATTERNS` 时把最后一项写成 `examples/**/*.im`（原文件是 `examples/**/*.inim`），于是 `.inim` population 从 **9 变成 28**，`mir_roundtrip` 立刻 `MIR-VERDICT|FAIL` 并逐条打 `unreadable`。⇒ **共享的价值不只在于「以后只改一处」，还在于「错了会当场红」**——两份副本时，这种笔误只会让其中一条路静默走偏。
+
+**② 旧基准不再误判「声明过时」。** `mir_wired` 的 `BASE_COMMIT` 是 `bdb9feec`（2026-11-21，**落后 360 个提交**），判据原先是：**baseline 编得过 = 声明过时**。这条判据对「针对新拒绝的负面 fixture」在结构上无解——上一节实测过：写进名单判 `stale-declaration`，不写判 `gap`。
+
+改法是**把问题问对**：声明说的是「**当前**前端应当拒绝它」，那就问当前前端。
+
+    baseline 拒绝     → 声明成立（declared）
+    baseline 编过，当前也拒绝  → 声明仍成立（declared，并打印 MIR-DECLARED 说明旧树早于这条拒绝）
+    两边都编过        → 才是真的 stale（MIR-MISMATCH|…|both-compile）
+
+**元判据实测**：把一条**本来能编译**的程序（`vtest/atomic_int64_width_v06.im`）塞进声明 ⇒ `MIR-MISMATCH|file=…|why=stale-uncompilable-declaration|both-compile`，`red=1`；撤回 ⇒ `red=0`。**一个只会放行的判据不比没有判据好**，所以这条反向对照是必须的。
+
+**③ AOT 的 `repo:0/102` 查到底了：不是 bug，是三条互相咬住的事实。** 我按裁定选的方向（先做语句类构造）逐个查了，结论是**这一轮不该改**：
+
+- **`STMT_BLOCK_DEF` 已经是 no-op**（AOT 里 `return; /* block/prototype declarations carry no numeric behaviour */`），说明「无运行时效果」的语句确实可以直接吞——但下面两个不是。
+- **`STMT_DECLARE` 有真实的运行时效果，而 AOT 没有对应机制。** 它在解释器里写的是 `vm->limit_mem` / `limit_threads` / `limit_time` / `limit_inst` / `limit_vram`（`L_DECLARE` 逐个 kind 赋值，且**只会收紧、不会放宽**）。而 AOT 侧 `grep -c 'limit_mem\|limit_threads\|limit_inst' src/compilation/aot_native.c` = **0**——生成的 C 程序根本没有配额概念。⇒ 把它当 no-op 接入，会让一个**声明了内存上限的程序在 AOT 下静默失去限制**；这正是「翻译成功」与「语义等价」的分界，而 `aot_cover` 的整个判据（native stdout **AND** exit status 与解释器逐字节相同）就建立在后者上。
+- **`STMT_TYPE` 也不是无效果的**：它编译成 `register_global` + `OP_STORE_GLOBAL`，即**运行期往全局写一个集合值**。要接入就得先有集合的值表示——而那正是 `NV`（`typedef struct { int t; long long i; double f; } NV`）**没有**的东西。
+
+⇒ **所以 `repo:0/102` 的 103 个拒绝里，语句类这一档的两个候选，一个需要新的运行时（配额），一个需要新的值表示（集合）。两者都超出「扩子集」的范围，属于值表示 / 运行时的裁定。** 这一节把它写成读数，**没有改 `aot_native.c` 一行**。
+
+**这一节的计数。** 新增一条 CTest（`mir_corpus_not_forked`，钉 `MIR-CORPUS-CHECK|forked=0`）⇒ `EXP_CTEST` 与 `recon.ctest-count` 291 → **292**；`mir_roundtrip` / `mir_wired` / `wasm_mir_cover` / `aot_cover` **全部通过**（上一节是 291/291，本节 292/292）。
+
+**这一节的诚实边界。** ①**`mir_corpus.py` 只管两份清单**：`wasm_mir_cover` 仍按**错误消息分类**，本节没有把它并进来——那是另一个问题（「为什么被拒」vs「我们预期哪些被拒」），且对「必须发现意料外拒绝」的普查来说，按消息分类才是对的。②**`BASE_COMMIT` 仍是 2026-11-21**：本节改的是判据，不是基准树；它落后 360 个提交这件事**仍然成立**，只是不再把新语法误判成 stale。③**③ 只量不改**：`repo:0/102` 仍是 0，`aot_native.c` 未动，两个候选都卡在值表示 / 运行时裁定上。④**`--check` 是启发式**：它按「工具文件里出现 `^IM_PATTERNS = [` 这种字面赋值」判分叉，**重新命名为别的名字的副本它看不见**——一个被改名后仍然分叉的清单，本判据不报。
+
+**这一节的三个教训。** ①**共享一份数据比「记得同步两份」便宜，而且它会当场暴露笔误**：我抄错一个 `.inim`/`.im`，两份副本时那只是「有一条路走偏」，共享后是 `FAIL` 加 81 条 `unreadable`。②**需求写错了，判据可以是对的**：`stale` 那条判据问的是「baseline 能不能编」，而它想问的是「**当前**前端该不该拒」——**同一个词，两个主语**，改主语比改判据便宜得多。③**「能翻译」不等于「语义等价」**：`STMT_DECLARE` 能轻松当 no-op 吞掉，而那样会让配额静默消失——**AOT 的判据是逐字节相同，所以「能产出二进制」这一步从来不是通过条件**，这也是为什么 `repo:0/102` 不该被当成一个待填的数字。

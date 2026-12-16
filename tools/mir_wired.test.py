@@ -90,22 +90,13 @@ SRC = ["src/compiler/mir.c", "src/compiler/bytecode.c",
 INCLUDES = ["-Isrc/compiler", "-Isrc/common", "-Isrc", "-Isrc/platform", "-Isrc/compilation"]
 FLAGS = ["-std=gnu11", "-O1", "-g", "-DMIR_ROUNDTRIP_MAIN", "-Wall", "-Wextra"]
 
-IM_PATTERNS = ["vtest/*.im", "examples/**/*.im"]
-INIM_PATTERNS = ["*.inim", "projects/*.inim", "vtest/*.inim", "examples/**/*.inim"]
-
-# Same two declared sets as tools/mir_roundtrip.test.py: a program that fails to
-# compile must be on this list (a failure outside it is a corpus gap and is
-# named), and an .inim the engine reader refuses must be on the other.
-EXPECTED_UNCOMPILABLE = {
-    "vtest/be_removed_assign_v04.im",
-    "vtest/be_removed_bare_v04.im",
-    "vtest/be_removed_decl_v04.im",
-    "vtest/finally_continue_control_flow_probe_v04.im",
-    "vtest/finally_control_flow_probe_v04.im",
-    "vtest/finally_goto_control_flow_probe_v04.im",
-    "vtest/member_on_nonname_v06.im",
-    "vtest/range_metadata_probe_v06.im",
-}
+# Same population and same two declared sets as tools/mir_roundtrip.test.py.
+# They were two word-for-word copies until §10.358; one module answers it now.
+# A program that fails to compile must be on EXPECTED_UNCOMPILABLE (a failure
+# outside it is a corpus gap and is named), and an .inim the engine refuses must
+# be on EXPECTED_UNREADABLE_INIM.
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from mir_corpus import IM_PATTERNS, INIM_PATTERNS, EXPECTED_UNCOMPILABLE  # noqa: E402
 EXPECTED_UNREADABLE_INIM = {
     "nst2.inim",
     "projects/exc_test.inim",
@@ -192,11 +183,27 @@ def corpus_compiled(workdir):
             gaps.append((rel, "baseline-compile-failed"))
             continue
         if rel in EXPECTED_UNCOMPILABLE:
-            # The declaration is stale: the baseline compiles it, so "supposed
-            # not to compile" is no longer a fact about this program.
+            # The baseline compiled it.  That does NOT by itself make the
+            # declaration stale: the baseline is a PINNED tree (BASE_COMMIT,
+            # 2026-11-21), and a fixture can be a negative test for a refusal
+            # that tree predates.  Asking only the baseline made the check
+            # unsatisfiable for exactly that case -- measured 2026-12-16, the
+            # nil fixture was "stale" when declared and a "gap" when not.
+            #
+            # The declaration is about the CURRENT frontend, so ask it too: a
+            # program still refused today is correctly declared, whatever the
+            # baseline thought.  Only when today's binary ALSO compiles it has
+            # "supposed not to compile" stopped being a fact.
+            wrc_probe, _wlog_probe = compile_im(BIN, rel, wire_out)
+            if wrc_probe != 0:
+                declared.append(rel)
+                print("MIR-DECLARED|file=%s|baseline=compiled|current=refused|"
+                      "note=the-baseline-tree-predates-this-refusal" % rel)
+                continue
             rows.append({"label": rel, "differ": "stale-declaration", "bytes": 0})
             differ += 1
-            print("MIR-MISMATCH|file=%s|why=stale-uncompilable-declaration" % rel)
+            print("MIR-MISMATCH|file=%s|why=stale-uncompilable-declaration"
+                  "|both-compile" % rel)
             continue
         wrc, wlog = compile_im(BIN, rel, wire_out)
         if wrc != 0:

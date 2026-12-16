@@ -2744,3 +2744,13 @@ add_test(NAME nil_in_set_literal_runtime COMMAND inimerse ${CMAKE_SOURCE_DIR}/vt
 set_tests_properties(nil_in_set_literal_runtime PROPERTIES
     PASS_REGULAR_EXPRESSION "set\\(2\\)"
     LABELS "runtime;nil;v0.7")
+
+# The MIR censuses sweep the same files, and two of them carried the same two
+# lists word for word until 10.358 -- a disagreement waiting for the next edit,
+# and one that actually happened (a ninth name went into one copy).  They now
+# import from tools/mir_corpus.py; this pins that they keep doing so.  A tool
+# that re-writes the list locally has forked the answer again, and nothing else
+# in the tree would notice.
+add_test(NAME mir_corpus_not_forked
+         COMMAND ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/gated_run.py --shape "MIR-CORPUS-CHECK\\|forked=0" --exit 0 -- ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/mir_corpus.py --check)
+set_tests_properties(mir_corpus_not_forked PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR} TIMEOUT 120 LABELS "docs;regression")

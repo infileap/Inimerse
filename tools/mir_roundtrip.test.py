@@ -77,22 +77,14 @@ INCLUDES = ["-Isrc/compiler", "-Isrc/common", "-Isrc", "-Isrc/platform", "-Isrc/
 # files instead of four: the test compiles the harness it needs.
 FLAGS = ["-std=gnu11", "-O1", "-g", "-DMIR_ROUNDTRIP_MAIN", "-Wall", "-Wextra"]
 
-IM_PATTERNS = ["vtest/*.im", "examples/**/*.im"]
-INIM_PATTERNS = ["*.inim", "projects/*.inim", "vtest/*.inim", "examples/**/*.inim"]
-
-# Programs that are SUPPOSED not to compile: negative frontend tests, where the
-# language is meant to reject them.  Declared here instead of tolerated
-# silently -- a compile failure outside this set is a corpus gap and is named.
-EXPECTED_UNCOMPILABLE = {
-    "vtest/be_removed_assign_v04.im",
-    "vtest/be_removed_bare_v04.im",
-    "vtest/be_removed_decl_v04.im",
-    "vtest/finally_continue_control_flow_probe_v04.im",
-    "vtest/finally_control_flow_probe_v04.im",
-    "vtest/finally_goto_control_flow_probe_v04.im",
-    "vtest/member_on_nonname_v06.im",
-    "vtest/range_metadata_probe_v06.im",
-}
+# The population and the "supposed not to compile" set used to be written out
+# here and again in tools/mir_wired.test.py, word for word.  Two identical
+# copies are a disagreement waiting for the next edit -- measured 2026-12-16
+# (§10.358), a ninth name went into one copy and not the other.  One module now
+# answers it for both; see tools/mir_corpus.py for why the third census
+# (wasm_mir_cover) classifies by message instead and keeps doing so.
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from mir_corpus import IM_PATTERNS, INIM_PATTERNS, EXPECTED_UNCOMPILABLE  # noqa: E402
 
 # .inim files the engine's own reader refuses (older format version).  Declared
 # for the same reason: "unreadable" must be an asserted fact, not a bucket that
