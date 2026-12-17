@@ -139,8 +139,26 @@ def parse_ledger(text):
     Returns a list of (number, tree, kind) with kind "at" or "here".  The
     enumeration is the first paragraph of comment lines that contains a
     reading; it ends at the first blank comment line after it starts.
+
+    The paragraph is read JOINED, not line by line.  The ledger's own prose
+    wraps at eighty columns, and a reading can straddle the break: the 231
+    reading ends one line with "231 at" and starts the next with the tree
+    "6d002fbc".  A line-at-a-line reader matches neither half and silently
+    drops the reading, so the audit never re-measures it -- the exact
+    failure this checker exists to catch, made by its own parser.  A reading
+    wrapped across a break is still one reading.
     """
+    def readings_in(joined):
+        found = [
+            (int(m.group(1)), m.group(2), "at") for m in AT_RE.finditer(joined)
+        ]
+        m = HERE_RE.search(joined)
+        if m:
+            found.append((int(m.group(1)), "HEAD", "here"))
+        return found
+
     entries = []
+    paragraph = []
     started = False
     for raw in text.splitlines():
         s = raw.strip()
@@ -148,23 +166,23 @@ def parse_ledger(text):
             continue
         body = s[1:].strip()
         if not body:
-            if started:
-                break
-            continue
-        found = [
-            (int(m.group(1)), m.group(2), "at") for m in AT_RE.finditer(body)
-        ]
-        m = HERE_RE.search(body)
-        if m:
-            found.append((int(m.group(1)), "HEAD", "here"))
-        if not found:
-            continue
-        # `started` flips on the first READING, not on the first comment line:
-        # the ledger's enumeration is not the first paragraph of the block, and
-        # stopping at the first blank comment line after any prose would stop
-        # before it ever started.
-        started = True
-        entries.extend(found)
+            if not paragraph:
+                continue
+            joined = " ".join(paragraph)
+            paragraph = []
+            found = readings_in(joined)
+            if not found:
+                continue
+            # `started` flips on the first READING, not on the first comment
+            # line: the ledger's enumeration is not the first paragraph of the
+            # block, and stopping at the first blank comment line after any
+            # prose would stop before it ever started.
+            started = True
+            entries.extend(found)
+            break
+        paragraph.append(body)
+    if not started and paragraph:
+        entries.extend(readings_in(" ".join(paragraph)))
     return entries
 
 
@@ -241,6 +259,24 @@ def self_test():
     expect("the last reading is the here entry", entries[-1][1:], ("HEAD", "here"))
     expect("every entry is a positive count with a tree named",
            all(n > 0 and (t == "HEAD" or len(t) >= 7) for n, t, _k in entries), True)
+
+    # 1b. A reading wrapped across a line break is still one reading.  The
+    #     ledger's own eighty-column prose put "231 at" at the end of one line
+    #     and the tree at the start of the next, and the line-at-a-line parser
+    #     matched neither half and dropped the reading entirely -- the audit
+    #     never re-measured it.  A paragraph reader sees it, and sees which tree.
+    text = "\n".join(
+        [
+            "#",
+            "# it read 100 at aaaaaa1, 200 at",
+            "# bbbbbbb2, and 300 here.",
+            "#",
+        ]
+    )
+    expect("a reading wrapped across the break is still read",
+           len(parse_ledger(text)), 3)
+    expect("the wrapped reading keeps the tree on the next line",
+           parse_ledger(text)[1], (200, "bbbbbbb2", "at"))
 
     # 2. A sentence in a later paragraph that names a reading again is prose,
     #    not a seventh entry.
