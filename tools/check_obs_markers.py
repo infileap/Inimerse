@@ -126,9 +126,9 @@ EXP_OBS_BASE = os.environ.get("EXP_OBS_BASE", "e3e97c71e51ba491cf28d4b7a064ecbec
 # The number is not a constant of this repository, and it must not be copied
 # from anywhere else: it read 156 at e8bddcd, 154 after 83a3829 turned two
 # pointers into records, 162 at 60f0572, 211 at d36f1ba, 223 at 73c7f0e5, 231 at
-# 6d002fbc, 170 at 73238105, 172 at e3a709a2, and 173 here -- nine readings,
-# eight ordinary docs/ edits and one PAYMENT.  Taking it and writing it must be
-# the same commit, or the number on
+# 6d002fbc, 170 at 73238105, 172 at e3a709a2, 173 at e4c55192, and 174 here --
+# ten readings, nine ordinary docs/ edits and one PAYMENT.  Taking it and writing
+# it must be the same commit, or the number on
 # the page describes a tree that no longer exists.  Only docs/ moves it (this
 # file walks `docs/**/*.md`), so the tools/ and CI edits in the same commit are
 # invisible to it.
@@ -181,7 +181,7 @@ EXP_OBS_BASE = os.environ.get("EXP_OBS_BASE", "e3e97c71e51ba491cf28d4b7a064ecbec
 # same reason it was raised in 10.352 -- a ceiling above the reading is headroom
 # nobody argued for.
 #
-# The NINTH reading is this one, and it goes UP again.  Measured 2026-12-17
+# The NINTH reading is the one that goes UP.  Measured 2026-12-17
 # (§10.366): the section that records it names two source files in prose, and
 # those two are pointers -- 2406 -> 2407.  A pointer is what a reference to a
 # moving line is, and the ceiling counts it; the reading and the number that
@@ -189,12 +189,20 @@ EXP_OBS_BASE = os.environ.get("EXP_OBS_BASE", "e3e97c71e51ba491cf28d4b7a064ecbec
 # that no longer exists.  The two files are named in prose because a reader who
 # wants them reads them on the tree this commit is about, not on a number.
 #
+# The TENTH reading is this one, and it goes UP again.  Measured 2026-12-17
+# (§10.367): the section that records it cites one line of this file by name --
+# `tools/check_obs_markers.py:215`, the CITATION pattern's own definition -- and
+# a `path:line` reference is a pointer, so 2407 -> 2408.  The ninth reading was
+# written as `173 here` and is now pinned to `e4c55192` for the same reason the
+# seventh was pinned: `here` is the working tree's HEAD, and a reading that
+# still moves cannot be checked after the next commit.
+#
 # The seventh reading was written as `170 here`, and `here` is the working tree's
 # HEAD: it ages as HEAD moves, so it is now written as the tree it was taken on,
 # `73238105`, which the audit re-measures where it was actually read.  A reading
 # that names a tree that no longer moves is what keeps the ledger re-checkable
 # after the next commit.
-EXP_OBS_POINTERS_DELTA_MAX = int(os.environ.get("EXP_OBS_POINTERS_DELTA_MAX", "173"))
+EXP_OBS_POINTERS_DELTA_MAX = int(os.environ.get("EXP_OBS_POINTERS_DELTA_MAX", "174"))
 
 # Which classes may exempt a citation from the HEAD check.  A record is the
 # only one: it names its own tree.
