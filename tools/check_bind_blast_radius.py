@@ -26,7 +26,7 @@ WHAT IT MEASURES
     For every tracked .im (excluding svprobe/, which is scratch):
 
       shape-files   files containing `name: <expr> = ...` at statement start
-      bind-files    files whose bytecode contains OP_BIND (opcode 54)
+      bind-files    files whose bytecode contains OP_BIND (opcode read from the enum)
       bind-sites    total OP_BIND instructions emitted across the corpus
 
     `bind-sites` counts INSTRUCTIONS, not statements: set_test.im has one
@@ -65,7 +65,30 @@ BINARY = REPO_ROOT / "build" / "inimerse"
 # answers get created.
 SHAPE = re.compile(r"^\s*[A-Za-z_][A-Za-z0-9_]*\s*:\s*[^\n=]+=\s*")
 
-OP_BIND = 54  # src/compiler/bytecode.h
+# OP_BIND is 55, not 54: 54 is OP_MAX.  The two counts happen to be EQUAL on
+# today's three files (5/1/1, OP_MAX is emitted right before every OP_BIND),
+# which is exactly why the wrong constant went unnoticed -- the number read
+# right and the reason was wrong.  The number below is read out of the enum at
+# run time instead of typed in, so an enum that grows before OP_BIND cannot
+# silently move it again: this is the brittle point 10.362 recorded, and this
+# is the assertion it asked for.
+def _op_bind_number():
+    import re as _re
+    path = REPO_ROOT / "src" / "compiler" / "bytecode.h"
+    try:
+        text = path.read_text(encoding="utf-8")
+    except OSError:
+        return None
+    m = _re.search(r"typedef enum \{(.*?)\}\s*OpCode;", text, _re.S)
+    if not m:
+        return None
+    body = _re.sub(r"/\*.*?\*/", "", m.group(1), flags=_re.S)
+    names = [x.strip().split("=")[0].strip()
+             for x in body.replace("\n", " ").split(",") if x.strip()]
+    return names.index("OP_BIND") if "OP_BIND" in names else None
+
+
+OP_BIND = _op_bind_number()  # src/compiler/bytecode.h -- read, not typed
 
 
 def tracked_im():
@@ -80,6 +103,11 @@ def tracked_im():
 
 def measure():
     if not BINARY.exists():
+        return None
+    if OP_BIND is None:
+        # The enum no longer names OP_BIND, or the file could not be read.  A
+        # census that counts 0 here would report "no file emits OP_BIND", which
+        # is a different sentence from "I could not tell which opcode it is".
         return None
     files = tracked_im()
     if files is None:
