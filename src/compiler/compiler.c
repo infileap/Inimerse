@@ -2267,7 +2267,7 @@ case STMT_WITH: {
             char bname[256];
             snprintf(bname, sizeof(bname), "%.*s", (int)stmt->bindStmt.name.length, stmt->bindStmt.name.start);
             int g = register_global(comp, bname);
-            int setReg = compile_expr(comp, stmt->bindStmt.set);
+            int setReg = compile_expr(comp, stmt->bindStmt.set); if (getenv("INIMERSE_DIAG_TYPESET")) fprintf(stderr, "diag: bind %s = compile-time set cardinality %s\n", bname, im_compile_time_set_says(stmt->bindStmt.set));
             int initReg = -1;
             if (stmt->bindStmt.init) initReg = compile_expr(comp, stmt->bindStmt.init);
             emit(comp->curBC, OP_BIND, g, setReg, initReg);

@@ -2394,7 +2394,7 @@ set_tests_properties(probe_failure_paths_selfcheck PROPERTIES WORKING_DIRECTORY 
 # reading cannot report "0 do not" over an empty population: the population
 # itself is pinned at 55 and the exercising count at 39.
 add_test(NAME reader_exercise_regression
-         COMMAND ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/gated_run.py --shape "check_reader_exercise: 65 tool\\(s\\) with a self-check; 62 touch the tree when their self-check runs, 0 touch nothing, 0 could not be measured, 0 could not be read" --exit 0 -- ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/check_reader_exercise.py)
+         COMMAND ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/gated_run.py --shape "check_reader_exercise: 66 tool\\(s\\) with a self-check; 63 touch the tree when their self-check runs, 0 touch nothing, 0 could not be measured, 0 could not be read" --exit 0 -- ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/check_reader_exercise.py)
 set_tests_properties(reader_exercise_regression PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR} TIMEOUT 1800 LABELS "tools;tests;regression")
 add_test(NAME reader_exercise_selfcheck
          COMMAND ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/gated_run.py --shape "READER-EXERCISE-SELFTEST-VERDICT\\|cases=5\\|red=0\\|verdict=PASS" --exit 0 -- ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/check_reader_exercise.py --self-test)
@@ -2784,3 +2784,20 @@ set_tests_properties(typeset_consumer_selfcheck PROPERTIES WORKING_DIRECTORY ${C
 add_test(NAME bind_blast_radius_regression
          COMMAND ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/gated_run.py --shape "BIND-RADIUS\\|summary\\|tracked=[0-9]+\\|shape-files=[0-9]+\\|bind-files=[0-9]+\\|bind-sites=[0-9]+" --exit 0 -- ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/check_bind_blast_radius.py)
 set_tests_properties(bind_blast_radius_regression PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR} TIMEOUT 600 LABELS "docs;regression")
+
+# DECFY_DESIGN 3.8 names the shape and 6 names the falsification rule: a value
+# the compiler annotated with a CompilerSet must have its runtime type inside
+# the set, and deliberately narrowing a set so a real member falls outside must
+# make the check red.  The value that survives across an instruction boundary in
+# this tree is (甲) the globals[] SLOT, declared by `x: set = init` (STMT_BIND),
+# and there are two implementations of "is this value in that set" -- the
+# compile-time algebra (im_compile_time_set) and the runtime bound (OP_BIND
+# + set_contains).  This asks both the same question and compares the answers;
+# cases where the compile-time side is `unknown` (a scalar, or a compound set
+# the evaluator does not implement) are reported as unjudged, not skipped.
+add_test(NAME bind_conservation_regression
+         COMMAND ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/gated_run.py --shape "BIND-CONSERVATION\\|summary\\|cases=6\\|judged=3\\|agree=3\\|disagree=0" --exit 0 -- ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/check_bind_conservation.py)
+set_tests_properties(bind_conservation_regression PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR} TIMEOUT 300 LABELS "docs;regression")
+add_test(NAME bind_conservation_selfcheck
+         COMMAND ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/gated_run.py --shape "BIND-CONSERVATION-SELFTEST\\|cases=6\\|red=0\\|verdict=PASS" --exit 0 -- ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/check_bind_conservation.py --self-test)
+set_tests_properties(bind_conservation_selfcheck PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR} TIMEOUT 300 LABELS "docs;regression")

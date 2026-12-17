@@ -126,9 +126,9 @@ EXP_OBS_BASE = os.environ.get("EXP_OBS_BASE", "e3e97c71e51ba491cf28d4b7a064ecbec
 # The number is not a constant of this repository, and it must not be copied
 # from anywhere else: it read 156 at e8bddcd, 154 after 83a3829 turned two
 # pointers into records, 162 at 60f0572, 211 at d36f1ba, 223 at 73c7f0e5, 231 at
-# 6d002fbc, 170 at 73238105, and 172 here -- eight readings, seven ordinary
-# docs/ edits and one PAYMENT.  Taking it and writing it must be the same
-# commit, or the number on
+# 6d002fbc, 170 at 73238105, 172 at e3a709a2, and 173 here -- nine readings,
+# eight ordinary docs/ edits and one PAYMENT.  Taking it and writing it must be
+# the same commit, or the number on
 # the page describes a tree that no longer exists.  Only docs/ moves it (this
 # file walks `docs/**/*.md`), so the tools/ and CI edits in the same commit are
 # invisible to it.
@@ -173,27 +173,28 @@ EXP_OBS_BASE = os.environ.get("EXP_OBS_BASE", "e3e97c71e51ba491cf28d4b7a064ecbec
 # now name their tree.  Those pages state their tree once, in their own 树号 section;
 # the other 32 stay pointers on purpose, and paying it down means turning them
 # into records and lowering this number in the same commit.
-# The EIGHTH reading is this one, and it is the first since the seventh that goes
-# UP.  Measured 2026-12-13 (§10.352): the section that records it quotes three
-# lines of the tree-credit reader's own report, and each of those lines names a
-# line of `docs/streams/dec-formal-bounds-t5.md` -- 2404 -> 2407.  A pointer is
-# what a reference to a moving line is, and the ceiling counts it; the reading and
-# the number that holds it move in this same commit, or the number on the page
-# describes a tree that no longer exists.  The three are quoted verbatim because
-# the section's evidence is the report as it printed, and a reader who wants the
-# lines can read them on the trees the report names.
+# The EIGHTH reading is the one that goes DOWN.  Measured 2026-12-17 at
+# e3a709a2: the section that narrowed the §9 item 17 downgrade marker gave its
+# own citations a tree marker, and a reference that names its tree stops being a
+# pointer (this file counts the ones that name none).  The number went 173 ->
+# 172, which is the direction a repayment goes; the ceiling follows it for the
+# same reason it was raised in 10.352 -- a ceiling above the reading is headroom
+# nobody argued for.
+#
+# The NINTH reading is this one, and it goes UP again.  Measured 2026-12-17
+# (§10.366): the section that records it names two source files in prose, and
+# those two are pointers -- 2406 -> 2407.  A pointer is what a reference to a
+# moving line is, and the ceiling counts it; the reading and the number that
+# holds it move in this same commit, or the number on the page describes a tree
+# that no longer exists.  The two files are named in prose because a reader who
+# wants them reads them on the tree this commit is about, not on a number.
+#
 # The seventh reading was written as `170 here`, and `here` is the working tree's
 # HEAD: it ages as HEAD moves, so it is now written as the tree it was taken on,
 # `73238105`, which the audit re-measures where it was actually read.  A reading
 # that names a tree that no longer moves is what keeps the ledger re-checkable
 # after the next commit.
-# 173 -> 172: the section that narrowed the §9 item 17 downgrade
-# marker gave its own citations a tree marker, and a reference that names its
-# tree stops being a pointer (this file counts the ones that name none).  The
-# number went DOWN, which is the direction a repayment goes; the ceiling follows
-# it for the same reason it was raised in 10.352 -- a ceiling above the reading
-# is headroom nobody argued for.
-EXP_OBS_POINTERS_DELTA_MAX = int(os.environ.get("EXP_OBS_POINTERS_DELTA_MAX", "172"))
+EXP_OBS_POINTERS_DELTA_MAX = int(os.environ.get("EXP_OBS_POINTERS_DELTA_MAX", "173"))
 
 # Which classes may exempt a citation from the HEAD check.  A record is the
 # only one: it names its own tree.
