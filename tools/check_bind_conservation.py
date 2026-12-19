@@ -24,7 +24,8 @@ WHY THIS EXISTS
 
 WHAT IT CHECKS
 
-    For each case (a `bind` declaration):
+    For each case (a `bind` declaration, optionally preceded by the `type`
+    declaration it names):
 
       * the COMPILE-TIME side answers: `im_compile_time_set_says` prints
         `diag: bind x = compile-time set cardinality N` while the compiler is
@@ -41,6 +42,11 @@ WHAT IT CHECKS
 
 WHAT IT DOES NOT CHECK
 
+    * A named type whose declaration is itself a compound set (`type A = B +
+      C`): the evaluator resolves the name through the declaration, but the
+      declaration's own set is still literal-only, so the rule is honest about
+      the bound while the rule cannot be exercised by such a declaration.  The
+      cases that carry a prelude cover the named forms the corpus uses.
     * A scalar bind (`x: 7 = 7`) is a VALUE binding, not a membership set: the
       evaluator answers `unknown` and the runtime stores no bound at all.  Both
       sides are `unknown`, and `unknown` is not a disagreement -- so those cases
@@ -73,7 +79,9 @@ BINARY = REPO_ROOT / "build" / "inimerse"
 PREFIXES = ("[infiverse mod]", "[verse_dist mod]", "[mod]", "[TBP]")
 
 # (label, the bind line, expected compile-time cardinality, inside probes,
-#  outside probes, judged).  A case with `judged=False` is one where the
+#  outside probes, judged, [prelude]).  The optional prelude is source text
+#  that must precede the bind in the program (a `type X = ...` declaration for
+#  a case that binds to a named type).  A case with `judged=False` is one where the
 #  COMPILE-TIME side answers `unknown` -- either because the expression is not
 #  a set at all (a scalar is a value binding) or because it is a compound form
 #  the evaluator does not implement yet.  The tool measures it so a reader can
@@ -89,7 +97,16 @@ CASES = [
     ("enum-3", "x: 1, 2, 3 = 1", 3,
      ["1", "2", "3"], ["0", "4", "-1"], True),
     ("enum-string", 'x: "a", "b" = "a"', 2,
-     ['"a"', '"b"'], ['"c"', '""'], True),
+     ['"a"', '"b"'], ['"c"', '""'], True, ""),
+    # A NAMED TYPE: `type Byte = [0~255]` then `x: Byte = 42`.  This is the
+    # shape the corpus actually uses (26 of the 35 binds in the *.im/*.imt
+    # tree name a type; §10.367 measured the (甲) ruler as blind to it because
+    # the evaluator answered `unknown` for an EXPR_IDENT).  The prelude is the
+    # declaration the bind needs; the criterion is the same three axes.
+    ("named-interval", "x: Byte = 42", 256,
+     ["0", "1", "255"], ["-1", "256"], True, "type Byte = [0~255]\n"),
+    ("named-enum-string", 'x: Code = "a"', 2,
+     ['"a"', '"b"'], ['"c"', '""'], True, 'type Code = "a","b"\n'),
     # A scalar is a VALUE binding, not a membership set: the evaluator answers
     # `unknown` and the runtime stores no bound.  Both sides are `unknown`; the
     # case is read and reported as unjudged.
@@ -124,15 +141,16 @@ def run(src, env_extra=None):
     return clean, proc.stderr, proc.returncode
 
 
-def compile_time_cardinality(bind_line):
+def compile_time_cardinality(bind_line, prelude=""):
     """The cardinality the compiler computed for `bind_line`, or None.
 
     `INIMERSE_DIAG_TYPESET` makes `STMT_BIND` narrate the compile-time set onto
     stderr while it compiles, in the same `diag:` shape the `type` statement
     uses -- the difference being that the bind path did not print it before the
-    consumer this file exists to feed was added.
+    consumer this file exists to feed was added.  `prelude` is the program text
+    the bind needs first (a `type` declaration for a named-type case).
     """
-    _, err, _ = run(bind_line + "\n", {"INIMERSE_DIAG_TYPESET": "1"})
+    _, err, _ = run(prelude + bind_line + "\n", {"INIMERSE_DIAG_TYPESET": "1"})
     m = re.search(r"diag: bind \S+ = compile-time set cardinality (\S+)", err)
     if not m:
         return None
@@ -142,7 +160,7 @@ def compile_time_cardinality(bind_line):
     return int(got) if got.isdigit() else got
 
 
-def runtime_probe(bind_line, value):
+def runtime_probe(bind_line, value, prelude=""):
     """Ask the running program whether `value` survives the bound.
 
     Returns ("accepted", rc) if the store ran, ("rejected", rc) if the slot's
@@ -150,7 +168,7 @@ def runtime_probe(bind_line, value):
     reason.  The distinction matters: a probe that faults for an unrelated
     reason is not evidence the bound is wide.
     """
-    body = bind_line + "\nx = %s\n" % (value,)
+    body = prelude + bind_line + "\nx = %s\n" % (value,)
     _, err, rc = run(body)
     if rc == 0:
         return "accepted", rc
@@ -164,8 +182,9 @@ def measure():
     if not BINARY.exists():
         return None
     results = []
-    for label, bind_line, want_card, inside, outside, judged in CASES:
-        card = compile_time_cardinality(bind_line)
+    for label, bind_line, want_card, inside, outside, judged, *rest in CASES:
+        prelude = rest[0] if rest else ""
+        card = compile_time_cardinality(bind_line, prelude)
         probes = []
         for v in inside:
             probes.append((v, "inside"))
@@ -174,7 +193,7 @@ def measure():
 
         wrong = []
         for v, side in probes:
-            got, rc = runtime_probe(bind_line, v)
+            got, rc = runtime_probe(bind_line, v, prelude)
             if got == "fault":
                 wrong.append((v, side, "the program faulted instead of refusing"))
             elif side == "inside" and got != "accepted":

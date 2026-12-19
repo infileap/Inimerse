@@ -54,5 +54,9 @@ size_t im_typeset_enum_count(const ImTypeSet *set);
 const ImTypeValue *im_typeset_enum_value(const ImTypeSet *set, size_t index);
 /* Materialize a finite set expression as an enum; returns NULL for non-finite sets. */
 ImTypeSet *im_typeset_materialize_enum(const ImTypeSet *set);
+/* Deep-free-safe copy of a set: a fresh set with the same kind and, for a
+   literal, a copied element array.  Compound operands are borrowed, matching
+   im_typeset_free's ownership rule.  Returns NULL on allocation failure. */
+ImTypeSet *im_typeset_clone(const ImTypeSet *set);
 
 #endif

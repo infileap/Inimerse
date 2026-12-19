@@ -246,3 +246,27 @@ ImTypeSet *im_typeset_materialize_enum(const ImTypeSet *set) {
     free(vals); im_typeset_free(left); im_typeset_free(right);
     return out;
 }
+
+ImTypeSet *im_typeset_clone(const ImTypeSet *set) {
+    if (!set) return NULL;
+    ImTypeSet *out = calloc(1, sizeof(*out));
+    if (!out) return NULL;
+    out->kind = set->kind;
+    out->value_kind = set->value_kind;
+    out->lo = set->lo;
+    out->hi = set->hi;
+    out->lo_inclusive = set->lo_inclusive;
+    out->hi_inclusive = set->hi_inclusive;
+    out->value_count = set->value_count;
+    if (set->values && set->value_count > 0) {
+        size_t n = set->value_count;
+        out->values = malloc(n * sizeof(*out->values));
+        if (!out->values) { free(out); return NULL; }
+        memcpy(out->values, set->values, n * sizeof(*out->values));
+    }
+    /* Compound operands are borrowed (im_typeset_free does not free them), so
+       the copy shares them with its source and never double-frees. */
+    out->left = set->left;
+    out->right = set->right;
+    return out;
+}

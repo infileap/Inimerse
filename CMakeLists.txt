@@ -2796,7 +2796,7 @@ set_tests_properties(bind_blast_radius_regression PROPERTIES WORKING_DIRECTORY $
 # cases where the compile-time side is `unknown` (a scalar, or a compound set
 # the evaluator does not implement) are reported as unjudged, not skipped.
 add_test(NAME bind_conservation_regression
-         COMMAND ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/gated_run.py --shape "BIND-CONSERVATION\\|summary\\|cases=6\\|judged=3\\|agree=3\\|disagree=0" --exit 0 -- ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/check_bind_conservation.py)
+         COMMAND ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/gated_run.py --shape "BIND-CONSERVATION\\|summary\\|cases=8\\|judged=5\\|agree=5\\|disagree=0" --exit 0 -- ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/check_bind_conservation.py)
 set_tests_properties(bind_conservation_regression PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR} TIMEOUT 300 LABELS "docs;regression")
 add_test(NAME bind_conservation_selfcheck
          COMMAND ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/gated_run.py --shape "BIND-CONSERVATION-SELFTEST\\|cases=6\\|red=0\\|verdict=PASS" --exit 0 -- ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/check_bind_conservation.py --self-test)

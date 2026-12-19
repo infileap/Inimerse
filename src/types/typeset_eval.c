@@ -27,6 +27,22 @@
  *   expressions are in today (DECFY_DESIGN 3.9 measured 0 unprovable instances
  *   in the corpus, but that was about `be` constraints, not about `type`).
  *
+ *   NAMED TYPES.  `type Byte = [0~255]` installs the name Byte at compile time;
+ *   a bind `x: Byte = 42` then names Byte.  Measured 2026-12-17 the evaluator
+ *   answered `unknown` for every such bind -- the 26 named-type binds in the
+ *   corpus, the shape the compiler actually emits -- so the (甲) criterion could
+ *   not judge them.  The compiler resolves each type declaration once, in
+ *   declaration order, through `im_typeset_named_types_set`, and the evaluator
+ *   looks a bare identifier up in that table while evaluating a later set.
+ *   The table holds the SAME `ImTypeSet` value the declaration evaluated to, so
+ *   a named bind and its literal form answer the same cardinality and the same
+ *   membership probes.
+ *
+ *   The table is compile-time state: the compiler owns it for the length of
+ *   one compile and clears it before compiling a program, so a resolution from
+ *   an earlier compile cannot leak into this one.  A name that is not declared
+ *   still answers NULL, never a guess.
+ *
  * THE CONTRACT IT SERVES
  *
  *   DECFY_DESIGN 3.8 ruled "compile time proves conservatively, runtime enforces
@@ -53,11 +69,93 @@
 #include <stdlib.h>
 #include <string.h>
 
+/* Compile-time named-type table.  A `type Byte = [0~255]` declaration records
+   Byte -> the set its literal evaluated to; a later `x: Byte = 42` resolves
+   Byte through this table instead of answering `unknown`.  The compiler owns
+   the lifetime of every set stored here (see im_typeset_named_types_set). */
+typedef struct {
+    char *name;
+    ImTypeSet *set;
+} NamedTypeEntry;
+
+static NamedTypeEntry *g_named_types = NULL;
+static size_t g_named_type_count = 0;
+static size_t g_named_type_cap = 0;
+
+void im_typeset_named_types_set(const char *name, ImTypeSet *set) {
+    if (!name || !*name) return;
+    for (size_t i = 0; i < g_named_type_count; i++) {
+        if (strcmp(g_named_types[i].name, name) == 0) {
+            g_named_types[i].set = set;
+            return;
+        }
+    }
+    if (g_named_type_count == g_named_type_cap) {
+        size_t next = g_named_type_cap ? g_named_type_cap * 2 : 8;
+        NamedTypeEntry *grown = realloc(g_named_types, next * sizeof(*grown));
+        if (!grown) return;
+        g_named_types = grown;
+        g_named_type_cap = next;
+    }
+    g_named_types[g_named_type_count].name = strdup(name);
+    if (!g_named_types[g_named_type_count].name) return;
+    g_named_types[g_named_type_count].set = set;
+    g_named_type_count++;
+}
+
+void im_typeset_named_types_clear(void) {
+    for (size_t i = 0; i < g_named_type_count; i++) {
+        im_typeset_free(g_named_types[i].set);
+        free(g_named_types[i].name);
+        g_named_types[i].name = NULL;
+        g_named_types[i].set = NULL;
+    }
+    g_named_type_count = 0;
+}
+
+/* The compiler calls this for a `type Name = <set>` declaration: evaluate the
+   set now (while the evaluator has the names declared before it) and install
+   it under Name.  The compiler never needs an ImTypeSet handle of its own. */
+int im_typeset_declare(const char *name, const Expr *e) {
+    ImTypeSet *set = im_compile_time_set(e);
+    if (!set) return 0;
+    im_typeset_named_types_set(name, set);
+    return 1;
+}
+
+static const ImTypeSet *named_type_lookup(const StringView *name) {
+    if (!name || !name->start || name->length <= 0) return NULL;
+    for (size_t i = 0; i < g_named_type_count; i++) {
+        const char *n = g_named_types[i].name;
+        if ((int)strlen(n) == name->length &&
+            memcmp(n, name->start, (size_t)name->length) == 0)
+            return g_named_types[i].set;
+    }
+    return NULL;
+}
+
+/* A caller owns what im_compile_time_set hands back (it gets freed).  A named
+   type is a borrowed entry in the compiler's table, so the lookup answers
+   with an equivalent copy: the caller's im_typeset_free must not reach back
+   into the table entry. */
+static ImTypeSet *named_type_clone(const ImTypeSet *s) {
+    if (!s) return NULL;
+    return im_typeset_clone(s);
+}
+
 /* A literal-only evaluator.  Returns NULL for anything not known at compile
  * time, including a malformed interval (lo > hi is an EMPTY set, not an error:
  * `[5~1]` is legal syntax and denotes nothing). */
 static ImTypeSet *eval_set_expr(const Expr *e) {
     if (!e) return NULL;
+
+    if (e->type == EXPR_IDENT) {
+        /* A bare name is a NAMED TYPE: `type Byte = [0~255]` then `x: Byte`.
+           The compiler installed Byte in the table before compiling the bind,
+           so the bind answers the cardinality its literal form would. */
+        const ImTypeSet *named = named_type_lookup(&e->identName);
+        return named ? named_type_clone(named) : NULL;
+    }
 
     if (e->type == EXPR_SETINTERVAL) {
         const Expr *lo = e->setinterval.lo, *hi = e->setinterval.hi;

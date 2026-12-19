@@ -3042,6 +3042,15 @@ static void collect_decls(Compiler *comp, Program *prog) {
             char name[256];
             copy_ident(name, sizeof(name), s->threadDef.name.start, s->threadDef.name.length, "thread name");
             register_thread(comp, name);
+        } else if (s->type == STMT_TYPE) {
+            /* Resolve the declared set HERE, before any bind is compiled: a
+               bind names the type and the compile-time evaluator has to know
+               it, or the (甲) criterion answers `unknown` for the shape the
+               corpus actually uses.  The compiler installs the name so the
+               evaluator can find it; it never needs the set itself. */
+            char tname[256];
+            copy_ident(tname, sizeof(tname), s->typeStmt.name.start, s->typeStmt.name.length, "type name");
+            im_typeset_declare(tname, s->typeStmt.set);
         } else if (s->type == STMT_IMPORT || s->type == STMT_INCLUDE) {
             char rel[512], ns[256], key[1100];
             snprintf(rel, sizeof(rel), "%.*s", (int)s->importStmt.path.length, s->importStmt.path.start);
@@ -3106,6 +3115,7 @@ static void collect_decls(Compiler *comp, Program *prog) {
 }
 
 void compiler_compile(Compiler *comp, Program *prog) {
+    im_typeset_named_types_clear();
     /* 绗竴閬嶏細閫掑綊鏀堕泦鎵€鏈夊嚱鏁板悕涓庣嚎绋嬪悕锛坕mport/include 閫掑綊锛屾敮鎸佸墠鍚戝紩鐢?閫掑綊锛?*/
     collect_decls(comp, prog);
     /* 绗簩閬嶏細缂栬瘧涓荤▼搴忥紙璺宠繃鍑芥暟/绾跨▼瀹氫箟锛沵ain{} 锟?body 锟?compile_stmt 涓睍寮€锟?*/

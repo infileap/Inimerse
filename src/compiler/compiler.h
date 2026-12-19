@@ -88,6 +88,9 @@ typedef struct Compiler {
        (v0.5 roadmap §1.2; appended last) */
     char **dep_paths;
     int dep_count, dep_cap;
+    /* compile-time sets for `type Name = <set>` declarations (STATUS 10.368) */
+    struct { char *name; struct ImTypeSet *set; } *types_proto;
+    int types_proto_count;
 } Compiler;
 
 Compiler *compiler_new(void);
@@ -105,5 +108,18 @@ char *compiler_get_using_mods(Compiler *comp);
    is the first consumer of src/types/typeset.c -- see docs/STATUS.md 10.360. */
 struct Expr;
 const char *im_compile_time_set_says(const struct Expr *e);
+
+/* The named-type table lives in types/typeset_eval.c, which the include at the
+   top of compiler.c cannot pull in here (the header is cited by line).  The
+   compiler reaches it through these two declarations; the implementation is
+   there, and it is declared with the same two names so the two definitions
+   are the same symbol. */
+struct ImTypeSet;
+void im_typeset_named_types_set(const char *name, struct ImTypeSet *set);
+void im_typeset_named_types_clear(void);
+/* Resolve a `type Name = <set>` declaration's set and install it under Name.
+   Takes the expression node so compiler.c needs no typeset.h include (its
+   lines are cited).  Returns 1 when the set was static and installed. */
+int im_typeset_declare(const char *name, const struct Expr *e);
 
 #endif
