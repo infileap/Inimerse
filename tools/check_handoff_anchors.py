@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Verify the content anchors in docs/HANDOFF_INFIVERSE.md.
+"""Verify the content anchors in every docs/HANDOFF*.md session handoff.
 
 Why this exists: that document used to cite code as `path:line`.  A line
 number is a claim about a tree, and it stops being true the first time anyone
@@ -19,6 +19,11 @@ a path ("`docs/SYNTAX.md` §5 那句「`size`…」") would be read as path/quot
 pairs and the checker would report red on its own prose.  A span that is a
 path but is not followed that way is simply not an anchor -- this tool never
 invents a pairing the text did not make.
+
+This tool walks every `docs/HANDOFF*.md`, not one named document: the anchor
+rule below is the same for every session handoff, and a checker that stops at
+the first one silently leaves a newer handoff out of the gate -- the one case
+where the document is most likely to have been written fast.
 
 A leftover `path:line` span is refused too (HANDOFF-STRAY-LINEREF): the whole
 point of the rewrite is that the document no longer has any, and a stray one
@@ -42,7 +47,12 @@ import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-DOC = ROOT / "docs" / "HANDOFF_INFIVERSE.md"
+
+
+def docs():
+    """Every session-handoff document this checker grades."""
+    return sorted((ROOT / "docs").glob("HANDOFF*.md"))
+
 
 BACKTICK = re.compile(r"`([^`\n]+)`")
 CONNECTOR = re.compile(r"^\s*(?:里|中|内|的)\s*$")
@@ -81,9 +91,11 @@ def check_doc(text, root):
     return anchors, strays
 
 
-def run(doc_path=DOC, root=ROOT):
+def run(doc_path=None, root=ROOT):
     """Check one document.  Returns (anchors, missing, strays) where each
     anchor entry is (path, quote, lineno, found)."""
+    if doc_path is None:
+        doc_path = docs()[0]
     anchors, strays = check_doc(_text(doc_path), root)
     checked = []
     for path, quote, lineno in anchors:
@@ -163,7 +175,7 @@ def self_check():
 
 def main(argv=None):
     ap = argparse.ArgumentParser(
-        description="Verify the content anchors in docs/HANDOFF_INFIVERSE.md."
+        description="Verify the content anchors in every docs/HANDOFF*.md."
     )
     ap.add_argument(
         "--self-check",
@@ -175,27 +187,51 @@ def main(argv=None):
     if args.self_check:
         return self_check()
 
-    if not DOC.is_file():
-        print("check_handoff_anchors: no such document: %s" % DOC, file=sys.stderr)
+    all_docs = docs()
+    if not all_docs:
+        print(
+            "check_handoff_anchors: no docs/HANDOFF*.md session handoff to grade",
+            file=sys.stderr,
+        )
         return 1
 
-    checked, missing, strays = run()
-    for path, quote, _lineno, found in checked:
+    all_checked = []
+    all_missing = []
+    all_strays = []
+    bad = False
+    for doc_path in all_docs:
+        checked, missing, strays = run(doc_path)
+        doc_name = doc_path.relative_to(ROOT).as_posix()
+        for path, quote, _lineno, found in checked:
+            print(
+                "HANDOFF-ANCHOR|doc=%s|path=%s|quote=%s|found=%s"
+                % (doc_name, path, quote, "yes" if found else "no")
+            )
+        for path, span, lineno in strays:
+            print(
+                "HANDOFF-STRAY-LINEREF|doc=%s|path=%s|ref=%s|line=%d"
+                % (doc_name, path, span, lineno)
+            )
+        found_n = len(checked) - len(missing)
         print(
-            "HANDOFF-ANCHOR|path=%s|quote=%s|found=%s"
-            % (path, quote, "yes" if found else "no")
+            "HANDOFF-ANCHORS|doc=%s|anchors=%d|found=%d|missing=%d|verdict=%s"
+            % (doc_name, len(checked), found_n, len(missing),
+               "PASS" if not missing and not strays else "FAIL")
         )
-    for path, span, lineno in strays:
-        print("HANDOFF-STRAY-LINEREF|path=%s|ref=%s|line=%d" % (path, span, lineno))
+        all_checked.extend(checked)
+        all_missing.extend(missing)
+        all_strays.extend(strays)
+        bad = bad or bool(missing or strays)
 
-    found_n = len(checked) - len(missing)
+    total_found = len(all_checked) - len(all_missing)
     print(
-        "HANDOFF-ANCHORS|anchors=%d|found=%d|missing=%d|verdict=%s"
-        % (len(checked), found_n, len(missing), "PASS" if not missing and not strays else "FAIL")
+        "HANDOFF-ANCHORS|docs=%d|anchors=%d|found=%d|missing=%d|strays=%d|verdict=%s"
+        % (len(all_docs), len(all_checked), total_found, len(all_missing),
+           len(all_strays), "PASS" if not bad else "FAIL")
     )
 
-    if strays:
-        path, span, lineno = strays[0]
+    if all_strays:
+        path, span, lineno = all_strays[0]
         print(
             "check_handoff_anchors: line reference %r at document line %d still points "
             "with a number. Replace it with a path plus a verbatim quote from %s."
@@ -203,8 +239,8 @@ def main(argv=None):
             file=sys.stderr,
         )
         return 1
-    if missing:
-        path, quote, lineno, _found = missing[0]
+    if all_missing:
+        path, quote, lineno, _found = all_missing[0]
         print(
             "check_handoff_anchors: first missing anchor is document line %d: %r is not "
             "in %s. Either the file changed under the sentence, or the quote was typed "
