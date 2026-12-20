@@ -2587,7 +2587,7 @@ set_tests_properties(self_test_registration_selfcheck PROPERTIES WORKING_DIRECTO
 # re-measures (10 readings today), so a ledger that gains a reading without this
 # shape moving fails here instead of passing quietly.
 add_test(NAME obs_ledger_regression
-         COMMAND ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/gated_run.py --shape "LEDGER\\|entries=10\\|checked=10\\|mismatched=0" --exit 0 -- ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/check_obs_ledger.py)
+         COMMAND ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/gated_run.py --shape "LEDGER\\|entries=11\\|checked=11\\|mismatched=0" --exit 0 -- ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/check_obs_ledger.py)
 set_tests_properties(obs_ledger_regression PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR} TIMEOUT 300 LABELS "docs;regression")
 add_test(NAME obs_ledger_selfcheck
          COMMAND ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/gated_run.py --shape "check_obs_ledger self-test: ok \\(18 checks\\)" --exit 0 -- ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/check_obs_ledger.py --self-test)

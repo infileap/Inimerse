@@ -126,8 +126,8 @@ EXP_OBS_BASE = os.environ.get("EXP_OBS_BASE", "e3e97c71e51ba491cf28d4b7a064ecbec
 # The number is not a constant of this repository, and it must not be copied
 # from anywhere else: it read 156 at e8bddcd, 154 after 83a3829 turned two
 # pointers into records, 162 at 60f0572, 211 at d36f1ba, 223 at 73c7f0e5, 231 at
-# 6d002fbc, 170 at 73238105, 172 at e3a709a2, 173 at e4c55192, and 174 here --
-# ten readings, nine ordinary docs/ edits and one PAYMENT.  Taking it and writing
+# 6d002fbc, 170 at 73238105, 172 at e3a709a2, 173 at e4c55192, 174 at ee465a81,
+# and 175 here -- eleven readings, ten ordinary docs/ edits and one PAYMENT.  Taking it and writing
 # it must be the same commit, or the number on
 # the page describes a tree that no longer exists.  Only docs/ moves it (this
 # file walks `docs/**/*.md`), so the tools/ and CI edits in the same commit are
@@ -197,12 +197,24 @@ EXP_OBS_BASE = os.environ.get("EXP_OBS_BASE", "e3e97c71e51ba491cf28d4b7a064ecbec
 # seventh was pinned: `here` is the working tree's HEAD, and a reading that
 # still moves cannot be checked after the next commit.
 #
+# The ELEVENTH reading goes up once more, and it is the one that says the
+# rule is not about the section's intent.  Measured 2026-12-20 (§10.368): the
+# section that records it was written with its citations split -- the path in
+# one backtick pair and the line number in a separate parenthetical -- and the
+# author assumed that split form added no pointer.  The ledger counts a
+# `path:line` reference in ONE backtick pair; the split form adds none, but the
+# section also cites this file's own CITATION pattern by name, and that one is
+# a single `path:line` token: 2408 -> 2409.  The reading and the ceiling move in
+# this same commit, and the lesson is the one the ledger keeps earning: a
+# reading is a measurement, not an intention -- measure before writing the
+# claim about what the section added.
+#
 # The seventh reading was written as `170 here`, and `here` is the working tree's
 # HEAD: it ages as HEAD moves, so it is now written as the tree it was taken on,
 # `73238105`, which the audit re-measures where it was actually read.  A reading
 # that names a tree that no longer moves is what keeps the ledger re-checkable
 # after the next commit.
-EXP_OBS_POINTERS_DELTA_MAX = int(os.environ.get("EXP_OBS_POINTERS_DELTA_MAX", "174"))
+EXP_OBS_POINTERS_DELTA_MAX = int(os.environ.get("EXP_OBS_POINTERS_DELTA_MAX", "175"))
 
 # Which classes may exempt a citation from the HEAD check.  A record is the
 # only one: it names its own tree.
