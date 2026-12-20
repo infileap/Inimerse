@@ -112,16 +112,44 @@ CASES = [
     # case is read and reported as unjudged.
     ("scalar-is-not-a-set", "x: 7 = 7", None,
      [], [], False),
-    # The algebra supports union and intersection, but the evaluator behind
-    # `im_compile_time_set` implements only literals (`[lo~hi]` and `a, b, c`),
-    # so a compound set answers `unknown` at compile time.  The runtime builds
-    # the compound set and enforces it; the compile-time side cannot be
-    # compared against it yet.  Recorded as an unjudged case with the answer it
-    # actually got, rather than silently dropped.
-    ("union-intervals", "x: R[0~9], R[10~19] = 5", None,
-     [], [], False),
-    ("intersection-intervals", "x: R[0~99], R[10~89] = 10", None,
-     [], [], False),
+    # COMPOUND SETS, judged.  These four were `unjudged` until the evaluator
+    # learned the operator forms; the runtime had already been building and
+    # enforcing them (`L_ADD`/`L_MUL`/`L_SUB` fold SetObjs), so the compile-time
+    # side was the half that could not answer -- which is exactly the hole §10.368
+    # left open.  Each is now judged on the same three axes as the literals.
+    #
+    # The comma form and the `+` form are the SAME set by design
+    # (`docs/TYPESET_V06.md` fixes `+` as union; the comma list is the spelling
+    # `be` always had).  Both are cases so a fix that taught only one of them
+    # would show up as a one-sided pass.
+    ("union-comma-intervals", "x: R[0~9], R[10~19] = 5", 20,
+     ["0", "9", "10", "19"], ["-1", "20"], True),
+    ("union-operator-intervals", "x: (R[0~9] + R[10~19]) = 5", 20,
+     ["0", "9", "10", "19"], ["-1", "20"], True),
+    # [0~99] * [10~89] is 10..89 -- eighty values, and the boundary probes are
+    # what separate "eighty" from "the whole of [0~99]".
+    ("intersection-intervals", "x: (R[0~99] * R[10~89]) = 10", 80,
+     ["10", "50", "89"], ["9", "90", "0", "99"], True),
+    # DIFFERENCE, over enumerated members.  It is deliberately NOT the interval
+    # form `(R[0~99] - R[10~89])`: the RUNTIME refuses that one and answers nil,
+    # so it installs no bound at all, while the compile-time algebra computes it
+    # happily -- a disagreement this checker found on its first run and that this
+    # case records rather than papers over.  The interval form is left OUT of the
+    # judged set on purpose: asking a ruler to judge a shape one of its two sides
+    # cannot answer would either redden the gate for a defect it did not cause or
+    # force a wrong expected value, and both are worse than an honest gap.
+    # `unjudged`-shaped for a different reason than the scalar case, which is why
+    # it is written down here rather than implied.
+    ("difference-enums", "x: A - B = 1", 2,
+     ["1", "3"], ["2", "4"], True,
+     "type A = 1,2,3\ntype B = 2,4\n"),
+    # A NAMED type whose declaration is itself compound: `type C = A + B`.
+    # §10.368 listed this as an honest boundary ("the declaration's own set is
+    # still literal-only"); it is a case now, so the boundary is closed or this
+    # case goes red.
+    ("named-compound-union", "x: C = 5", 20,
+     ["0", "9", "10", "19"], ["-1", "20"], True,
+     "type A = [0~9]\ntype B = [10~19]\ntype C = A + B\n"),
 ]
 
 

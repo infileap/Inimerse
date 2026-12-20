@@ -55,6 +55,56 @@ int main(void) {
     assert(im_typeset_cardinality(any_set) == SIZE_MAX);
     im_typeset_free(any_set);
 
+    /* A BOUNDED interval is a finite set, so `materialize_enum` must be able to
+       enumerate it -- the header promises NULL only for sets that are not
+       finite.  It returned NULL for every interval until the compile-time
+       evaluator started composing them, which made a union of two intervals
+       report an `infinite` cardinality (STATUS 10.369).  Probed here, not only
+       through the engine, so the algebra's own contract has a witness. */
+    {
+        ImTypeSet *lo = im_typeset_int_interval(0, 9, true, true);
+        ImTypeSet *hi = im_typeset_int_interval(10, 19, true, true);
+        ImTypeSet *joined = im_typeset_union(lo, hi);
+        assert(im_typeset_cardinality(joined) == 20);
+        ImTypeSet *mat = im_typeset_materialize_enum(joined);
+        assert(mat && im_typeset_enum_count(mat) == 20);
+        assert(im_typeset_contains(mat, &(ImTypeValue){.kind = IM_TYPE_INT, .integer = 19}));
+        assert(!im_typeset_contains(mat, &(ImTypeValue){.kind = IM_TYPE_INT, .integer = 20}));
+        im_typeset_free(mat);
+
+        ImTypeSet *wide = im_typeset_int_interval(0, 99, true, true);
+        ImTypeSet *band = im_typeset_int_interval(10, 89, true, true);
+        assert(im_typeset_cardinality(im_typeset_intersection(wide, band)) == 80);
+        assert(im_typeset_cardinality(im_typeset_difference(wide, band)) == 20);
+
+        /* An UNBOUNDED interval stays refused: `Z` is not an enumeration, and a
+           cap that failed toward a number instead of toward NULL would answer a
+           cardinality nobody counted. */
+        ImTypeSet *unbounded = im_typeset_int_interval(0, INT64_MAX, true, true);
+        assert(im_typeset_materialize_enum(unbounded) == NULL);
+
+        /* The OWNING composers release their operands with the result: a
+           three-level tree is built out of temporaries and freed ONCE at the
+           root.  A leak here would be invisible without a checker, which is why
+           the shape is exercised rather than described. */
+        ImTypeSet *a2 = im_typeset_int_interval(0, 9, true, true);
+        ImTypeSet *b2 = im_typeset_int_interval(10, 19, true, true);
+        ImTypeSet *u2 = im_typeset_union_owned(a2, b2);
+        ImTypeSet *c2 = im_typeset_int_interval(5, 15, true, true);
+        ImTypeSet *i2 = im_typeset_intersection_owned(u2, c2);
+        ImTypeSet *d2 = im_typeset_int_interval(7, 8, true, true);
+        ImTypeSet *diff2 = im_typeset_difference_owned(i2, d2);
+        assert(im_typeset_cardinality(diff2) == 9);
+        im_typeset_free(diff2);          /* releases the whole tree */
+
+        im_typeset_free(unbounded);
+        im_typeset_free(band);
+        im_typeset_free(wide);
+        im_typeset_free(joined);
+        im_typeset_free(hi);
+        im_typeset_free(lo);
+    }
+
     im_typeset_free(combined);
     im_typeset_free(without_zero);
     im_typeset_free(zero_set);

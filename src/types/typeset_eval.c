@@ -143,9 +143,107 @@ static ImTypeSet *named_type_clone(const ImTypeSet *s) {
     return im_typeset_clone(s);
 }
 
-/* A literal-only evaluator.  Returns NULL for anything not known at compile
- * time, including a malformed interval (lo > hi is an EMPTY set, not an error:
- * `[5~1]` is legal syntax and denotes nothing). */
+static ImTypeSet *eval_set_expr(const Expr *e);
+
+/* Is this comma-list item a SET rather than a scalar member?
+ *
+ * Both spellings reach EXPR_SETLIT: `1, 2, 3` lists scalars, while
+ * `R[0~9], R[10~19]` lists two intervals.  The runtime folds either into one
+ * SetObj, so treating the second as two members would answer a cardinality of
+ * 2 for a twenty-element set -- a wrong NUMBER, which is worse than a refusal
+ * because the (甲) comparison cannot tell it from a right one. */
+static int item_is_member_set(const Expr *it) {
+    if (!it) return 0;
+    switch (it->type) {
+        case EXPR_SETINTERVAL:
+        case EXPR_IDENT:
+        case EXPR_BINARY:
+        case EXPR_UNARY:
+        case EXPR_SETLIT:
+            return 1;
+        default:
+            return 0;
+    }
+}
+
+/* A comma list.  Every item is either a scalar member or a nested member set,
+ * and the two are folded by the same owning composers the operators use, so
+ * `R[0~9], R[10~19]` and `R[0~9] + R[10~19]` cannot answer differently.
+ *
+ * An item that is not statically known poisons the whole expression to NULL:
+ * a union of the known part with an invented part would be the same lie one
+ * level down, and `unknown` is what every caller already handles. */
+static ImTypeSet *eval_set_literal(const Expr *e) {
+    int n = e->setlit.count;
+    if (n <= 0) return im_typeset_empty();
+
+    ImTypeSet *acc = NULL;          /* owning accumulator, NULL until first set */
+    ImTypeValueKind kind = IM_TYPE_INT;
+    ImTypeValue *vals = calloc((size_t)n, sizeof(*vals));
+    if (!vals) return NULL;
+    size_t nscalars = 0;
+    int ok = 1;
+
+    for (int i = 0; i < n; i++) {
+        const Expr *it = e->setlit.items[i];
+        if (!it) { ok = 0; break; }
+
+        if (item_is_member_set(it)) {
+            ImTypeSet *part = eval_set_expr(it);
+            if (!part) { ok = 0; break; }
+            if (!acc) { acc = part; continue; }         /* own it directly */
+            ImTypeSet *merged = im_typeset_union_owned(acc, part);
+            /* A failed compose releases nothing and hands both back, so this is
+               the one place the accumulator must be released by hand: the `ok`
+               path below frees it, but `part` is not reachable from there. */
+            if (!merged) { im_typeset_free(part); ok = 0; break; }
+            acc = merged;
+            continue;
+        }
+
+        if (it->type == EXPR_NUMBER) {
+            if (nscalars > 0 && kind != IM_TYPE_INT) { ok = 0; break; }
+            kind = IM_TYPE_INT;
+            vals[nscalars].kind = IM_TYPE_INT;
+            vals[nscalars].integer = (int64_t)it->intVal;
+        } else if (it->type == EXPR_STRING) {
+            if (nscalars > 0 && kind != IM_TYPE_STRING) { ok = 0; break; }
+            kind = IM_TYPE_STRING;
+            /* The algebra keeps a bare `const char *`; the program's own source
+             * buffer outlives compilation (parser.h says so), so the slice is
+             * safe to point at without copying. */
+            vals[nscalars].kind = IM_TYPE_STRING;
+            vals[nscalars].string = it->stringVal.start;
+        } else if (it->type == EXPR_BOOL) {
+            if (nscalars > 0 && kind != IM_TYPE_BOOL) { ok = 0; break; }
+            kind = IM_TYPE_BOOL;
+            vals[nscalars].kind = IM_TYPE_BOOL;
+            vals[nscalars].boolean = it->boolVal ? 1 : 0;
+        } else { ok = 0; break; }
+        nscalars++;
+    }
+
+    if (!ok) { free(vals); im_typeset_free(acc); return NULL; }
+
+    if (nscalars > 0) {
+        ImTypeSet *scalars = im_typeset_enum(kind, vals, nscalars);
+        free(vals);
+        if (!scalars) { im_typeset_free(acc); return NULL; }
+        if (!acc) return scalars;
+        ImTypeSet *merged = im_typeset_union_owned(acc, scalars);
+        if (!merged) { im_typeset_free(acc); im_typeset_free(scalars); }
+        return merged;
+    }
+    free(vals);
+    return acc;
+}
+
+/* The evaluator.  Returns NULL for anything not known at compile time,
+ * including a malformed interval (lo > hi is an EMPTY set, not an error:
+ * `[5~1]` is legal syntax and denotes nothing).
+ *
+ * Every set it returns is owned by the caller and may be freed with
+ * im_typeset_free; the whole subtree goes with it. */
 static ImTypeSet *eval_set_expr(const Expr *e) {
     if (!e) return NULL;
 
@@ -169,37 +267,49 @@ static ImTypeSet *eval_set_expr(const Expr *e) {
                                        e->setinterval.hiInc ? true : false);
     }
 
-    if (e->type == EXPR_SETLIT) {
-        if (e->setlit.count <= 0) return im_typeset_empty();
-        ImTypeValueKind kind;
-        ImTypeValue *vals = calloc((size_t)e->setlit.count, sizeof(*vals));
-        if (!vals) return NULL;
-        int ok = 1;
-        for (int i = 0; i < e->setlit.count; i++) {
-            const Expr *it = e->setlit.items[i];
-            if (!it) { ok = 0; break; }
-            if (it->type == EXPR_NUMBER) {
-                /* The first item fixes the element kind; a mixed literal set is
-                 * not something the algebra models (and not something this
-                 * evaluator will guess at). */
-                if (i == 0) kind = IM_TYPE_INT; else if (kind != IM_TYPE_INT) { ok = 0; break; }
-                vals[i].kind = IM_TYPE_INT; vals[i].integer = (int64_t)it->intVal;
-            } else if (it->type == EXPR_STRING) {
-                if (i == 0) kind = IM_TYPE_STRING; else if (kind != IM_TYPE_STRING) { ok = 0; break; }
-                /* The algebra keeps a bare `const char *`; the program's own
-                 * source buffer outlives compilation (parser.h says so), so the
-                 * slice is safe to point at without copying. */
-                vals[i].kind = IM_TYPE_STRING; vals[i].string = it->stringVal.start;
-            } else if (it->type == EXPR_BOOL) {
-                if (i == 0) kind = IM_TYPE_BOOL; else if (kind != IM_TYPE_BOOL) { ok = 0; break; }
-                vals[i].kind = IM_TYPE_BOOL; vals[i].boolean = it->boolVal ? 1 : 0;
-            } else { ok = 0; break; }
+    if (e->type == EXPR_SETLIT) return eval_set_literal(e);
+
+    /* The three set operators.  `+` is union, `*` is intersection and `-` is
+       difference -- the spellings docs/TYPESET_V06.md fixes, and the ones the
+       RUNTIME already evaluates in `L_ADD`/`L_MUL`/`L_SUB`.  Without these the
+       compile-time side answered `unknown` for every compound set the corpus
+       writes (`type C = A + B`, `x: R[0~9], R[10~19]`), so the (甲) ruler was
+       blind exactly where the language is most expressive.
+
+       Only these three operators are read.  Everything else falls through to
+       NULL on purpose: a compound expression this evaluator cannot justify is
+       `unknown`, never a guess. */
+    if (e->type == EXPR_BINARY) {
+        ImTypeSetKind want;
+        switch (e->binary.op) {
+            case TOK_PLUS:  want = IM_TYPESET_UNION; break;
+            case TOK_STAR:  want = IM_TYPESET_INTERSECTION; break;
+            case TOK_MINUS: want = IM_TYPESET_DIFFERENCE; break;
+            default: return NULL;
         }
-        if (!ok) { free(vals); return NULL; }
-        ImTypeSet *s = im_typeset_enum(kind, vals, (size_t)e->setlit.count);
-        free(vals);
-        return s;
+        /* Both sides must be statically known; a half-known compound would be a
+           total answer built on a partial one. */
+        ImTypeSet *l = eval_set_expr(e->binary.left);
+        if (!l) return NULL;
+        ImTypeSet *r = eval_set_expr(e->binary.right);
+        if (!r) { im_typeset_free(l); return NULL; }
+        /* The owning forms: the result releases both operands on success, so
+           this recursive evaluator never has to reason about which of its
+           intermediate sets are still reachable.  On FAILURE they release
+           nothing and hand both back -- the header says so -- so the caller
+           must free them here or leak them. */
+        ImTypeSet *out;
+        switch (want) {
+            case IM_TYPESET_UNION:        out = im_typeset_union_owned(l, r); break;
+            case IM_TYPESET_INTERSECTION: out = im_typeset_intersection_owned(l, r); break;
+            default:                      out = im_typeset_difference_owned(l, r); break;
+        }
+        if (!out) { im_typeset_free(l); im_typeset_free(r); }
+        return out;
     }
+
+    /* A parenthesised set is the same set: the parser keeps no grouping node,
+       so nothing to do here -- listed for the reader who wonders where it went. */
 
     return NULL;
 }

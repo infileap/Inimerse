@@ -12,7 +12,21 @@ struct ImTypeSet {
     bool lo_inclusive, hi_inclusive;
     struct ImTypeSet *left;
     struct ImTypeSet *right;
+    /* Set only by the *_owned composers: this node's operands are its own, and
+       freeing it must free them too.  A borrowed-operand node leaves it 0, so
+       the two ownership rules can coexist in one tree -- which they must, since
+       a clone of an owned node borrows (see im_typeset_clone). */
+    bool owns_operands;
 };
+
+/* How wide an interval may be before im_typeset_materialize_enum declines to
+   enumerate it.  This is a limit on a DIAGNOSTIC path, not on the semantics:
+   nothing here is the language's definition of a set, only a bound on how much
+   memory one enumeration may take.  It fails toward "not a finite
+   enumeration", which callers already handle, so widening or narrowing it
+   cannot make a program answer wrongly -- it can only make a check report
+   `unknown` where it previously reported a number. */
+#define IM_TYPESET_ENUM_CAP ((__int128)10000000)
 
 static ImTypeSet *alloc_set(ImTypeSetKind kind) {
     ImTypeSet *set = (ImTypeSet *)calloc(1, sizeof(*set));
@@ -85,9 +99,62 @@ ImTypeSet *im_typeset_complement(const ImTypeSet *set) {
 
 void im_typeset_free(ImTypeSet *set) {
     if (!set) return;
-    /* Union/intersection operands are borrowed; callers retain their ownership. */
+    /* Union/intersection operands are BORROWED unless the composer said
+       otherwise, so callers retain their ownership.  A node built by one of the
+       *_owned forms owns its operands and frees them here -- depth-first, which
+       is what makes a whole expression release with one call at the root. */
+    if (set->owns_operands) {
+        im_typeset_free(set->left);
+        im_typeset_free(set->right);
+    }
     free(set->values);
     free(set);
+}
+
+/* ---- owning composition -------------------------------------------------
+ *
+ * `im_typeset_union` and friends BORROW their operands, so a caller that builds
+ * a set out of temporaries has no way to release them: it cannot free them
+ * (the result points at them) and it cannot keep them (it has no list).  Both
+ * wrong choices are silent -- a leak if it drops them, a use-after-free if the
+ * result is read afterwards.
+ *
+ * These forms answer that question instead of leaving it to the caller: the
+ * result owns both operands and frees them, depth-first, when it is freed.
+ * `owned` on the node is the whole mechanism; `im_typeset_free` reads it.
+ */
+ImTypeSet *im_typeset_union_owned(ImTypeSet *left, ImTypeSet *right) {
+    if (!left || !right) return NULL;
+    ImTypeSet *out = im_typeset_union(left, right);
+    if (!out) return NULL;
+    /* The borrowed forms collapse identity cases by RETURNING an operand
+       (`union(empty, X)` is X).  Those results are one of our operands, not a
+       node that could own anything -- so the other operand is now unreferenced
+       and must go, and the survivor keeps its own ownership unchanged. */
+    if (out == left) { im_typeset_free(right); return out; }
+    if (out == right) { im_typeset_free(left); return out; }
+    out->owns_operands = 1;
+    return out;
+}
+
+ImTypeSet *im_typeset_intersection_owned(ImTypeSet *left, ImTypeSet *right) {
+    if (!left || !right) return NULL;
+    ImTypeSet *out = im_typeset_intersection(left, right);
+    if (!out) return NULL;
+    if (out == left) { im_typeset_free(right); return out; }
+    if (out == right) { im_typeset_free(left); return out; }
+    out->owns_operands = 1;
+    return out;
+}
+
+ImTypeSet *im_typeset_difference_owned(ImTypeSet *left, ImTypeSet *right) {
+    if (!left || !right) return NULL;
+    ImTypeSet *out = im_typeset_difference(left, right);
+    if (!out) return NULL;
+    if (out == left) { im_typeset_free(right); return out; }
+    if (out == right) { im_typeset_free(left); return out; }
+    out->owns_operands = 1;
+    return out;
 }
 
 static bool value_equal(const ImTypeValue *a, const ImTypeValue *b) {
@@ -223,6 +290,35 @@ const ImTypeValue *im_typeset_enum_value(const ImTypeSet *set, size_t index) {
 ImTypeSet *im_typeset_materialize_enum(const ImTypeSet *set) {
     if (!set) return NULL;
     if (set->kind == IM_TYPESET_ENUM) return im_typeset_enum(set->value_kind, set->values, set->value_count);
+    /* An integer interval is a FINITE set, and the header promises this function
+       answers NULL only for a set that is not finite -- so a bounded interval has
+       always been a case it declined for the wrong reason.  That mattered the
+       moment the compile-time evaluator started composing intervals (a union of
+       two intervals is finite and bounded, and its cardinality was reported as
+       `infinite` because this call came back NULL).  An UNBOUNDED interval is
+       still refused: `Z` is not an enumeration, and answering one would claim a
+       knowledge nobody has. */
+    if (set->kind == IM_TYPESET_INT_INTERVAL) {
+        __int128 lo = (__int128)set->lo + (set->lo_inclusive ? 0 : 1);
+        __int128 hi = (__int128)set->hi - (set->hi_inclusive ? 0 : 1);
+        __int128 width = hi - lo + 1;
+        if (hi < lo) width = 0;
+        /* A cap, and it fails toward UNKNOWN rather than toward a guess: past it
+           this returns NULL, which every caller already reads as "not a finite
+           enumeration".  The VM took the same position for the same reason --
+           `vm.c` refuses a wider interval instead of truncating it. */
+        if (width > IM_TYPESET_ENUM_CAP) return NULL;
+        size_t n = (size_t)width;
+        ImTypeValue *vals = n ? (ImTypeValue *)calloc(n, sizeof(*vals)) : NULL;
+        if (n && !vals) return NULL;
+        for (size_t i = 0; i < n; ++i) {
+            vals[i].kind = IM_TYPE_INT;
+            vals[i].integer = (int64_t)(lo + (__int128)i);
+        }
+        ImTypeSet *out = im_typeset_enum(IM_TYPE_INT, vals, n);
+        free(vals);
+        return out;
+    }
     if (set->kind != IM_TYPESET_UNION && set->kind != IM_TYPESET_INTERSECTION && set->kind != IM_TYPESET_DIFFERENCE) return NULL;
     ImTypeSet *left = im_typeset_materialize_enum(set->left);
     ImTypeSet *right = im_typeset_materialize_enum(set->right);

@@ -59,4 +59,19 @@ ImTypeSet *im_typeset_materialize_enum(const ImTypeSet *set);
    im_typeset_free's ownership rule.  Returns NULL on allocation failure. */
 ImTypeSet *im_typeset_clone(const ImTypeSet *set);
 
+/* Compose two sets and OWN both operands: the result frees them, recursively,
+   when it is itself freed.  Use these instead of the borrowed-operand forms
+   above whenever the result outlives the expression that built it -- a
+   recursive evaluator cannot otherwise say which of its intermediate values are
+   still reachable from the set it returns, and the two failure modes
+   (double-free, leak) are both silent.
+
+   The borrowed forms are unchanged and still correct for a caller that keeps
+   its operands alive; that is why these are separate functions rather than a
+   flag on the old ones.  Both answer NULL on allocation failure, and then the
+   caller still owns both operands. */
+ImTypeSet *im_typeset_union_owned(ImTypeSet *left, ImTypeSet *right);
+ImTypeSet *im_typeset_intersection_owned(ImTypeSet *left, ImTypeSet *right);
+ImTypeSet *im_typeset_difference_owned(ImTypeSet *left, ImTypeSet *right);
+
 #endif
