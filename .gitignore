@@ -147,3 +147,12 @@ video-pipeline/
 # ever live in this directory trackable.  A bare /rooms/ would ignore those too,
 # which is a wider claim than the evidence supports.
 /rooms/*.txt
+
+# DSH (DeepSeek Harness) session artifacts and a diagnostic scratch directory.
+# Neither is Inimerse repository content: `.dsh-*backup*` are profile backups the
+# harness itself writes, and `qoder-retry-fix/` is another session's patches and
+# scripts for the DSH plugin stack (not the Inimerse engine); STATUS.md §10.296
+# records it as left in place and not deletable. Ignoring them keeps `git status`
+# honest without claiming they are source or pretending to remove them.
+.dsh-*/
+qoder-retry-fix/
