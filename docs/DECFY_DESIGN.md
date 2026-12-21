@@ -1189,3 +1189,58 @@ PY
 **关于 `docs/archive/RELEASE_0.5.0.md:48` 的那句承诺** [obs: 793dac9]：该文是**历史快照**，按 `docs/STATUS.md` §命名规则第 6 条（归档件不受引用有效性约束）**不回改**。今天的事实是：那句「All backends (interpreter, AOT, Wasm) share the same bytecode format」在 **0.5.0 当时**是承诺；**今天兑现了一半**——`aot_mir.c` 是纯字节码后端（在门禁里），wasm 侧有 `IrInsn` 子路径（无测试覆盖），而 `aot_native.c` 与 wasm 主路径仍是 AST 进。**去向写在这里，归档件不动。**
 
 > ★ **「寄存器」这个词指什么（2026-12 实测更正）**：本节往下 §3.7/§3.8/§6 写「每寄存器一个 `ImTypeSet`」「被标注的寄存器」，**这个所指在今天的 VM 里不成立**——四行两变量的程序实测 `registers-touched=1`（`INIMERSE_REG_TYPE=1`，§10.363 有读数与命令），因为 `a = 1` 编译成 `LOADK r1, 1` + `STORE_GLOBAL gA, r1`、`say a` 编译成 `LOAD_GLOBAL r1, gA` + `SAY r1`：**临时全部挤过极少的槽位，变量住在 `globals[]`**。⇒ **临时槽的类型是「这条指令需要什么」，不是「这个变量是什么」**，给它贴编译期标注只能重述指令。故下面判据里的「寄存器」正确所指是：**（甲）`globals[]` 的槽**（今天唯一能跨指令存活的东西）或**（乙）将来引入的跨指令寄存器**；`RegInstruction.r1/r2/r3` **两者都不是**。**本条只更正所指，判据语义一字未改**（编译期保守、运行期执行、一个反例即红全部保留）。
+
+---
+
+### 0.5.2 2026-12 复核：§0.5.0 读数在 1420 个提交后重测（`@ 063ad409`）
+
+本节由协调层在 `main @ 063ad409`（距 §0.5.0 的 `793dac9` 已 **1420 个提交**）上重测，**只做读数与更正，不改任何源码**。读数分两类，**读码结论与实测结论分开标注**。行号引用沿用本档「路径与行号分写」约定（路径写一处、行号另起），不新增单一 `路径:行号` 记法。
+
+**一、§0.5.0 四条结论的核对**
+
+| 复核项 | §0.5.0 当时怎么写 | 今天重测 | 类型 |
+| --- | --- | --- | --- |
+| §1.1 `and`/`or` 六点布尔 | 六点逐个读码全为布尔，且三后端同答（`logic_semantics.test.py` → 64 例全过、`delta +0`） | **仍成立，一字未改**。重跑 `python3 tools/logic_semantics.test.py ./build/inimerse ./build/aot-native` → `logic semantics: ok (64 cases …; interpreter/aot/wasm all agree)`，`delta +0 (expect +0)`。六个决定点仍是：`compiler.c` 的 `BOOLEAN semantics` 注释、`selfhost/compiler.im` 的 `:274`/`:291`/`:293`、`vm.c` 的 `vm_truthy`+`VAL_BOOL`（`L_AND`/`L_OR` 在 `:3598`/`:3605`）、`aot_native.c` 的 `nv_tru`、`wasm_backend.c` 的 `cg_cond`、`selfhost/eval.im` 的 `truthy` | **[读码 + 实测]** |
+| §1.2 `%` 的 wasm 发射点 | 3 处（`W_I64_REM_S`，宏定义在 `:157`） | **仍 3 处，行号整体平移**：`src/compilation/wasm_backend.c` 里的三个发射点移到 `:972`、`:1014`、`:1034`（§0.5.0 记 `:968`/`:1010`/`:1030`）。宏定义仍在同文件 `:157`。⇒ **结论不变，只有行号漂移** | **[读码]** |
+| §1.3 宽度契约 | `Value` 仍 32 字节、整数载荷已 64 位 | **仍成立**。`src/vm/vm.h` 的 `_Static_assert(sizeof(Value) == 32, …)` 逐字在（`:47`），同一 struct 里整数槽仍是 `union { long long ival; double fval; }` | **[实测]** |
+| §0.5 表「§3 IR 收敛未做」 | 「后端今天仍各自遍历 AST，结构成因一点没动」；`emit_from_bytecode` 零命中 | **结构成因仍未动**：`grep -rn "emit_from_bytecode" src/` → **零命中**。但 **读数本身大幅变化**（见下），§0.5.0 的「追平一半」措辞需要按今天改写 | **[读码 + 实测]** |
+
+**二、行号漂移表（§0.5.0 → 今天，`@ 063ad409`）**
+
+下列符号的**语义结论未变，仅所在行号平移**。读档时请以「路径 + 行号」分写核对，勿直接抄旧号：
+
+| 符号 | §0.5.0 记的行号 | 今天实测行号 | 说明 |
+| --- | --- | --- | --- |
+| `vm_truthy` | `src/vm/vm.c` `:347` | `src/vm/vm.c` `:394`（声明）；调用点 `:3600`/`:3601`/`:3607`/`:3608`/`:3614`/`:3802`/`:3807`；`src/vm/vm.h` `:372` | 声明与调用点均平移 |
+| `NV` 结构 + 三个 tag | `aot_native.c` `:174-177` | **未动**：`src/compilation/aot_native.c` `:174`（`typedef struct { int t; long long i; double f; } NV;`），`NV_INT`/`NV_FLT`/`NV_BOO` 在 `:175-177`；`nv_tru` 在 `:193` | 唯一一行未漂移 |
+| wasm `TAG_*` | `wasm_backend.c` `:58-63` | `src/compilation/wasm_backend.c` `:59-64`（`TAG_INT 0`/`TAG_FLOAT 1`/`TAG_BOOL 2`/`TAG_STR 4`/`TAG_ARR 5`） | 平移 1 行 |
+| `W_I64_REM_S` 发射点 | `:968`/`:1010`/`:1030` | `src/compilation/wasm_backend.c` `:972`/`:1014`/`:1034` | 平移 4 行 |
+| `cg_cond` | 未单独记 | `src/compilation/wasm_backend.c` `:782` | 补记 |
+| `src/vm/bytecode.h` | 不存在 | **仍不存在** | 未变 |
+
+**三、§3 形态计数（`grep -cE '\bExpr ?\*'` 与 `grep -cE '\bOP_[A-Z]'`，`@ 063ad409`）**
+
+| 文件 | `Expr*` 引用 | `OP_*` 引用 | §0.5.0 记的 `OP_*` | 形态 |
+| --- | --- | --- | --- | --- |
+| `src/vm/vm.c` | 1 | **279** | 278 | 纯字节码（解释器，本来如此） |
+| `src/compilation/aot_mir.c` | **0** | **405** | **59** | 纯字节码（C 后端路线）——**读数大幅膨胀** |
+| `src/compilation/aot_native.c` | 3 | 0 | 0 | 纯 AST（旧路线，未动） |
+| `src/compilation/wasm_backend.c` | 12 | **14** | 14 | 混合：AST 主路线 + 一条消费 `IrInsn` 的子路径 |
+
+**计数陷阱复核**：宽正则数 AST 引用仍会把 `last_error` 当成 `ast_`。`aot_mir.c` 里 `grep -cE 'ast_'` 今天是 **4**（§0.5.0 记 3）；多出的第 4 个是 `:2263` 注释里的 `vm->last_error = 1`，其余 3 个是 `aot_mir_last_error`/`last_insns`/`last_not_yet`（在 `:8056-8058`）。词边界下 `Expr ?\*` 仍为 **0**。⇒ **§0.5.0 的陷阱结论仍成立，只是假阳性子串计数 +1。**
+
+**四、`aot_mir` 门禁读数（`python3 tools/aot_mir_cover.test.py --build build --check-pin`，`@ 063ad409`）**
+
+- `IR-AOT-MIR-LOWERING|handles=60|of=67|unknown=7|table=60|emitter=60`——§0.5.0 记 `handles=30`/`of=67`/`unknown=37`。**已 lowering 从 30 升到 60，未知从 37 降到 7。**
+- `IR-AOT-MIR|accepted=405|refused=0|same-as-interpreter=405|of=29|emittable=60|of-ops=67|not-emittable=7|corpus=inline-cases:86|mir-only-cases:319|beyond-ast-denominator=31`——§0.5.0 记 `accepted=86`/`same-as-interpreter=86`。**验收算例数从 86 涨到 405（内联 86 + 纯 MIR 319），与解释器逐条一致仍是 405、零拒绝。**
+- `IR-AOT-MIR-VERDICT|PASS`；`IR-AOT-MIR-PIN|tree=df6f79b…|head=063ad409…|of=29|covered=29|match=yes`——**pin 已对齐当前 HEAD**，与 §0.5.0 时不同树。
+
+⇒ **这是本节最大的更正：§0.5.0 用「追平一半」形容 IR 路线，今天那个「一半」已经明显变大。** `aot_mir.c` 从 59 条 `OP_*` 引用长到 **405** 条、从 `Expr*` 零引用、已 lowering 从 30/67 升到 **60/67**。**但 §3 的整体目标仍未完成**：`aot_native.c` 主路径仍是纯 AST（3 处 `Expr*`、0 条 opcode），`wasm_backend.c` 主路径仍是 AST（12 处 `Expr*`）。⇒ 准确表述是：**C 后端的 IR 路线已经铺开并进门禁，AOT 与 wasm 的主路径仍走 AST——「所有后端消费同一 IR」这句话今天依然不成立，只是未完成的部分从「三半」缩小到「两半」。**
+
+**五、wasm MIR 子路径的覆盖——§0.5.0 那条「没有牙齿的先例」仍成立**
+
+§0.5.0 记：`wasm_backend.c` 的 `mir_emit_one()` 吃 `IrInsn`、由 `aot-mir wasm` 子命令驱动，能真的写出 wasm，但**没有任何测试调用**。今天重测 `grep -rn "wasm_compile_mir\|aot-mir wasm\|mir_emit_one" tools/*.py CMakeLists.txt` → **仍零命中**。⇒ **§0.5.0 的这条结论一字未变**：结构在、能跑、无门禁看着。写文档时仍不能把它算成「已收敛」。
+
+**六、`docs/archive/RELEASE_0.5.0.md` 那句承诺的兑现进度**
+
+该文是历史快照，按 `docs/STATUS.md` §命名规则第 6 条**不回改**。§0.5.0 记它「兑现了一半」，今天重测后更正为：**兑现得更多，但仍未到全**。`aot_mir.c` 是纯字节码后端（在门禁里，读数见上），wasm 侧仍有 `IrInsn` 子路径（无测试覆盖），而 `aot_native.c` 与 wasm 主路径仍是 AST 进。**「All backends (interpreter, AOT, Wasm) share the same bytecode format」这句承诺到今天仍是「部分兑现」，去向写在这里，归档件不动。**
