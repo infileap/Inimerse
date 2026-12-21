@@ -14,6 +14,13 @@
      server_stop(room)         -> 1/0
      server_rooms()            -> "room:project\n" list
 */
+/* IM_PLATFORM_WINDOWS is declared by src/platform/pal_features.h, which the
+ * #ifdef below must be evaluated against. Without this include the guard sees
+ * the macro as undefined on Windows and falls into the #else stub below, so the
+ * whole server module (ports, rooms, LAN IP builtins) is silently dropped from
+ * the Windows engine even though it compiles cleanly. Same root cause as
+ * src/mod/net_mod.c and src/mod/verse_dist_mod.c. */
+#include "platform/pal_features.h"
 #ifdef IM_PLATFORM_WINDOWS
 #include <winsock2.h>
 #include <ws2tcpip.h>

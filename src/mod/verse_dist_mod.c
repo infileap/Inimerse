@@ -25,6 +25,14 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+/* IM_PLATFORM_WINDOWS is declared by src/platform/pal_features.h, which the
+ * chain below reaches only through "vm.h" (line 50). The winsock2/winhttp
+ * headers must be gated on it, so the capability header has to be included
+ * first -- otherwise the guard below evaluates to 0 on Windows, the #else
+ * branch pulls in POSIX-only <netdb.h>/<arpa/inet.h>/<dirent.h> and the build
+ * fails with "netdb.h: No such file or directory" (same root cause as
+ * src/mod/net_mod.c). */
+#include "platform/pal_features.h"
 #ifdef IM_PLATFORM_WINDOWS
 #include <winsock2.h>
 #include <ws2tcpip.h>
