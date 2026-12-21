@@ -12,6 +12,14 @@
  *   net_status(sock)          -> 1 = connected (may have data), 0 = closed/error
  *   net_close(sock)           -> 1
  * ============================================================ */
+/* IM_PLATFORM_WINDOWS is declared by src/platform/pal_features.h, which the
+ * chain below reaches only through "vm.h" (line 19+). The winsock2/ws2tcpip
+ * headers must be gated on it, so the capability header has to be included
+ * first -- otherwise the guard below evaluates to 0 on Windows, winsock2.h is
+ * skipped, and the vm.h chain pulls in <windows.h> -> legacy <winsock.h>,
+ * which declares recvfrom but not inet_ntop (implicit-declaration error on
+ * GCC 14+). */
+#include "platform/pal_features.h"
 #ifdef IM_PLATFORM_WINDOWS
 #include <winsock2.h>
 #include <ws2tcpip.h>
