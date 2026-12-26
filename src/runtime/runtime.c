@@ -79,7 +79,7 @@ static int builtin_input(VM *vm) {
     free(prompt);
     return 1;
 }
-static int builtin_int(VM *vm) { if(vm_cur_sp(vm)<0)return 0; Value *v=&vm_cur_stack(vm)[vm_cur_sp(vm)]; long long res=0; if(v->type==VAL_STRING) { const char *sv = v->sval?v->sval:""; int hx = (sv[0]=='0' && (sv[1]=='x'||sv[1]=='X')); res=strtoll(sv, NULL, hx?16:10); } else if(v->type==VAL_FLOAT) res=(long long)v->fval; else if(v->type==VAL_BOOL) res=v->ival?1:0; else if(v->type==VAL_INT) res=v->ival; pop(vm); push_int(vm,res); return 1; }
+static int builtin_int(VM *vm) { if(vm_cur_sp(vm)<0)return 0; Value *v=&vm_cur_stack(vm)[vm_cur_sp(vm)]; long long res=0; if(v->type==VAL_STRING) { const char *sv = v->sval?v->sval:""; int hx = (sv[0]=='0' && (sv[1]=='x'||sv[1]=='X')); res=strtoll(sv, NULL, hx?16:10); } else if(v->type==VAL_FLOAT) res=(long long)v->fval; else if(v->type==VAL_BOOL) res=v->ival?1:0; else if(v->type==VAL_INT) res=v->ival; else if(v->type==VAL_ARRAY || v->type==VAL_DICT || v->type==VAL_SET) res=v->ival; pop(vm); push_int(vm,res); return 1; }
 static int builtin_round(VM *vm) {
     if (vm_cur_sp(vm) < 1) return 0;
     Value *nv = &vm_cur_stack(vm)[vm_cur_sp(vm)];
