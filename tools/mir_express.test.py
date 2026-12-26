@@ -139,7 +139,7 @@ INCLUDES = ["-Isrc/compiler", "-Isrc/common", "-Isrc", "-Isrc/platform", "-Isrc/
 FLAGS = ["-std=gnu11", "-O0", "-w"]
 ENGINE_SRC = ["src/compiler/mir.c", "src/compiler/bytecode.c",
               "src/compilation/deps.c", "src/platform/platform.c"]
-ENGINE_LIBS = ["-lm", "-lpthread", "-ldl"]
+ENGINE_LIBS = ["-lm"] if os.name == "nt" else ["-lm", "-lpthread", "-ldl"]
 
 # item, which IR type would hold it, which member name, the CONTAINER member whose
 # readers decide the verdict, and which probe line reports whether the copy happens.

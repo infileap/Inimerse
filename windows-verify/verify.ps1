@@ -1,4 +1,4 @@
-﻿# verify.ps1 - Inimerse Windows 检验一键入口（MinGW-w64 / MSYS2 / Git Bash）
+# verify.ps1 - Inimerse Windows 检验一键入口（MinGW-w64 / MSYS2 / Git Bash）
 #
 # 用途：把仓库在 Windows 端的「构建 + 跳过守卫 + CTest + 协议回归」跑成一条命令，
 #       并顺带复用 Linux 门禁里的纯 Python 不变量检查，给那一端 agent 一个可照抄的
@@ -119,7 +119,14 @@ if (Test-Path $junit) {
     try {
         $x = [xml](Get-Content -LiteralPath $junit -Raw)
         $t = 0; $f = 0; $e = 0; $s = 0
-        foreach ($ts in $x.testsuites.testsuite) {
+        # ctest's --output-junit writes a single <testsuite> root, while some
+        # producers wrap one in <testsuites>.  Accept both shapes instead of
+        # silently reporting tests=0 for the single-root form.
+        $suites = @($x.SelectNodes("//testsuite"))
+        if ($suites.Count -eq 0 -and $x.DocumentElement -and $x.DocumentElement.Name -eq "testsuite") {
+            $suites = @($x.DocumentElement)
+        }
+        foreach ($ts in $suites) {
             $t += [int]$ts.tests; $f += [int]$ts.failures; $e += [int]$ts.errors; $s += [int]$ts.skipped
         }
         Write-Host "[verify] JUnit: tests=$t failures=$f errors=$e skipped=$s"

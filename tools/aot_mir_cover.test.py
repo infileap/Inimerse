@@ -67,6 +67,7 @@ from pathlib import Path
 # self-check asks the shared module, because a second copy of a predicate is a
 # second thing to keep true.
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+from im_bin import engine_in_build, exe_name  # noqa: E402
 import pin_tree  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -628,8 +629,8 @@ def main():
     # it there would make every tool look missing.  Resolve it here, where ROOT
     # is known.
     build = (ROOT / args.build) if not os.path.isabs(args.build) else Path(args.build)
-    interp = build / "inimerse"
-    mir_tool = build / "aot-mir"
+    interp = engine_in_build(build)
+    mir_tool = build / exe_name("aot-mir")
     # A refusal and a pass must not share an exit code, and they must not share a
     # silence either: `RC=0` with no output on stdout is the shape of "the check
     # passed".  So a missing prerequisite prints ONE line on stdout, in the reading

@@ -136,11 +136,13 @@ def ctest_targets(build_dir: str) -> list[str]:
         raise RuntimeError("ctest did not print JSON for %s: %s" % (build_dir, exc))
 
     names: set[str] = set()
-    build_real = os.path.realpath(build_dir)
+    build_real = os.path.normcase(os.path.realpath(build_dir))
     for test in data.get("tests", []):
         for token in test.get("command", []):
             token = str(token)
-            if not token.startswith(build_real + os.sep):
+            token_real = os.path.normcase(os.path.realpath(token))
+            if not (token_real == build_real
+                    or token_real.startswith(build_real + os.sep)):
                 continue
             if not os.path.isfile(token) or not os.access(token, os.X_OK):
                 continue
@@ -171,12 +173,12 @@ def target_sources(build_dir: str, target: str) -> list[str]:
     sources: list[str] = []
     for root, _dirs, files in os.walk(obj_dir):
         for name in files:
-            if not name.endswith(".c.o"):
+            if not (name.endswith(".c.o") or name.endswith(".c.obj")):
                 continue
             # The object path is inside the build tree, but the SOURCE it
             # was built from is in the repository: CMake keeps the source's
             # relative path under the target's object directory.
-            rel = os.path.relpath(os.path.join(root, name)[: -len(".o")], obj_dir)
+            rel = os.path.relpath(os.path.join(root, name)[: -len(".o") if name.endswith(".c.o") else -len(".obj")], obj_dir)
             for candidate in (
                 os.path.join(REPO_ROOT, rel),
                 os.path.join(build_dir, rel),

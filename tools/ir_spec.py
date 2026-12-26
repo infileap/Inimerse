@@ -422,9 +422,16 @@ def measured():
             "table_slots": _table_slots(vm), "split_known": _split_known(vm)}
 
 
+_GIT_CACHE = {}
+
+
 def _git(*args):
+    if args in _GIT_CACHE:
+        return _GIT_CACHE[args]
     p = subprocess.run(["git", *args], cwd=str(ROOT), capture_output=True, text=True)
-    return p.returncode, p.stdout.strip()
+    result = (p.returncode, p.stdout.strip())
+    _GIT_CACHE[args] = result
+    return result
 
 
 def head_sha():
@@ -487,8 +494,14 @@ def aot_recompute():
     want = os.environ.get("INIMERSE_AOT_RECOMPUTE")
     if not want or want == "0":
         return None, None
-    cmd = ([sys.executable, str(AOT_COVER), "--check-pin"] if want == "1"
-           else shlex.split(want))
+    if want == "1":
+        cmd = [sys.executable, str(AOT_COVER), "--check-pin"]
+    elif os.name == "nt":
+        # A Windows path carries backslashes; shlex.split(posix=True) would
+        # eat them and turn C:\...\python.exe into C:...python.exe.
+        cmd = want
+    else:
+        cmd = shlex.split(want)
     try:
         d = subprocess.run(cmd, cwd=str(ROOT), capture_output=True, text=True, timeout=1800)
     except subprocess.TimeoutExpired:
@@ -868,26 +881,26 @@ def main(argv):
             ok = False
         drop = [n for n, _ in ops if n in shape][0]
         mutated = {k: v for k, v in shape.items() if k != drop}
-        ok &= _check("unshaped", report(ops, mutated, meas, out=open("/dev/null", "w")))
+        ok &= _check("unshaped", report(ops, mutated, meas, out=open(os.devnull, "w")))
         ok &= _check("stale", report(ops, dict(shape, **{"OP_THIS_IS_NOT_REAL": "r1 = 0"}),
-                                    meas, out=open("/dev/null", "w")))
+                                    meas, out=open(os.devnull, "w")))
         worst = [n for n, _ in ops if n in meas["disasm"]][0]
         blind = dict(meas, disasm=set(meas["disasm"]) - {worst})
-        ok &= _check("coverage", report(ops, shape, blind, out=open("/dev/null", "w")), worst)
+        ok &= _check("coverage", report(ops, shape, blind, out=open(os.devnull, "w")), worst)
         names_map = dict(meas.get("disasm_names", {}))
         first, second = [n for n, _ in ops if n in names_map][:2]
         names_map[first], names_map[second] = names_map[second], names_map[first]
         ok &= _check("wrongname", report(ops, shape, dict(meas, disasm_names=names_map),
-                                        out=open("/dev/null", "w")), f"{first}<-{second}")
+                                        out=open(os.devnull, "w")), f"{first}<-{second}")
         unread = dict(meas.get("disasm_names", {}))
         unread[first] = None
         ok &= _check("unreadable", report(ops, shape, dict(meas, disasm_names=unread),
-                                         out=open("/dev/null", "w")), first)
+                                         out=open(os.devnull, "w")), first)
         forget = [n for n in shape
                   if re.search(r"ins\.r[123]", meas["handlers"].get(n, ""))
                   and set(re.findall(r"\br([123])\b", shape[n]))]
         mut = dict(shape, **{forget[0]: "- (claims nothing)"})
-        ok &= _check("shape-forgets", report(ops, mut, meas, out=open("/dev/null", "w")), forget[0])
+        ok &= _check("shape-forgets", report(ops, mut, meas, out=open(os.devnull, "w")), forget[0])
         # A shape that calls a live operand "unused" hides it the other way:
         # the marker says nothing is there while the handler reads it.
         live = [n for n in shape
@@ -896,7 +909,7 @@ def main(argv):
         if live:
             mut = dict(shape, **{live[-1]: shape[live[-1]] + "  [unused: r2]"})
             ok &= _check("shape-calls-a-live-slot-unused", report(ops, mut, meas,
-                                                                out=open("/dev/null", "w")), live[-1])
+                                                                out=open(os.devnull, "w")), live[-1])
         # The bare-slot reading is also not enforced: write one slot as a bare
         # digit and the reading must name that opcode.
         hs = meas["handlers"]

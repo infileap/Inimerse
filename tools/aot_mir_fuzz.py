@@ -93,6 +93,8 @@ import sys
 import tempfile
 from pathlib import Path
 
+from im_bin import resolve_engine, resolve_tool
+
 ROOT = Path(__file__).resolve().parent.parent
 
 
@@ -502,8 +504,8 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--count", type=int, default=60)
     ap.add_argument("--seed", type=int, default=1)
-    ap.add_argument("--engine", default=str(ROOT / "build" / "inimerse"))
-    ap.add_argument("--mir-tool", default=str(ROOT / "build" / "aot-mir"))
+    ap.add_argument("--engine", default=str(resolve_engine(ROOT)))
+    ap.add_argument("--mir-tool", default=str(resolve_tool("aot-mir", ROOT)))
     ap.add_argument("--cc", default=os.environ.get("CC", "cc"))
     ap.add_argument("--keep-dir", default="")
     ap.add_argument("--suppress-family", action="append", default=[], metavar="NAME")

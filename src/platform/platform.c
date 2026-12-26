@@ -11,12 +11,16 @@
 #include <stdlib.h>
 #include <string.h>
 #include <stdio.h>
+/* errno/EEXIST are used on BOTH branches (see im_mkdir below). On POSIX they
+   come from this header directly; on Windows the MSVC/UCRT64 headers happen to
+   transitively define EEXIST via <windows.h>, but stricter toolchains (Zig's
+   clang mingw sysroot) do not, so include it unconditionally. */
+#include <errno.h>
 
 #ifdef _WIN32
 #include <windows.h>
 #include <direct.h>
 #else
-#include <errno.h>
 #include <limits.h>
 #include <sys/stat.h>
 #include <time.h>

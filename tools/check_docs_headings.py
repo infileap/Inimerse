@@ -65,9 +65,11 @@ would close it; that is a change to the pin format, not to this verdict.
 from __future__ import annotations
 
 import argparse
+import io
 import json
 import subprocess
 import sys
+import tarfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -119,13 +121,24 @@ def counts_at(tree: str, files: list[str]) -> dict[str, int]:
     proc = git("rev-parse", "--verify", f"{tree}^{{commit}}")
     if proc.returncode != 0:
         refuse(f"the pin names tree {tree!r} and this repository cannot resolve it; the pin's numbers are then a claim about nothing readable. Either the pin is wrong or the history was rewritten.", 4)
-    out: dict[str, int] = {}
-    for rel in files:
-        shown = git("show", f"{tree}:{rel}")
-        if shown.returncode != 0:
-            out[rel] = 0      # absent at that tree: a deletion, and the pin says so by counting it
-            continue
-        out[rel] = sum(1 for line in shown.stdout.splitlines() if line.startswith("## "))
+    # One git invocation for the whole docs tree, not one `git show` per file:
+    # on Windows the latter is a process spawn per document and turned a
+    # control that should take seconds into a twenty-minute timeout.
+    shown = subprocess.run(["git", "-C", str(ROOT), "archive", "--format=tar", tree, "docs"],
+                           capture_output=True)
+    if shown.returncode != 0:
+        refuse(f"cannot read docs at tree {tree!r}: git archive failed", 4)
+    out: dict[str, int] = {rel: 0 for rel in files}
+    with tarfile.open(fileobj=io.BytesIO(shown.stdout), mode="r:") as tar:
+        for member in tar:
+            if not member.isfile() or not member.name.endswith(".md"):
+                continue
+            raw = tar.extractfile(member)
+            if raw is None:
+                continue
+            out[member.name] = sum(
+                1 for line in raw.read().decode("utf-8").splitlines()
+                if line.startswith("## "))
     return out
 
 

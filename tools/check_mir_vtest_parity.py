@@ -41,6 +41,8 @@ import subprocess
 import sys
 import tempfile
 
+from im_bin import engine_name, exe_name, resolve_engine, resolve_tool
+
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 # The engine prints its module-load notices on stdout before the program's own
@@ -67,9 +69,8 @@ def run(cmd, cwd, timeout=120):
 
 
 def measure(repo_root: str) -> tuple[int, list[str], dict]:
-    build = os.path.join(repo_root, "build")
-    interp = os.path.join(build, "inimerse")
-    mir_tool = os.path.join(build, "aot-mir")
+    interp = str(resolve_engine(repo_root))
+    mir_tool = str(resolve_tool("aot-mir", repo_root))
     for path in (interp, mir_tool):
         if not os.path.isfile(path):
             raise RuntimeError("no %s -- configure and build first" % path)
@@ -235,7 +236,7 @@ def self_test() -> int:
         ran += 1
         build = os.path.join(empty_tree, "build")
         os.makedirs(build)
-        for name in ("inimerse", "aot-mir"):
+        for name in (engine_name(), exe_name("aot-mir")):
             source = os.path.join(REPO_ROOT, "build", name)
             if os.path.isfile(source):
                 os.symlink(source, os.path.join(build, name))

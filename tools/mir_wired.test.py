@@ -40,8 +40,10 @@ import subprocess
 import sys
 import tempfile
 
+from im_bin import engine_in_build, resolve_engine
+
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-BIN = os.environ.get("INIMERSE_BIN") or os.path.join(ROOT, "build", "inimerse")
+BIN = resolve_engine(ROOT)
 BASE = os.environ.get("INIMERSE_BASE")
 
 # The commit the wiring is based on.  Written down because "whatever build you
@@ -300,7 +302,9 @@ def bootstrap_baseline():
     red cell that names the failing step (never a skip), because a baseline that
     silently went missing is exactly the reading this cell exists to refuse.
     """
-    binp = os.path.join(BASELINE_DIR, "build", "inimerse")
+    base_build = os.path.join(BASELINE_DIR,
+                              "build-windows-gcc" if os.name == "nt" else "build")
+    binp = str(engine_in_build(base_build))
     if os.path.exists(binp):
         return binp, "cached"
     src = os.path.join(BASELINE_DIR, "src")
@@ -308,13 +312,24 @@ def bootstrap_baseline():
         p = subprocess.run(["git", "worktree", "add", "--detach", src, BASE_COMMIT],
                            cwd=ROOT, capture_output=True, text=True)
         if p.returncode != 0:
-            return None, "worktree-add-failed: " + (p.stdout + p.stderr).strip().splitlines()[-1:]
-    for step in (["cmake", "-S", src, "-B", os.path.join(BASELINE_DIR, "build"),
-                  "-DCMAKE_BUILD_TYPE=Release"],
-                 ["cmake", "--build", os.path.join(BASELINE_DIR, "build"), "-j", "8"]):
+            tail = (p.stdout + p.stderr).strip().splitlines()
+            return None, "worktree-add-failed: " + (tail[-1] if tail else "")
+    configure = ["cmake", "-S", src, "-B", base_build,
+                 "-DCMAKE_BUILD_TYPE=Release"]
+    if os.name == "nt":
+        # The pinned baseline predates the heap-allocated VM, so on Windows its
+        # 1 MiB default stack cannot compile the generated count_builtin
+        # fixture.  That is a resource limit of the test platform, not a
+        # semantic difference in the baseline; give the cached build a large
+        # stack so it can produce the comparison bytes.
+        configure += ["-G", "Ninja", "-DCMAKE_C_COMPILER=gcc",
+                      "-DCMAKE_EXE_LINKER_FLAGS=-Wl,--stack,67108864"]
+    for step in (configure,
+                 ["cmake", "--build", base_build, "-j", "8"]):
         p = subprocess.run(step, cwd=src, capture_output=True, text=True)
         if p.returncode != 0:
-            return None, "baseline-build-failed: " + (p.stdout + p.stderr).strip().splitlines()[-1:]
+            tail = (p.stdout + p.stderr).strip().splitlines()
+            return None, "baseline-build-failed: " + (tail[-1] if tail else "")
     if not os.path.exists(binp):
         return None, "baseline-binary-missing-after-build"
     return binp, "built"

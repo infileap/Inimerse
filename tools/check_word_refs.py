@@ -188,7 +188,7 @@ def collect(root):
             # is not a code quotation -- the rest is "a line number and nothing
             # to check it against", which is a different (and unreported) debt.
             if _names_file(line) and not _in_code(line, in_fence):
-                offenders.append((str(p.relative_to(root)), ln, line.strip()[:100]))
+                offenders.append((p.relative_to(root).as_posix(), ln, line.strip()[:100]))
     return lines, occ, with_tree, offenders
 
 

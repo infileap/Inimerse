@@ -49,6 +49,8 @@ import subprocess
 import sys
 import tempfile
 
+from im_bin import resolve_engine
+
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 # `<call>(...)  # <value>`  -- a bare call whose printed value is the claim.
@@ -354,9 +356,9 @@ def run_refusal(engine: str, program: str, workdir: str) -> tuple[bool, str]:
 
 
 def measure(repo_root: str):
-    engine = os.path.join(repo_root, "build", "inimerse")
+    engine = str(resolve_engine(repo_root))
     if not os.path.isfile(engine):
-        raise RuntimeError("no build/inimerse -- configure and build first")
+        raise RuntimeError("no engine binary at %s -- configure and build first" % engine)
     doc = os.path.join(repo_root, "docs", "SYNTAX.md")
     if not os.path.isfile(doc):
         raise RuntimeError("no docs/SYNTAX.md")

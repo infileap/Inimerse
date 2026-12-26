@@ -34,8 +34,10 @@ import sys
 import tempfile
 from pathlib import Path
 
+from im_bin import resolve_engine
+
 ROOT = Path(__file__).resolve().parents[1]
-BIN = Path(os.environ.get("INIMERSE_BIN") or (ROOT / "build" / "inimerse"))
+BIN = resolve_engine(ROOT)
 ENV = "INIMERSE_HOT_OPS"
 PARAMS = ROOT / "params.params"
 

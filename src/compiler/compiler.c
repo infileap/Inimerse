@@ -1247,10 +1247,17 @@ static int compile_expr(Compiler *comp, Expr *expr) {
             Bytecode *saved_bc = comp->curBC; int saved_fn = comp->in_function;
             int saved_locals = comp->localCount, saved_gdecl = comp->gdeclCount;
             int saved_finally_depth = comp->finally_depth;
-            struct { char *name; int reg; } saved_local_table[1024];
-            memcpy(saved_local_table, comp->locals, sizeof(saved_local_table));
+            /* Heap, not stack: these two 1024-entry tables used to sit in
+               compile_expr's own frame and inflated it to 29256 bytes, so a
+               ~32-deep expression recursion (the count_builtin_v06 'say'
+               line, or selfhost's long concatenations) overflowed the 1 MiB
+               Windows stack with STATUS_STACK_OVERFLOW.  The tables are only
+               needed while a lambda is actually being compiled, so keep them
+               off the frame compile_expr pays for every expression. */
+            struct { char *name; int reg; } *saved_local_table = malloc(sizeof(comp->locals));
+            memcpy(saved_local_table, comp->locals, sizeof(comp->locals));
             const char **saved_outer_names = lambda_outer_names; int saved_outer_count = lambda_outer_count;
-            const char *outer_names[1024]; int outer_count = 0;
+            const char **outer_names = malloc(1024 * sizeof(*outer_names)); int outer_count = 0;
             for (int oi = 0; oi < saved_locals && oi < 1024; ++oi) outer_names[outer_count++] = comp->locals[oi].name;
             /* Preserve capture candidates inherited from the enclosing
              * lambda/function while compiling another nested lambda. */
@@ -1282,8 +1289,10 @@ static int compile_expr(Compiler *comp, Expr *expr) {
             for (int i = 0; i < expr->lambda.paramCount; i++) { char pn[256]; snprintf(pn, sizeof pn, "%.*s", (int)expr->lambda.params[i].length, expr->lambda.params[i].start); alloc_local(comp, pn); }
             int rr = compile_expr(comp, expr->lambda.body); emit(fbc, OP_RETURN, rr, 0, 0); resolve_labels(comp);
             comp->mainBC->funcs[fidx] = fbc; comp->mainBC->func_argc[fidx] = expr->lambda.paramCount;
-            comp->curBC = saved_bc; comp->in_function = saved_fn; memcpy(comp->locals, saved_local_table, sizeof(saved_local_table)); comp->localCount = saved_locals; comp->gdeclCount = saved_gdecl; comp->local_peak = saved_peak; next_register = saved_next; reg_peak = saved_reg_peak; comp->finally_depth = saved_finally_depth;
+            comp->curBC = saved_bc; comp->in_function = saved_fn; memcpy(comp->locals, saved_local_table, sizeof(comp->locals)); comp->localCount = saved_locals; comp->gdeclCount = saved_gdecl; comp->local_peak = saved_peak; next_register = saved_next; reg_peak = saved_reg_peak; comp->finally_depth = saved_finally_depth;
             lambda_outer_names = saved_outer_names; lambda_outer_count = saved_outer_count;
+            free(saved_local_table);
+            free(outer_names);
             int out = alloc_reg();
             for (int ci = 0; ci < fbc->capture_count; ++ci) {
                 int cr = lookup_local(comp, fbc->capture_names[ci]);

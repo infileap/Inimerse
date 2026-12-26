@@ -240,7 +240,7 @@ def tool_files(root: str = REPO_ROOT) -> list[str]:
     return sorted(out)
 
 
-def run_tool(path: str, flag: str, traced: bool, timeout: int = 300):
+def run_tool(path: str, flag: str, traced: bool, timeout: int = 900):
     """Run one tool, optionally under the touch tracer."""
     if not traced:
         return subprocess.run([sys.executable, path, flag], capture_output=True,
@@ -342,14 +342,14 @@ def measure(path: str) -> dict:
             "detail": sample or "no file opened, no directory listed"}
 
 
-def _traced_touches(path: str, flag: str):
+def _traced_touches(path: str, flag: str, timeout: int = 900):
     """The touch list for one run, or a finished row explaining why not."""
     name = os.path.basename(path)
     args = [path] + ([flag] if flag else [])
     try:
         traced = subprocess.run(
             [sys.executable, "-c", TRACER_RUNNER, path, flag],
-            capture_output=True, text=True, timeout=300, cwd=REPO_ROOT)
+            capture_output=True, text=True, timeout=timeout, cwd=REPO_ROOT)
     except subprocess.TimeoutExpired:
         return {"tool": name, "verdict": "UNMEASURABLE", "touches": 0,
                 "detail": "the traced run timed out for %r" % (flag or "no args")}

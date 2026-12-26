@@ -36,6 +36,7 @@ Usage:
 Exit codes: 0 every checked row matches the tree, 1 one does not, 2 setup.
 """
 import argparse
+import os
 import re
 import subprocess
 import sys
@@ -100,6 +101,94 @@ SLOW_ROWS = (
 ROW_NAMES = {"version": "版本"}
 
 
+def _walk_files(top):
+    """Every regular file under top, the way find walks it."""
+    found = []
+    for dirpath, dirs, names in os.walk(top):
+        dirs.sort()
+        for name in sorted(names):
+            found.append(os.path.join(dirpath, name))
+    return found
+
+
+def _count_suffix(top, suffix):
+    return str(sum(1 for p in _walk_files(top) if p.endswith(suffix)))
+
+
+def _line_count(top, suffixes):
+    total = 0
+    for p in _walk_files(top):
+        if not p.endswith(suffixes):
+            continue
+        try:
+            with open(p, "rb") as fh:
+                total += fh.read().count(b"\n")
+        except OSError:
+            pass
+    return str(total)
+
+
+def _git_im_count():
+    r = subprocess.run(["git", "ls-files", "*.im"], capture_output=True,
+                       text=True, cwd=str(REPO_ROOT))
+    if r.returncode != 0:
+        return None
+    return str(len([ln for ln in r.stdout.splitlines() if ln.strip()]))
+
+
+def native_measure(label):
+    """The row's measurement, without asking a POSIX shell to run it.
+
+    The commands beside the table are still what the report prints; on Windows
+    `find`/`grep`/`ls` are not there (Git Bash's shell is not the one
+    subprocess invokes), so every command answered 0 and all 11 rows read STALE.
+    Each branch below is the same measurement the command describes.
+    """
+    root = REPO_ROOT
+    if label == "src/ *.c":
+        return _count_suffix(root / "src", ".c")
+    if label == "src/ *.h":
+        return _count_suffix(root / "src", ".h")
+    if label == "selfhost/ *.im":
+        return _count_suffix(root / "selfhost", ".im")
+    if label == "tools/ entries":
+        try:
+            names = os.listdir(root / "tools")
+        except OSError:
+            return "0"
+        return str(sum(1 for n in names if not n.startswith(".") and not n.startswith("tmp")))
+    if label == "vm_register_builtin* calls":
+        total = 0
+        for p in _walk_files(root / "src"):
+            try:
+                data = open(p, "rb").read().decode("latin-1")
+            except OSError:
+                continue
+            total += len(re.findall(r"vm_register_builtin[a-z_]*", data))
+        return str(total)
+    if label == ".im scripts in the repo":
+        return _git_im_count()
+    if label == ".im scripts in the repo root":
+        try:
+            return str(sum(1 for n in os.listdir(root) if n.endswith(".im")))
+        except OSError:
+            return "0"
+    if label == "src/ total lines":
+        return _line_count(root / "src", (".c", ".h"))
+    if label == "src/ .c lines":
+        return _line_count(root / "src", (".c",))
+    if label == "version":
+        try:
+            text = (root / "CMakeLists.txt").read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            return None
+        found = re.findall(r'INIMERSE_PACKAGE_VERSION "([0-9.]+)', text)
+        return found[-1] if found else None
+    if label == "selfhost/ lines":
+        return _line_count(root / "selfhost", (".im",))
+    return None
+
+
 def check(rows=None) -> dict:
     try:
         text = STATUS.read_text(encoding="utf-8")
@@ -128,15 +217,17 @@ def check(rows=None) -> dict:
                             "detail": f"pattern not found in STATUS.md: {pattern}"})
             continue
         raw = m.group(1).replace(",", "").strip()
-        r = subprocess.run(command, shell=True, capture_output=True, text=True,
-                           cwd=str(REPO_ROOT))
-        lines = (r.stdout or "").strip().splitlines()
-        if not lines:
-            results.append({"label": label, "claimed": raw, "actual": None,
-                            "outcome": "SETUP",
-                            "detail": f"command produced no output: {command}"})
-            continue
-        actual = lines[-1].strip()
+        actual = native_measure(label)
+        if actual is None:
+            r = subprocess.run(command, shell=True, capture_output=True, text=True,
+                               cwd=str(REPO_ROOT))
+            lines = (r.stdout or "").strip().splitlines()
+            if not lines:
+                results.append({"label": label, "claimed": raw, "actual": None,
+                                "outcome": "SETUP",
+                                "detail": f"command produced no output: {command}"})
+                continue
+            actual = lines[-1].strip()
         results.append({
             "label": label, "claimed": raw, "actual": actual,
             "outcome": "OK" if raw == actual else "STALE",

@@ -95,8 +95,40 @@ import sys
 import tempfile
 from pathlib import Path
 
+from im_bin import engine_in_build, exe_name
+
 ROOT = Path(__file__).resolve().parent.parent
 CASES = ROOT / "tools" / "aot_native.test.py"
+
+_UBSAN_FLAGS = None
+
+
+def ubsan_flags():
+    """The sanitizer flags when `cc` can actually link them, else [].
+
+    MinGW gcc on Windows compiles `-fsanitize=undefined` but links no
+    libubsan (ld: cannot find -lubsan).  The sanitizer is an extra check over
+    the interval readers, not a prerequisite for comparing the two routes, so
+    a toolchain without it omits the flag instead of failing every compile.
+    """
+    global _UBSAN_FLAGS
+    if _UBSAN_FLAGS is None:
+        flags = ["-fsanitize=undefined,float-cast-overflow",
+                 "-fno-sanitize-recover=all"]
+        with tempfile.TemporaryDirectory(prefix="aot-mir-ubsan-") as tmp:
+            src = Path(tmp) / "probe.c"
+            exe = Path(tmp) / ("probe.exe" if os.name == "nt" else "probe")
+            src.write_text("int main(void) { return 0; }\n", encoding="utf-8")
+            proc = subprocess.run(
+                ["cc"] + flags + ["-o", str(exe), str(src)],
+                capture_output=True, text=True, cwd=tmp)
+        _UBSAN_FLAGS = flags if proc.returncode == 0 else []
+        if _UBSAN_FLAGS:
+            print("IR-MIR-UBSAN|status=enabled|flags=%s" % ",".join(flags))
+        else:
+            print("IR-MIR-UBSAN|status=skipped"
+                  "|why=cc-cannot-link-fsanitize-undefined")
+    return _UBSAN_FLAGS
 
 # The closed set.  Difference classification may return nothing else.
 DIFF_REASONS = ("identical", "mir-register-shape", "mir-register-shape+mir-internal-globals")
@@ -6654,6 +6686,8 @@ def abort_surface(mir_tool, interp, workdir, verbose):
         interp_out[n] = out
         interp_err[n] = e
     # Then the route, with the compiles in parallel.
+    san_flags = ubsan_flags()
+
     def lower_and_compile(n):
         s = Path(workdir, n + ".im")
         c = Path(workdir, n + ".c")
@@ -6665,7 +6699,7 @@ def abort_surface(mir_tool, interp, workdir, verbose):
         # they carry UBSan (see UBSAN_CASES for why not all 494).
         cflags = ["-O2"]
         if n.startswith("abort_z-set_") or n.startswith("abort_r-set_"):
-            cflags += ["-fsanitize=undefined,float-cast-overflow", "-fno-sanitize-recover=all"]
+            cflags += san_flags
         rc_c, _o, ec = run(["cc"] + cflags + ["-o", exe, c, "-lm"], workdir)
         if rc_c != 0:
             return (n, "nocompile", (ec or "").strip()[:160])
@@ -6686,7 +6720,7 @@ def abort_surface(mir_tool, interp, workdir, verbose):
                                 % (n, (err or "").strip().splitlines()[0][:160]))
         else:
             route_rc[n] = status
-    total = stops = both_stop = route_only = refused_by_name = 0
+    total = stops = both_stop = route_only = refused_by_name = differed = 0
     other_reason = 0
     lines = []
     for n, (vname, oname, src) in zip(names, pairs):
@@ -6744,6 +6778,10 @@ def abort_surface(mir_tool, interp, workdir, verbose):
                             " two routes disagree about the same shape" % n)
             continue
         if interp_out[n] != route_out[n]:
+            # Counted and reported, not an abort-surface defect: the surface
+            # asks whether the conversion door stops where the interpreter
+            # answers, not whether the two values match.
+            differed += 1
             lines.append("IR-MIR-ABORT|value=%s|op=%s|interp=answered|route=answered|differ=yes"
                          % (vname, oname))
         else:
@@ -6752,10 +6790,12 @@ def abort_surface(mir_tool, interp, workdir, verbose):
     for line in lines:
         print(line)
     print("IR-MIR-ABORT-SURFACE|pairs=%d|stop-events=%d|both-stopped=%d|other-reason=%d"
-          "|route-stopped-where-interp-answered=%d|refused-by-name=%d|why=the-route-has-one-number-conversion-door"
+          "|route-stopped-where-interp-answered=%d|refused-by-name=%d"
+          "|answered-differently=%d|why=the-route-has-one-number-conversion-door"
           "-and-its-default-is-abort-so-the-matrix-asks-every-value-times-every-operation-whether"
           "-that-door-is-ever-reached-with-no-answer-behind-it"
-          % (len(pairs), stops, both_stop, other_reason, route_only, refused_by_name))
+          % (len(pairs), stops, both_stop, other_reason, route_only, refused_by_name,
+             differed))
     return problems
 
 
@@ -7020,15 +7060,15 @@ def main():
         return self_check(args.verbose)
 
     build = (ROOT / args.build) if not os.path.isabs(args.build) else Path(args.build)
-    interp = build / "inimerse"
-    ast_tool = build / "aot-native"
+    interp = engine_in_build(build)
+    ast_tool = build / exe_name("aot-native")
     # --tool is what the CTest registration passes ($<TARGET_FILE:aot-mir>, an
     # absolute path).  A relative one is resolved the same way --build is, because
     # the cases run in a temp cwd of their own.
     if args.tool:
         mir_tool = ROOT / args.tool if not os.path.isabs(args.tool) else Path(args.tool)
     else:
-        mir_tool = build / "aot-mir"
+        mir_tool = build / exe_name("aot-mir")
     for tool in (interp, ast_tool, mir_tool):
         if not tool.exists():
             print("aot_mir: REFUSED|missing %s -- build it first" % tool, file=sys.stderr)
@@ -7095,7 +7135,7 @@ def main():
         exe_a = Path(workdir) / (name + ".ast.exe")
         cc_flags = ["-O2"]
         if name in UBSAN_CASES:
-            cc_flags += ["-fsanitize=undefined,float-cast-overflow", "-fno-sanitize-recover=all"]
+            cc_flags += ubsan_flags()
         rc_cm, _o, ecm = run(["cc"] + cc_flags + ["-o", exe_m, mir_c, "-lm"], workdir)
         rc_ca, _o2, eca = run(["cc"] + cc_flags + ["-o", exe_a, ast_c, "-lm"], workdir)
         if rc_cm != 0 or rc_ca != 0:

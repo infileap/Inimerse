@@ -95,6 +95,45 @@ static int builtin_write_file(VM *vm) {
     return 1;
 }
 
+/* write_bytes(path, data) -> number of bytes written, or -1.
+ * Same contract as posix_write_bytes (src/runtime/runtime_posix.c): data is an
+ * array of integers (each written as its low 8 bits) or a string (up to its
+ * first NUL).  The INIMBC writer in selfhost/compiler.im needs the byte
+ * contract because an INIMBC image carries NUL bytes that write_file cannot
+ * express.  Before this port the name only existed in the POSIX runtime, so
+ * every Windows self-hosted compile stopped at "unknown builtin function
+ * 'write_bytes'". */
+static int builtin_write_bytes(VM *vm) {
+    if (vm_cur_sp(vm) < 1) return 0;
+    Value data = io_arg(vm, 0);
+    Value path = io_arg(vm, 1);
+    int n = 0, total = -1, ok = 1;
+    unsigned char *buf = NULL;
+    if (data.type == VAL_ARRAY) {
+        n = vm_array_len(vm, data.ival - 1);
+        if (n > 0) { buf = (unsigned char*)malloc((size_t)n); if (!buf) ok = 0; }
+        for (int i = 0; ok && i < n; i++) {
+            Value e = vm_array_get(vm, data.ival - 1, i);
+            buf[i] = (unsigned char)(e.type == VAL_INT ? e.ival : 0);
+        }
+    } else if (data.type == VAL_STRING || data.type == VAL_NIL) {
+        n = data.sval ? (int)strlen(data.sval) : 0;
+        if (n > 0) {
+            buf = (unsigned char*)malloc((size_t)n);
+            if (!buf) ok = 0; else memcpy(buf, data.sval, (size_t)n);
+        }
+    } else ok = 0;
+    FILE *f = ok ? fopen(path.sval ? path.sval : "", "wb") : NULL;
+    if (f) {
+        if (fwrite(buf ? buf : (const unsigned char*)"", 1, (size_t)n, f) == (size_t)n) total = n;
+        fclose(f);
+    }
+    free(buf);
+    io_popn(vm, 2);
+    push_int(vm, total);
+    return 1;
+}
+
 static int builtin_stdin_ready(VM *vm) {
     int ready = 0;
     if (_kbhit()) ready = 1;
@@ -318,6 +357,7 @@ void io_mod_register(VM *vm) {
     vm_register_builtin(vm, "file_exists", builtin_file_exists);
     vm_register_builtin(vm, "mkdir", builtin_mkdir);
 vm_register_builtin_full(vm, "write_file", builtin_write_file, 1|CAP_IO, 0);
+    vm_register_builtin_full(vm, "write_bytes", builtin_write_bytes, 1|CAP_IO, 0);
     vm_register_builtin(vm, "input", builtin_input);
     vm_register_builtin_full(vm, "exec", builtin_exec, 1|CAP_PROC, 0);
     vm_register_builtin(vm, "io_list_dir", builtin_io_list_dir);

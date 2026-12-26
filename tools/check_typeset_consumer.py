@@ -56,8 +56,10 @@ import sys
 import tempfile
 from pathlib import Path
 
+from im_bin import resolve_engine
+
 REPO_ROOT = Path(__file__).resolve().parent.parent
-BINARY = REPO_ROOT / "build" / "inimerse"
+BINARY = resolve_engine(REPO_ROOT)
 
 PREFIXES = ("[infiverse mod]", "[verse_dist mod]", "[mod]", "[TBP]")
 
@@ -155,7 +157,7 @@ def self_test():
     results = measure()
     if results is None:
         print("TYPESET-CONSUMER-SELFTEST|cases=0|red=1|verdict=FAIL|"
-              "why=no engine binary at build/inimerse")
+              "why=no engine binary at %s" % BINARY)
         return 3
 
     check("the algebra answers at least one case at compile time",
@@ -217,7 +219,7 @@ def main(argv):
     results = measure()
     if results is None:
         print("check_typeset_consumer: ENVIRONMENT -- no engine binary at "
-              "build/inimerse; run the build first", file=sys.stderr)
+              "%s; run the build first" % BINARY, file=sys.stderr)
         return 2
 
     if args.report:

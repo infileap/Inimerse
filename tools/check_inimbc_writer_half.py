@@ -31,6 +31,8 @@ import subprocess
 import sys
 import tempfile
 
+from im_bin import resolve_engine
+
 # Pinned reading. Source: docs/streams/dec-formal-bounds-t4.md, tree 319fd35:
 #   BYTES|case=real:hello.inim|written=317|consumed=317|delta=0|trailer=92|file=417
 #   ROUNDTRIP|case=real|fields_differing=0|-|reencoded_bytes=317
@@ -236,7 +238,7 @@ def self_check_refusals(args):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument('--bin', default='build/inimerse')
+    ap.add_argument('--bin', default=str(resolve_engine()))
     ap.add_argument('--root', default='.')
     ap.add_argument('--workdir', default=None)
     ap.add_argument('--image', default=None, help='use this image instead of building one')

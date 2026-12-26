@@ -190,10 +190,10 @@ def main() -> int:
         # line.  Before this split the same shape reddened clean-tree, so every
         # lane paid a re-pin plus a gate whenever another lane added a section
         # (measured on c8bbe99 / 469a7b4 / 63d9344, all red on added=1).
-        snapshot = (tree / doc).read_text(encoding="utf-8")
-        (tree / doc).write_text(
-            snapshot + "\n## scope control: a section the pin has never seen\n\nadded on purpose\n",
-            encoding="utf-8")
+        snapshot = (tree / doc).read_bytes().decode("utf-8")
+        (tree / doc).write_bytes(
+            (snapshot + "\n## scope control: a section the pin has never seen\n\nadded on purpose\n")
+            .encode("utf-8"))
         rc, out, err = run(tree)
         got = read(out)
         stale = net_of(out)
@@ -218,30 +218,30 @@ def main() -> int:
         cases.append(("identity-names-both-kinds", applied == "per-file-count" and alternatives == IDENTITIES,
                       f"identity={applied}, identity-domain={','.join(alternatives)} "
                       f"(want identity=per-file-count inside the domain {IDENTITIES})"))
-        (tree / doc).write_text(snapshot, encoding="utf-8")
+        (tree / doc).write_bytes(snapshot.encode("utf-8"))
 
         # The deletion cases below run against the pin as committed -- the stale
         # one -- because deleting a section the pin already knows must be seen
         # without anyone re-pinning first.  If they were only green after a
         # re-pin, the pin would still be "the switch that turns the gate green".
         path = tree / doc
-        text = path.read_text(encoding="utf-8")
+        text = path.read_bytes().decode("utf-8")
         lines = text.splitlines(keepends=True)
         idx = next(i for i, line in enumerate(lines) if line.startswith("## "))
         dropped = lines[idx].rstrip()
-        path.write_text("".join(lines[:idx] + lines[idx + 1:]), encoding="utf-8")
+        path.write_bytes("".join(lines[:idx] + lines[idx + 1:]).encode("utf-8"))
         rc, out, err = run(tree)
         got = read(out)
         named = f"HEADINGS|removed|{doc}|" in out
         cases.append(("section-deleted", rc == 1 and got is not None and got["removed"] >= 1 and named,
                       f"rc={rc}, removed={got['removed'] if got else 'none'}, file named={named} (want rc=1, removed>=1, {doc} named; dropped {dropped!r})"))
-        path.write_text(text, encoding="utf-8")
+        path.write_bytes(text.encode("utf-8"))
         rc_back, out_back, _ = run(tree)
         back = read(out_back)
         cases.append(("section-restored", rc_back == 0 and back is not None and back["removed"] == 0,
                       f"rc={rc_back}, removed={back['removed'] if back else 'none'} (want rc=0 and removed=0)"))
 
-        whole_had = sum(1 for line in (tree / whole).read_text(encoding="utf-8").splitlines() if line.startswith("## "))
+        whole_had = sum(1 for line in (tree / whole).read_bytes().decode("utf-8").splitlines() if line.startswith("## "))
         (tree / whole).unlink()
         rc, out, err = run(tree)
         got = read(out)
@@ -255,14 +255,14 @@ def main() -> int:
         # section the pin never saw on a tree whose total was unchanged, and the
         # drift line exists so both questions keep their own names.
         other = "docs/BOARD.md"
-        st_text = (tree / doc).read_text(encoding="utf-8")
-        bd_text = (tree / other).read_text(encoding="utf-8")
+        st_text = (tree / doc).read_bytes().decode("utf-8")
+        bd_text = (tree / other).read_bytes().decode("utf-8")
         st_lines = st_text.splitlines(keepends=True)
         st_idx = next(i for i, line in enumerate(st_lines) if line.startswith("## "))
-        (tree / doc).write_text("".join(st_lines[:st_idx] + st_lines[st_idx + 1:]), encoding="utf-8")
-        (tree / other).write_text(
-            bd_text + "\n## scope control: a section the pin has never seen\n\nadded on purpose\n",
-            encoding="utf-8")
+        (tree / doc).write_bytes("".join(st_lines[:st_idx] + st_lines[st_idx + 1:]).encode("utf-8"))
+        (tree / other).write_bytes(
+            (bd_text + "\n## scope control: a section the pin has never seen\n\nadded on purpose\n")
+            .encode("utf-8"))
         rc, out, err = run(tree)
         got = read(out)
         net = net_of(out)
@@ -276,8 +276,8 @@ def main() -> int:
                       f"stale net={net}, drift={drift}, warning={warn_of(out)}/{warn_count(out)} "
                       f"(want rc=1 from the deletion, net={base_net} with added and removed both one higher: "
                       f"two questions, two names)"))
-        (tree / doc).write_text(st_text, encoding="utf-8")
-        (tree / other).write_text(bd_text, encoding="utf-8")
+        (tree / doc).write_bytes(st_text.encode("utf-8"))
+        (tree / other).write_bytes(bd_text.encode("utf-8"))
 
         # Only now, after the deletion cases have run against the stale pin, pin
         # the copy's own tree and confirm the stale reading drops to zero: a

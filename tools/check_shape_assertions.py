@@ -78,6 +78,9 @@ import subprocess
 import sys
 import tempfile
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from im_bin import resolve_engine
+
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CMAKE = os.path.join(REPO_ROOT, "CMakeLists.txt")
 
@@ -97,13 +100,8 @@ CMAKE_VAR = re.compile(r"\$\{[^}]+\}")
 
 
 def find_binary(explicit: str | None = None) -> str | None:
-    if explicit:
-        return explicit if os.path.exists(explicit) else None
-    for rel in ("build/inimerse", "build-release/inimerse"):
-        p = os.path.join(REPO_ROOT, rel)
-        if os.path.exists(p):
-            return p
-    return None
+    path = resolve_engine(REPO_ROOT, explicit)
+    return str(path) if os.path.isfile(path) else None
 
 
 def parse_shapes(text: str):

@@ -51,12 +51,15 @@ import sys
 import tempfile
 from pathlib import Path
 
+from im_bin import resolve_engine
+
 REPO_ROOT = Path(__file__).resolve().parent.parent
-BINARY = REPO_ROOT / "build" / "inimerse"
+BINARY = resolve_engine(REPO_ROOT)
 
 # The engine prints module-load notices on stdout before the program's own
 # output; an assertion over stdout has to tolerate them (docs/SYNTAX.md says so).
-PREFIXES = ("[infiverse mod]", "[verse_dist mod]", "[mod]", "[TBP]")
+PREFIXES = ("[infiverse mod]", "[verse_dist mod]", "[mod]", "[TBP]",
+            "[vm]", "[build模组]")
 
 CASES = [
     ('say@chat "hi"', "[chat] hi"),
@@ -130,7 +133,7 @@ def self_test():
     results = measure()
     if results is None:
         print("SAY-AT-SUGAR-SELFTEST|cases=0|red=1|verdict=FAIL|why=no engine "
-              "binary at build/inimerse")
+              "binary at %s" % BINARY)
         return 3
 
     check("every fixture produced output", all(r["flagged"] for r in results))
@@ -165,7 +168,7 @@ def main(argv):
     results = measure()
     if results is None:
         print("check_say_at_sugar: ENVIRONMENT -- no engine binary at "
-              "build/inimerse; run the build first", file=sys.stderr)
+              "%s; run the build first" % BINARY, file=sys.stderr)
         return 2
 
     if args.report:

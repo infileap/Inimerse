@@ -210,10 +210,52 @@ GIT_INDEX_CEILING = 11
 # reader who wants the exemption has to name the commit -- which is the answer
 # to "which tree was this read on", not a synonym for it.
 HEX_TOKEN = re.compile(r"\b[0-9a-f]{7,40}\b")
+_RESOLVE_CACHE: dict[tuple[str, str], bool] = {}
+_COMMIT_CACHE: dict[str, set[str] | None] = {}
+
+
+def _commit_hashes(repo_root: str) -> set[str] | None:
+    """Every commit reachable from any ref, in one git call.
+
+    Spawning `git rev-parse` per hex token made the checker take minutes on
+    Windows; the token vocabulary is closed, so read the commit table once.
+    """
+    if repo_root in _COMMIT_CACHE:
+        return _COMMIT_CACHE[repo_root]
+    try:
+        proc = subprocess.run(
+            ["git", "-C", repo_root, "rev-list", "--all"],
+            capture_output=True,
+            text=True,
+        )
+    except OSError:
+        _COMMIT_CACHE[repo_root] = None
+        return None
+    if proc.returncode != 0:
+        _COMMIT_CACHE[repo_root] = None
+        return None
+    commits = {line.strip().lower() for line in proc.stdout.splitlines() if line.strip()}
+    _COMMIT_CACHE[repo_root] = commits
+    return commits
 
 
 def _resolves_in(token: str, repo_root: str) -> bool:
     """Does this token name a commit in the repository at repo_root?"""
+    key = (token, repo_root)
+    cached = _RESOLVE_CACHE.get(key)
+    if cached is not None:
+        return cached
+    commits = _commit_hashes(repo_root)
+    if commits is not None:
+        if token == "HEAD":
+            answer = bool(commits)
+        elif HEX_TOKEN.fullmatch(token):
+            answer = any(sha.startswith(token) for sha in commits)
+        else:
+            answer = None
+        if answer is not None:
+            _RESOLVE_CACHE[key] = answer
+            return answer
     try:
         proc = subprocess.run(
             ["git", "-C", repo_root, "rev-parse", "--verify", token + "^{commit}"],
@@ -221,8 +263,11 @@ def _resolves_in(token: str, repo_root: str) -> bool:
             text=True,
         )
     except OSError:
+        _RESOLVE_CACHE[key] = False
         return False
-    return proc.returncode == 0
+    answer = proc.returncode == 0
+    _RESOLVE_CACHE[key] = answer
+    return answer
 
 
 def record_token(window: str, repo_root: str, resolve=None):
@@ -444,7 +489,7 @@ def derive(repo_root: str):
 
     script = "\n".join(lines[start : end + 1]) + '\necho "${#STAGE_SPECS[@]}"\n'
     proc = subprocess.run(
-        ["bash", "-c", script], cwd=repo_root, capture_output=True, text=True
+        [_bash(), "-c", script], cwd=repo_root, capture_output=True, text=True
     )
     if proc.returncode != 0 or not proc.stdout.strip().isdigit():
         raise RuntimeError(
@@ -452,6 +497,22 @@ def derive(repo_root: str):
             % (GATE_REL, proc.returncode, proc.stdout[:200], proc.stderr[:200])
         )
     return int(proc.stdout.strip()), proc.stderr.strip()
+
+
+def _bash():
+    """Locate bash, including Git for Windows when it is not on PATH."""
+    found = shutil.which("bash")
+    if found:
+        return found
+    if os.name == "nt":
+        for base in (os.environ.get("ProgramFiles"),
+                     os.environ.get("ProgramFiles(x86)")):
+            if not base:
+                continue
+            candidate = os.path.join(base, "Git", "bin", "bash.exe")
+            if os.path.isfile(candidate):
+                return candidate
+    return "bash"
 
 
 def _read(path):
@@ -523,7 +584,7 @@ def scan(root, derived, declared=None, resolve=None):
                 if not name.endswith(SCAN_SUFFIXES):
                     continue
                 full = os.path.join(dirpath, name)
-                rel = os.path.relpath(full, root)
+                rel = os.path.relpath(full, root).replace(os.sep, "/")
                 try:
                     rows = _read(full).splitlines()
                 except OSError:
@@ -591,7 +652,7 @@ def scan(root, derived, declared=None, resolve=None):
                 if not name.endswith(SCAN_SUFFIXES):
                     continue
                 full = os.path.join(dirpath, name)
-                rel = os.path.relpath(full, root)
+                rel = os.path.relpath(full, root).replace(os.sep, "/")
                 if rel == SELF_REL:
                     continue
                 try:
@@ -729,7 +790,7 @@ def token_census(root):
                 if not name.endswith(SCAN_SUFFIXES):
                     continue
                 full = os.path.join(dirpath, name)
-                rel = os.path.relpath(full, root)
+                rel = os.path.relpath(full, root).replace(os.sep, "/")
                 if rel == SELF_REL:
                     continue
                 try:

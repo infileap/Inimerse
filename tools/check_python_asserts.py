@@ -454,7 +454,8 @@ def self_test() -> int:
             if path in wanted or path in decoys:
                 with open(os.path.join(root, path), "w", encoding="utf-8") as handle:
                     handle.write("x = 1\n")
-        found = {os.path.relpath(path, root) for path in gate_scripts(root)}
+        found = {os.path.relpath(path, root).replace(os.sep, "/")
+                 for path in gate_scripts(root)}
         ok = found == wanted
         if not ok:
             failures += 1

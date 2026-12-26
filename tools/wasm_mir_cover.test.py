@@ -71,6 +71,8 @@ import sys
 import tempfile
 from pathlib import Path
 
+from im_bin import engine_in_build, exe_name
+
 ROOT = Path(__file__).resolve().parents[1]
 CASE_OP = re.compile(r"case (OP_[A-Z0-9_]+):")
 CASE_RE = re.compile(r"^IR-WASM-MIR-CASES[|]n=(\d+)[|]ops=\((.*)\)$")
@@ -961,8 +963,8 @@ def main():
         return self_check()
 
     build = (ROOT / args.build) if not os.path.isabs(args.build) else Path(args.build)
-    tool = build / "aot-mir"
-    interp = build / "inimerse"
+    tool = build / exe_name("aot-mir")
+    interp = engine_in_build(build)
     for t in (tool, interp):
         if not t.exists():
             print("IR-WASM-MIR-REFUSED|why=prerequisite-missing|tool=%s"

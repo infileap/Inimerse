@@ -291,7 +291,8 @@ def env_derived_names(build_dir: str = None) -> list:
                 if name.endswith(".whl"):
                     if ("-%s-%s-" % (cp, cp)) not in name or plat not in name:
                         stale.append(name)
-                elif name.startswith("inimerse") and name.endswith(".so"):
+                elif name.startswith("inimerse") and (
+                        name.endswith(".so") or name.endswith(".pyd")):
                     if not name.endswith(ext_suffix):
                         stale.append(name)
                 elif name.endswith(".jar"):

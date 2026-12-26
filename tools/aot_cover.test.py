@@ -103,6 +103,7 @@ from pathlib import Path
 # tree, and it was asked wrong in the same way in more than one of them, so it
 # has one home rather than a copy per checker.
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+from im_bin import engine_in_build, exe_name  # noqa: E402
 import pin_tree  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -458,8 +459,8 @@ def main():
         return self_check()
 
     build = Path(args.build)
-    interp = build / "inimerse"
-    aot = build / "aot-native"
+    interp = engine_in_build(build)
+    aot = build / exe_name("aot-native")
     if not interp.is_file() or not aot.is_file():
         refuse("no inimerse or aot-native under %s (build them first)" % build)
     if not CASES.is_file():

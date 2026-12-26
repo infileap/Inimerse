@@ -286,8 +286,12 @@ def compiled_units(names):
     `names` is not schedulable, so a test that could only exercise the handler
     through a real race would test the scheduler.
     """
-    return [n for n in names
-            if n.endswith(".c") and any(n.startswith(d + os.sep) for d in SCAN_DIRS)]
+    out = []
+    for n in names:
+        norm = n.replace("\\", "/")
+        if norm.endswith(".c") and any(norm.startswith(d + "/") for d in SCAN_DIRS):
+            out.append(n)
+    return out
 
 
 def scan_files(root):
@@ -297,7 +301,8 @@ def scan_files(root):
             dirs[:] = [d for d in dirs if d != "__pycache__"]
             for n in names:
                 if n.endswith(".c"):
-                    files.append(os.path.relpath(os.path.join(dirpath, n), root))
+                    files.append(os.path.relpath(os.path.join(dirpath, n), root)
+                                 .replace(os.sep, "/"))
     return sorted(files)
 
 
@@ -315,7 +320,8 @@ def sweep(cc, tree, files, workers=8):
 
 
 def access_sites(stderr):
-    return [(m.group(1), int(m.group(2)), int(m.group(3)), m.group(4))
+    return [(m.group(1).replace("\\", "/"), int(m.group(2)),
+             int(m.group(3)), m.group(4))
             for m in ACCESS_RE.finditer(stderr)]
 
 
@@ -329,7 +335,8 @@ def write_sites(stderr, known):
     """
     out = []
     for m in WRITE_RE.finditer(stderr):
-        f, line, col, msg = m.group(1), int(m.group(2)), int(m.group(3)), m.group(4)
+        f, line, col, msg = (m.group(1).replace("\\", "/"), int(m.group(2)),
+                             int(m.group(3)), m.group(4))
         named = [k for k in known if re.search(r"\b" + re.escape(k) + r"\b", msg)]
         out.append((f, line, col, named[0] if len(named) == 1 else None, msg, named))
     return out

@@ -114,7 +114,7 @@ FILE *cf = fopen("inimerse_crash.log", "a");
     return EXCEPTION_CONTINUE_SEARCH;
 }
 #endif
-static char *get_self_path(void) {
+static __attribute__((noinline)) char *get_self_path(void) {
     char buffer[4096];
     int n = im_platform_executable_path(buffer, sizeof(buffer));
     if (n < 0) return NULL;
@@ -134,7 +134,7 @@ static int changelog_name_cmp(const void *a, const void *b) {
 }
 
 /* Print the three newest CHANGES*.txt files from the engine directory. */
-static int print_changelog(void) {
+static __attribute__((noinline)) int print_changelog(void) {
     ChangeFile files[64];
     int count = 0;
     WIN32_FIND_DATAA fd;
@@ -1044,7 +1044,7 @@ unsigned long timeout_ms = 0;
         argc -= delta;
     }
 
-if (argc == 1) {
+    if (argc == 1 && g_lint) {
     /* `--lint` needs a file to lint.  Without this check `inimerse --lint $FILES`
        fell through to the interactive REPL when $FILES was empty or unset, printed
        the banner and exited 0 -- so a gate that meant to check lint findings passed
@@ -1053,56 +1053,63 @@ if (argc == 1) {
        --limit-*, and by the same mechanism --entry/--extern) all fail loudly when
        their operand is missing; this was the one exception (docs/SYNTAX.md §7.2
        M11: --lint cannot be used as a predicate; §7.1 D5: silence reads as success). */
-    if (g_lint) {
         fprintf(stderr, "lint: no input file\n");
         return 2;
     }
-        VM vm; vm_init(&vm);
-    if (g_lim_mem > 0) vm.limit_mem = g_lim_mem * 1024.0 * 1024.0;
-    if (g_lim_vram > 0) vm.limit_vram = g_lim_vram * 1024.0 * 1024.0;
-    if (g_lim_time > 0) vm.limit_time = g_lim_time;
-    vm.safe_mode = safe_mode;
-    if (g_gc_on) { vm.gc_enabled =1; if (vm.gc_threshold <=0) vm.gc_threshold =2.0 *1024.0 *1024.0; }
-        runtime_register_builtins(&vm);
-        register_core_modules(&vm);
-        if (load_mods) register_world_modules(&vm);
-        vm.load_embedded_mods = load_embedded_mods_impl;
+    /* Heap-allocate the VM.  sizeof(VM) is ~1.16 MiB, so a stack frame
+     * holding it overflows the 1 MiB default Windows stack at function
+     * entry -- that prologue probe was the cause of the 0xC00000FD
+     * crashes.  Every return below funnels through vm_cleanup, so the VM
+     * is reclaimed on every path and no exit code is changed. */
+    VM *vm = malloc(sizeof(VM));
+    if (!vm) { fprintf(stderr, "inimerse: out of memory for VM\n"); return 1; }
+    int exit_rc = 0;
+    vm_init(vm);
+    if (argc == 1) {
+        if (g_lim_mem > 0) vm->limit_mem = g_lim_mem * 1024.0 * 1024.0;
+        if (g_lim_vram > 0) vm->limit_vram = g_lim_vram * 1024.0 * 1024.0;
+        if (g_lim_time > 0) vm->limit_time = g_lim_time;
+        vm->safe_mode = safe_mode;
+        if (g_gc_on) { vm->gc_enabled =1; if (vm->gc_threshold <=0) vm->gc_threshold =2.0 *1024.0 *1024.0; }
+        runtime_register_builtins(vm);
+        register_core_modules(vm);
+        if (load_mods) register_world_modules(vm);
+        vm->load_embedded_mods = load_embedded_mods_impl;
 
         char *exe_path = get_self_path();
         Bytecode *embedded = bytecode_load_from_exe(exe_path);
         if (embedded) {
-            vm_load_bytecode(&vm, embedded);
-            if (vm.load_embedded_mods) vm.load_embedded_mods(&vm);
-            vm_run(&vm);
+            vm_load_bytecode(vm, embedded);
+            if (vm->load_embedded_mods) vm->load_embedded_mods(vm);
+            vm_run(vm);
             bytecode_free(embedded);
             free(embedded);
             free(exe_path);
-            return 0;
+            exit_rc = 0; goto vm_cleanup;
         }
         free(exe_path);
 
-        if (load_mods) mod_load_all(&vm, "mods");
-        repl(&vm);
-        return 0;
+        if (load_mods) mod_load_all(vm, "mods");
+        repl(vm);
+        exit_rc = 0; goto vm_cleanup;
     }
 
     /* 鍒濆锟?VM 骞跺姞杞芥ā锟?*/
-    VM vm; vm_init(&vm);
-    if (g_lim_mem > 0) vm.limit_mem = g_lim_mem * 1024.0 * 1024.0;
-    if (g_lim_vram > 0) vm.limit_vram = g_lim_vram * 1024.0 * 1024.0;
-    if (g_lim_time > 0) vm.limit_time = g_lim_time;
-    vm.safe_mode = safe_mode;
-    if (timeout_set) vm.exec_timeout_ms = timeout_ms;  /* 0 = unlimited */
-    runtime_register_builtins(&vm);
-    register_core_modules(&vm);
-    if (load_mods) register_world_modules(&vm);
-    if (load_mods) mod_load_all(&vm, "mods");
+    if (g_lim_mem > 0) vm->limit_mem = g_lim_mem * 1024.0 * 1024.0;
+    if (g_lim_vram > 0) vm->limit_vram = g_lim_vram * 1024.0 * 1024.0;
+    if (g_lim_time > 0) vm->limit_time = g_lim_time;
+    vm->safe_mode = safe_mode;
+    if (timeout_set) vm->exec_timeout_ms = timeout_ms;  /* 0 = unlimited */
+    runtime_register_builtins(vm);
+    register_core_modules(vm);
+    if (load_mods) register_world_modules(vm);
+    if (load_mods) mod_load_all(vm, "mods");
 
     if (gui_mode) {
         /* --gui 妯″紡锛氶殣钘忔帶鍒跺彴鍚庢寜鏅€氭柟寮忚繍琛岃剼鏈紝
            window()/show_image()/gui_wait() �?gui 妯＄粍鎻愪緵锛堜富绾跨▼浜嬩欢寰幆�?*/
         const char *script_arg = argv[1];
-        if (!script_arg) { fprintf(stderr, "(? %s --gui <script.im>\n", argv[0]); return 1; }
+        if (!script_arg) { fprintf(stderr, "(? %s --gui <script.im>\n", argv[0]); exit_rc = 1; goto vm_cleanup; }
         char *abs = chdir_to_script_dir(script_arg);
         const char *read_path = abs ? abs : script_arg;
         if (headless_mode) {
@@ -1137,26 +1144,26 @@ if (argc == 1) {
                 else fprintf(stderr, "http api: bind %d failed (port in use?)\n", headless_http_port);
             }
         }
-        int rc_gui = load_and_run(&vm, read_path);
+        int rc_gui = load_and_run(vm, read_path);
         free(abs);
-        return rc_gui;
+        exit_rc = rc_gui; goto vm_cleanup;
     }
 
     const char *cmd = argv[1];
 
     if (strcmp(cmd, "debug") == 0) {
-        if (argc < 3) { fprintf(stderr, "usage: %s debug <script.im>\n", argv[0]); return 1; }
-        if (vm.debug_script) {  /* legacy C debugger (debug_mod.dll) still installed */
+        if (argc < 3) { fprintf(stderr, "usage: %s debug <script.im>\n", argv[0]); exit_rc = 1; goto vm_cleanup; }
+        if (vm->debug_script) {  /* legacy C debugger (debug_mod.dll) still installed */
             char *abs = chdir_to_script_dir(argv[2]);
-            vm.debug_script(&vm, abs ? abs : argv[2]);
+            vm->debug_script(vm, abs ? abs : argv[2]);
             free(abs);
-            return 0;
+            exit_rc = 0; goto vm_cleanup;
         }
         /* .im debugger: splice mods/debug/main.im in front of the user script */
         char *dbg = read_file_alloc("mods/debug/main.im", NULL);
-        if (!dbg) { fprintf(stderr, "debug: mods/debug/main.im not found (script debugger not installed)\n"); return 1; }
+        if (!dbg) { fprintf(stderr, "debug: mods/debug/main.im not found (script debugger not installed)\n"); exit_rc = 1; goto vm_cleanup; }
         char *user = read_file_alloc(argv[2], NULL);
-        if (!user) { if (g_err_json) { main_err_json("io", argv[2], "check the debug script path"); return 1; } fprintf(stderr, "debug: cannot read script '%s'\n", argv[2]); return 1; }
+        if (!user) { if (g_err_json) { main_err_json("io", argv[2], "check the debug script path"); exit_rc = 1; goto vm_cleanup; } fprintf(stderr, "debug: cannot read script '%s'\n", argv[2]); exit_rc = 1; goto vm_cleanup; }
         size_t dl = strlen(dbg), ul = strlen(user);
         char *combined = (char*)malloc(dl + ul + 2);
         memcpy(combined, dbg, dl);
@@ -1165,27 +1172,27 @@ if (argc == 1) {
         combined[dl + 1 + ul] = '\0';
         free(dbg);
         free(user);
-        int rc = load_and_run_source(&vm, combined, argv[2]);
+        int rc = load_and_run_source(vm, combined, argv[2]);
         free(combined);
-        return rc;
+        exit_rc = rc; goto vm_cleanup;
     }
 
     if (strcmp(cmd, "build") == 0) {
-        if (argc < 3) { fprintf(stderr, "鐢ㄦ�? %s build <input.im> [output.exe]\n", argv[0]); return 1; }
-        if (!vm.build_script) { fprintf(stderr, "鎵撳寘鍔熻兘鏈畨瑁咃紝璇峰姞锟?build 妯＄粍銆俓n"); return 1; }
+        if (argc < 3) { fprintf(stderr, "鐢ㄦ�? %s build <input.im> [output.exe]\n", argv[0]); exit_rc = 1; goto vm_cleanup; }
+        if (!vm->build_script) { fprintf(stderr, "鎵撳寘鍔熻兘鏈畨瑁咃紝璇峰姞锟?build 妯＄粍銆俓n"); exit_rc = 1; goto vm_cleanup; }
         const char *input = argv[2];
         {
             size_t inl = strlen(input);
             if (inl > 8 && strcmp(input + inl - 8, ".imbuild") == 0) {
                 char *absCfg = make_abs_path(input);
-                int rc = build_project_impl(&vm, absCfg ? absCfg : input, -1, NULL);
+                int rc = build_project_impl(vm, absCfg ? absCfg : input, -1, NULL);
                 free(absCfg);
-                return rc;
+                exit_rc = rc; goto vm_cleanup;
             }
         }
 
         const char *output = NULL;
-        char auto_out[2048];
+        static char auto_out[2048];
         if (argc >= 4) {
             output = argv[3];
         } else {
@@ -1201,14 +1208,14 @@ if (argc == 1) {
             strncat(auto_out, ".exe", sizeof(auto_out) - strlen(auto_out) - 1);
             output = auto_out;
         }
-        vm.build_script(&vm, input, output);
-        return 0;
+        vm->build_script(vm, input, output);
+        exit_rc = 0; goto vm_cleanup;
     }
 
     /* buildc command: compile .im to .inim bytecode (legacy name, same pipeline
        as `compile`; supports --incremental/--force/--symbols) */
     if (strcmp(cmd, "buildc") == 0 || strcmp(cmd, "compile") == 0) {
-        if (argc < 3) { fprintf(stderr, "usage: %s %s <input.im> [output.inim] [--incremental|--force|--symbols]\n", argv[0], cmd); return 1; }
+        if (argc < 3) { fprintf(stderr, "usage: %s %s <input.im> [output.inim] [--incremental|--force|--symbols]\n", argv[0], cmd); exit_rc = 1; goto vm_cleanup; }
         const char *input = argv[2];
         /* imports resolve against the main script's directory: pin cwd there
            for the whole compile so emitted paths stay location-independent */
@@ -1216,7 +1223,7 @@ if (argc == 1) {
            bytecode, self-executing).  The optimizing AOT backend remains
            experimental (roadmap §2.3). */
         if (aot_mode) {
-            char aot_out[2048];
+            static char aot_out[2048];
             char *abs_in_aot = make_abs_path_loose(input);
             if (!abs_in_aot) abs_in_aot = strdup(input);
             char *abs_script_aot = chdir_to_script_dir(input);
@@ -1231,14 +1238,14 @@ if (argc == 1) {
             if (rc_aot == 0) printf("aot: %s -> %s\n", input, aot_out);
             free(abs_in_aot);
             free(abs_script_aot);
-            return rc_aot;
+            exit_rc = rc_aot; goto vm_cleanup;
         }
         char *abs_in = make_abs_path_loose(input);
         if (!abs_in) abs_in = strdup(input);
         char *abs_out = (argc >= 4) ? make_abs_path_loose(argv[3]) : NULL; /* resolve before chdir */
         char *abs_script = chdir_to_script_dir(input);
         const char *output = NULL;
-        char auto_out[2048];
+        static char auto_out[2048];
         if (abs_out) {
             output = abs_out;
         } else {
@@ -1254,20 +1261,20 @@ if (argc == 1) {
         free(abs_in);
         free(abs_out);
         free(abs_script);
-        return rc;
+        exit_rc = rc; goto vm_cleanup;
     }
 
     /* run command: unified runtime executor (interpreted; AOT/wasm backends
        are not in the stable channel yet and fail explicitly) */
     if (strcmp(cmd, "run") == 0) {
-        if (argc < 3) { fprintf(stderr, "usage: %s run <script.im|script.inim> [args...]\n", argv[0]); return 1; }
+        if (argc < 3) { fprintf(stderr, "usage: %s run <script.im|script.inim> [args...]\n", argv[0]); exit_rc = 1; goto vm_cleanup; }
         if (aot_mode) {
             fprintf(stderr, "error: `run --aot` is not supported; produce an executable with `compile --aot` first\n");
-            return 2;
+            exit_rc = 2; goto vm_cleanup;
         }
         if (strcmp(abi_target, "wasm") == 0 || strcmp(abi_target, "wasm32") == 0) {
             fprintf(stderr, "error: wasm backend is not in the stable channel yet (v0.5 roadmap); run interpreted instead\n");
-            return 2;
+            exit_rc = 2; goto vm_cleanup;
         }
         /* `run --desugar <script>`: the flag is meaningful here, so accept it
            in this position too.  Shifting argv keeps vm.argv (the script's own
@@ -1275,53 +1282,53 @@ if (argc == 1) {
            flag. */
         int argi = 2;
         while (argi < argc && strcmp(argv[argi], "--desugar") == 0) { g_desugar = 1; argi++; }
-        if (argi >= argc) { fprintf(stderr, "usage: %s run <script.im|script.inim> [args...]\n", argv[0]); return 1; }
+        if (argi >= argc) { fprintf(stderr, "usage: %s run <script.im|script.inim> [args...]\n", argv[0]); exit_rc = 1; goto vm_cleanup; }
         const char *script = argv[argi];
-        vm.argc = argc - argi - 1;
-        vm.argv = argv + argi + 1;
-        if (timeout_set) vm.exec_timeout_ms = timeout_ms;
+        vm->argc = argc - argi - 1;
+        vm->argv = argv + argi + 1;
+        if (timeout_set) vm->exec_timeout_ms = timeout_ms;
         char *abs_script = chdir_to_script_dir(script);
         const char *read_path = abs_script ? abs_script : script;
-        int rc_run = load_and_run(&vm, read_path);
+        int rc_run = load_and_run(vm, read_path);
         free(abs_script);
-        return rc_run;
+        exit_rc = rc_run; goto vm_cleanup;
     }
 
     /* profile command: run with the function-level profiler, write <out>.prof */
     if (strcmp(cmd, "profile") == 0) {
-        if (argc < 3) { fprintf(stderr, "usage: %s profile <script.im> [output.prof]\n", argv[0]); return 1; }
+        if (argc < 3) { fprintf(stderr, "usage: %s profile <script.im> [output.prof]\n", argv[0]); exit_rc = 1; goto vm_cleanup; }
         const char *script = argv[2];
         const char *output = NULL;
-        char auto_out[2048];
+        static char auto_out[2048];
         if (argc >= 4) {
             output = argv[3];
         } else {
             snprintf(auto_out, sizeof(auto_out), "%s.prof", script);
             output = auto_out;
         }
-        vm.argc = argc - 3;
-        vm.argv = argv + 3;
-        if (timeout_set) vm.exec_timeout_ms = timeout_ms;
-        prof_enable(&vm);
+        vm->argc = argc - 3;
+        vm->argv = argv + 3;
+        if (timeout_set) vm->exec_timeout_ms = timeout_ms;
+        prof_enable(vm);
         char *abs_script = chdir_to_script_dir(script);
         const char *read_path = abs_script ? abs_script : script;
-        int rc_run = load_and_run(&vm, read_path);
+        int rc_run = load_and_run(vm, read_path);
         free(abs_script);
-        prof_finish(&vm, output);
-        return rc_run;
+        prof_finish(vm, output);
+        exit_rc = rc_run; goto vm_cleanup;
     }
 
     /* bytecode command: dump the compiled instruction stream (self-host parity) */
     if (strcmp(cmd, "bytecode") == 0) {
-        if (argc < 3) { fprintf(stderr, "usage: %s bytecode <input.im>\n", argv[0]); return 1; }
-        return main_dump_bytecode(argv[2]);
+        if (argc < 3) { fprintf(stderr, "usage: %s bytecode <input.im>\n", argv[0]); exit_rc = 1; goto vm_cleanup; }
+        exit_rc = main_dump_bytecode(argv[2]); goto vm_cleanup;
     }
 
     /* symbols command: export the symbol table of a compiled script */
     if (strcmp(cmd, "symbols") == 0) {
-        if (argc < 3) { fprintf(stderr, "usage: %s symbols <input.im> [output.symbols]\n", argv[0]); return 1; }
+        if (argc < 3) { fprintf(stderr, "usage: %s symbols <input.im> [output.symbols]\n", argv[0]); exit_rc = 1; goto vm_cleanup; }
         const char *input = argv[2];
-        char auto_out[2048];
+        static char auto_out[2048];
         char *abs_in = make_abs_path_loose(input);
         if (!abs_in) abs_in = strdup(input);
         if (argc >= 4) {
@@ -1334,7 +1341,7 @@ if (argc == 1) {
         const char *output = auto_out;
         char *abs_script = chdir_to_script_dir(input); /* imports resolve against script dir */
         Program *prog = parse_program_file(abs_script ? abs_script : abs_in);
-        if (!prog) { fprintf(stderr, "error: cannot read script '%s'\n", input); free(abs_in); free(abs_script); return 1; }
+        if (!prog) { fprintf(stderr, "error: cannot read script '%s'\n", input); free(abs_in); free(abs_script); exit_rc = 1; goto vm_cleanup; }
         Compiler *comp = compiler_new();
         comp->abi_version = (abi_version >= 0) ? abi_version : INIM_ABI_VERSION;
         comp->target = TARGET_HOST;
@@ -1345,20 +1352,20 @@ if (argc == 1) {
         compiler_free(comp);
         free(abs_in);
         free(abs_script);
-        return rc;
+        exit_rc = rc; goto vm_cleanup;
     }
 
     /* default: run the script directly (right-click open); `run` handled above */
     const char *script = argv[1];
-    if (!script) { usage(argv[0]); return 1; }
+    if (!script) { usage(argv[0]); exit_rc = 1; goto vm_cleanup; }
 
     /* command-line args passed to script (args() builtin); anything after the script path */
-    vm.argc = argc - 2;
-    vm.argv = argv + 2;
-    if (timeout_ms > 0) vm.exec_timeout_ms = timeout_ms;
+    vm->argc = argc - 2;
+    vm->argv = argv + 2;
+    if (timeout_ms > 0) vm->exec_timeout_ms = timeout_ms;
 
     if (g_lint) {
-        char lb[16384];
+        static char lb[16384];
         int ln = lint_check(script, lb, sizeof lb);
         if (ln != 0) fprintf(stderr, "%s", lb);
         /* A linter's verdict has to be readable by a shell, so the exit code
@@ -1366,14 +1373,18 @@ if (argc == 1) {
            0 = clean.  This does NOT make --lint a parse predicate: lint_scan()
            is a line-based scanner and reports nothing for a syntax error such
            as `x = = 5`, which still exits 0 (docs/SYNTAX.md M11). */
-        if (ln < 0) return 2;
-        return ln > 0 ? 1 : 0;
+        if (ln < 0) { exit_rc = 2; goto vm_cleanup; }
+        exit_rc = ln > 0 ? 1 : 0; goto vm_cleanup;
     }
     char *abs_script = chdir_to_script_dir(script);
     const char *read_path = abs_script ? abs_script : script;
-    int rc_run = load_and_run(&vm, read_path);
+    int rc_run = load_and_run(vm, read_path);
     free(abs_script);
-    return rc_run;
+    exit_rc = rc_run; goto vm_cleanup;
+    vm_cleanup:
+    vm_free(vm);
+    free(vm);
+    return exit_rc;
 }
 
 /* Parse a script, applying the sugar rewrite first when `run --desugar` asked

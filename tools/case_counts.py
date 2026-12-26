@@ -98,7 +98,7 @@ def count(path, rows, expected_delta, label, current=None):
     """
     _assert_base_is_ancestor()
     here = os.path.abspath(path)
-    rel = os.path.relpath(here, ROOT)
+    rel = os.path.relpath(here, ROOT).replace(os.sep, "/")
     got = _git("show", "%s:%s" % (BASE, rel))
     if got.returncode != 0:
         sys.stderr.write("case_counts: cannot read %s from base %s: %s\n"
@@ -209,7 +209,7 @@ def expect_labels(path, label, expected_added=0, expected_removed=0, current=Non
     """
     _assert_base_is_ancestor()
     here = os.path.abspath(path)
-    rel = os.path.relpath(here, ROOT)
+    rel = os.path.relpath(here, ROOT).replace(os.sep, "/")
     got = _git("show", "%s:%s" % (BASE, rel))
     if got.returncode != 0:
         sys.stderr.write("case_counts: cannot read %s from base %s: %s\n"

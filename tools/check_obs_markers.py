@@ -93,6 +93,7 @@ HONESTY BOUNDARIES
 import os
 import re
 import subprocess
+import atexit
 import shutil
 import signal
 import sys
@@ -263,19 +264,67 @@ def tracked(paths):
     return [p for p in out.stdout.split("\0") if p]
 
 
+_RESOLVES = {}
+
+
 def resolves(tok):
     """Is `tok` a revision this repository can resolve to a commit?"""
     if not tok:
         return False
+    if tok in _RESOLVES:
+        return _RESOLVES[tok]
     r = git("rev-parse", "--verify", "--quiet", tok + "^{commit}")
-    return r.returncode == 0
+    _RESOLVES[tok] = r.returncode == 0
+    return _RESOLVES[tok]
+
+
+_SHOW_CACHE = {}
+_CAT = None
+
+
+def _close_cat():
+    global _CAT
+    if _CAT is not None:
+        try:
+            _CAT.stdin.close()
+        except OSError:
+            pass
+        _CAT = None
 
 
 def show_lines(ref, path):
-    r = git("show", f"{ref}:{path}")
-    if r.returncode != 0:
+    # One long-lived `git cat-file --batch` instead of a `git show` process per
+    # citation: a tree-wide scan asks for hundreds of blobs, and on Windows the
+    # per-process cost made the obs checkers time out.
+    global _CAT
+    key = (ref, path)
+    if key in _SHOW_CACHE:
+        return _SHOW_CACHE[key]
+    if _CAT is None:
+        _CAT = subprocess.Popen(
+            ["git", "--no-pager", "cat-file", "--batch"],
+            cwd=ROOT, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+            stderr=subprocess.DEVNULL,
+        )
+        atexit.register(_close_cat)
+    try:
+        _CAT.stdin.write((f"{ref}:{path}\n").encode("utf-8", "surrogateescape"))
+        _CAT.stdin.flush()
+        header = _CAT.stdout.readline()
+        parts = header.split()
+        if len(parts) < 3 or parts[1] == b"missing":
+            _SHOW_CACHE[key] = None
+            return None
+        size = int(parts[2])
+        data = _CAT.stdout.read(size)
+        _CAT.stdout.read(1)
+    except (OSError, ValueError):
+        _close_cat()
+        _SHOW_CACHE[key] = None
         return None
-    return r.stdout.splitlines()
+    lines = data.decode("utf-8", "surrogateescape").splitlines()
+    _SHOW_CACHE[key] = lines
+    return lines
 
 
 # A token shaped like a revision: a hex object name, or a v-prefixed tag.

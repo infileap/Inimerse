@@ -31,6 +31,7 @@ import tempfile
 _argv = [a for a in sys.argv[1:] if a != "--self-check"]
 SELF_CHECK = "--self-check" in sys.argv[1:]
 CLIENT = _argv[0] if _argv else "inim-client"
+CLIENT_LAUNCH = []
 SERVER = os.environ.get("INIM_SERVER_BIN", "inim-server")
 
 # A hand run is the form a reader uses first, and the first thing it did wrong
@@ -115,7 +116,7 @@ def run_client(root, scenario, verse="main", upp=False, timeout=40):
     path = os.path.join(root, "scenario.txt")
     with open(path, "w") as f:
         f.write("\n".join(scenario) + "\n")
-    argv = [CLIENT, "--server", SERVER]
+    argv = CLIENT_LAUNCH + [CLIENT, "--server", SERVER]
     if upp:
         argv.append("--upp")
     argv += [root, verse, path]
@@ -307,22 +308,25 @@ def self_check():
     # is exactly the contract `run_client` relies on (one line per request).
     # The control proves the reader writes the file, passes the root and the
     # mode, and reads the lines back.
-    global CLIENT, SERVER
+    global CLIENT, CLIENT_LAUNCH, SERVER
     saved_client = CLIENT
+    saved_launch = CLIENT_LAUNCH
     directory = tempfile.mkdtemp(prefix="upp-transport-selftest-")
     try:
-        fake = os.path.join(directory, "fake-client.sh")
+        fake = os.path.join(directory, "fake-client.py")
         with open(fake, "w", encoding="utf-8") as fh:
             fh.write(
-                "#!/bin/sh\n"
+                "#!/usr/bin/env python3\n"
                 "# The scenario file is the LAST argument; echo it back, one\n"
                 "# line per request, the way the real client answers.\n"
-                "for arg in \"$@\"; do last=\"$arg\"; done\n"
-                "cat \"$last\"\n"
-                "exit 0\n"
+                "import sys\n"
+                "with open(sys.argv[-1], 'r', encoding='utf-8') as fh:\n"
+                "    sys.stdout.write(fh.read())\n"
             )
-        os.chmod(fake, 0o755)
+        if os.name != "nt":
+            os.chmod(fake, 0o755)
         CLIENT = fake
+        CLIENT_LAUNCH = [sys.executable] if os.name == "nt" else []
         n += 1
         proc, lines = run_client(os.path.join(directory, "root"),
                                  ["hello", "bye"], upp=False)
@@ -337,12 +341,14 @@ def self_check():
         n += 1
         seen = os.path.join(directory, "seen.txt")
         with open(fake, "w", encoding="utf-8") as fh:
-            fh.write("#!/bin/sh\n"
+            fh.write("#!/usr/bin/env python3\n"
                      "# Record every argument, so the control can look for the\n"
                      "# mode flag wherever run_client puts it.\n"
-                     "printf '%s\\n' \"$@\" > \"$SEEN_OUT\"\n"
-                     "for arg in \"$@\"; do last=\"$arg\"; done\n"
-                     "cat \"$last\"\nexit 0\n")
+                     "import os, sys\n"
+                     "with open(os.environ['SEEN_OUT'], 'w', encoding='utf-8') as fh:\n"
+                     "    fh.write('\\n'.join(sys.argv[1:]) + '\\n')\n"
+                     "with open(sys.argv[-1], 'r', encoding='utf-8') as fh:\n"
+                     "    sys.stdout.write(fh.read())\n")
         saved_env = os.environ.get("SEEN_OUT")
         os.environ["SEEN_OUT"] = seen
         try:
@@ -360,6 +366,7 @@ def self_check():
                 % (argv,))
     finally:
         CLIENT = saved_client
+        CLIENT_LAUNCH = saved_launch
         shutil.rmtree(directory, ignore_errors=True)
 
     if bad:

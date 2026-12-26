@@ -234,7 +234,7 @@ find_program(INIMERSE_NODE node)
 # INIMERSE_PYTHON is located above, before the first add_test that needs it.
 if(INIMERSE_PYTHON)
   add_test(NAME inim_regression COMMAND ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/inim.test.py)
-  set_tests_properties(inim_regression PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR} TIMEOUT 30 LABELS "package;regression" RUN_SERIAL TRUE)
+  set_tests_properties(inim_regression PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR} TIMEOUT 900 LABELS "package;regression" RUN_SERIAL TRUE)
   add_test(NAME cli_incremental_regression COMMAND ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/cli_incremental.test.py)
   set_tests_properties(cli_incremental_regression PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR} TIMEOUT 60 LABELS "compiler;regression")
   add_test(NAME selfhost_benchmark COMMAND ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/selfhost_bench.py --runs 1)
@@ -282,7 +282,7 @@ if(INIMERSE_PYTHON)
   add_test(NAME aot_native_regression
            COMMAND ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/gated_run.py --shape "aot_native\\.test: 104 cases" --
                    ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/aot_native.test.py --build ${CMAKE_BINARY_DIR} --cc ${CMAKE_C_COMPILER})
-  set_tests_properties(aot_native_regression PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR} TIMEOUT 300 LABELS "compiler;aot;regression")
+  set_tests_properties(aot_native_regression PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR} TIMEOUT 3600 LABELS "compiler;aot;regression")
   add_test(NAME scan_tools_regression COMMAND ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/scan_tools.test.py)
   set_tests_properties(scan_tools_regression PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR} TIMEOUT 60 LABELS "compiler;regression")
   add_test(NAME replay_closure_regression COMMAND ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/replay.test.py)
@@ -1662,7 +1662,7 @@ set_tests_properties(selfhost_selfcompile_fixedpoint PROPERTIES WORKING_DIRECTOR
 # a program that runs rather than as text nothing can read.  The test is that
 # the image reproduces itself: gen2 is produced by gen1, not by the source.
 add_test(NAME selfhost_inimbc_outlet_fixedpoint COMMAND ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/dec_inimbc_outlet_probe.py --bin $<TARGET_FILE:inimerse>)
-set_tests_properties(selfhost_inimbc_outlet_fixedpoint PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR} TIMEOUT 300 LABELS "selfhost;regression")
+set_tests_properties(selfhost_inimbc_outlet_fixedpoint PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR} TIMEOUT 900 LABELS "selfhost;regression")
 
 # The other half: artifacts can be identical while the programs they carry are
 # not, because the bootstrap's image used to drop "stop all" and to keep string
@@ -1671,7 +1671,7 @@ set_tests_properties(selfhost_inimbc_outlet_fixedpoint PROPERTIES WORKING_DIRECT
 # stderr bytes.  Registered because a comparison that only a hand-run probe keeps
 # alive is the fixture a later change quietly outgrows (see selfhost_codegen_parity).
 add_test(NAME selfhost_mirror_behavior COMMAND ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/dec_mirror_behavior_probe.py --bin $<TARGET_FILE:inimerse>)
-set_tests_properties(selfhost_mirror_behavior PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR} TIMEOUT 300 LABELS "selfhost;regression")
+set_tests_properties(selfhost_mirror_behavior PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR} TIMEOUT 900 LABELS "selfhost;regression")
 # The other half of the INIMBC cycle: what the writer emits is what the engine
 # reads back.  The expectations are the prover's pinned reading (tree 319fd35,
 # docs/streams/dec-formal-bounds-t4.md), not a number this file invents; on tree
@@ -1679,7 +1679,7 @@ set_tests_properties(selfhost_mirror_behavior PROPERTIES WORKING_DIRECTORY ${CMA
 # fields_differing=0.  A missing engine or instrument is exit 2 with "not
 # registered: nothing was checked", never a silent pass.
 add_test(NAME selfhost_inimbc_writer_half COMMAND ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/check_inimbc_writer_half.py --bin $<TARGET_FILE:inimerse>)
-set_tests_properties(selfhost_inimbc_writer_half PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR} TIMEOUT 300 LABELS "selfhost;regression")
+set_tests_properties(selfhost_inimbc_writer_half PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR} TIMEOUT 900 LABELS "selfhost;regression")
 
 # Two writes past the end of a thread's register window that a bytecode file
 # alone can arrange, both of which the model in docs/streams/dec-formal-bounds.md
@@ -1730,7 +1730,7 @@ set_tests_properties(checker_scope PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_D
 # named, whole document deleted -> removed equals that file pinned count, new
 # section -> still green.
 add_test(NAME docs_headings COMMAND ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/docs_headings.test.py)
-set_tests_properties(docs_headings PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR} TIMEOUT 300 LABELS "selfhost;regression")
+set_tests_properties(docs_headings PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR} TIMEOUT 1200 LABELS "selfhost;regression")
 # The second deletion blind spot: a citation written as a bare number can be
 # removed without moving the pinned explicit delta (that pin holds the prefix
 # form) and without raising a ceiling.  tools/check_line_refs.py counts every
@@ -1848,7 +1848,7 @@ set_tests_properties(mir_roundtrip_regression PROPERTIES WORKING_DIRECTORY ${CMA
 # env var; a failed baseline build is a red cell that names the step.
 add_test(NAME mir_wired_regression
          COMMAND ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/mir_wired.test.py $<TARGET_FILE:inimerse>)
-set_tests_properties(mir_wired_regression PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR} TIMEOUT 900 LABELS "compiler;regression" PASS_REGULAR_EXPRESSION "mir_wired: cases=4 red=0")
+set_tests_properties(mir_wired_regression PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR} TIMEOUT 1800 LABELS "compiler;regression" PASS_REGULAR_EXPRESSION "mir_wired: cases=4 red=0")
 
 # The interpreter now answers every fetch twice: once through the switch that
 # dispatched it and once through the opcode table.  This test measures the two
@@ -1871,8 +1871,8 @@ set_tests_properties(ir_table_same_regression PROPERTIES WORKING_DIRECTORY ${CMA
 # for why no PASS_REGULAR_EXPRESSION may sit here -- with one, the tool exited 1
 # on a bent pin and CTest still reported Passed).
 add_test(NAME aot_cover_regression
-         COMMAND ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/gated_run.py --shape "aot_cover: cases=86 accepted" --exit 0 -- ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/aot_cover.test.py --check-pin)
-set_tests_properties(aot_cover_regression PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR} TIMEOUT 900 LABELS "aot;regression")
+         COMMAND ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/gated_run.py --shape "aot_cover: cases=86 accepted" --exit 0 -- ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/aot_cover.test.py --build ${CMAKE_BINARY_DIR} --check-pin)
+set_tests_properties(aot_cover_regression PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR} TIMEOUT 3600 LABELS "aot;regression")
 
 # The refusal histogram IR-AOT-COVER prints is decoded from the translator's own
 # stderr, and a decoder is exactly the kind of code that keeps printing confident
@@ -1918,7 +1918,7 @@ add_test(NAME mir_access_selftest
 set_tests_properties(mir_access_selftest PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR} TIMEOUT 120 LABELS "ir;regression")
 add_test(NAME mir_express_regression
          COMMAND ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/gated_run.py --shape "mir_express self-check: ok \\(39 checks\\)" --shape "mir_express: items=[0-9]+ dropped=[0-9]+" --exit 0 -- ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/mir_express.test.py --gate)
-set_tests_properties(mir_express_regression PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR} TIMEOUT 300 LABELS "ir;regression")
+set_tests_properties(mir_express_regression PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR} TIMEOUT 5400 LABELS "ir;regression")
 # The guard against shared temporary paths has a self-test, because a widened
 # pattern is a pattern that may have widened into uselessness: on 2026-10-31
 # the first widening of tools/check_shared_tmp.py reported "ok" on a fixture
@@ -1988,7 +1988,7 @@ set_tests_properties(tracked_dotfiles_selfcheck PROPERTIES WORKING_DIRECTORY ${C
 # its operands at all -- a generator that ignores them passes everything else.
 add_test(NAME aot_mir_regression
          COMMAND ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/aot_mir.test.py --build ${CMAKE_BINARY_DIR} --tool $<TARGET_FILE:aot-mir>)
-set_tests_properties(aot_mir_regression PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR} TIMEOUT 900 LABELS "compiler;aot;regression" PASS_REGULAR_EXPRESSION "IR-MIR-VERDICT\\|PASS")
+set_tests_properties(aot_mir_regression PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR} TIMEOUT 14400 LABELS "compiler;aot;regression" PASS_REGULAR_EXPRESSION "IR-MIR-VERDICT\\|PASS")
 
 # Coverage of the second front end, with the first front end's denominator: the
 # corpus is aot_native's own equivalence list, the denominator is READ from
@@ -1999,7 +1999,7 @@ set_tests_properties(aot_mir_regression PROPERTIES WORKING_DIRECTORY ${CMAKE_SOU
 # without params.params and the delta must be exactly the prelude's opcodes.
 add_test(NAME aot_mir_cover_regression
          COMMAND ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/aot_mir_cover.test.py --build ${CMAKE_BINARY_DIR} --check-pin)
-set_tests_properties(aot_mir_cover_regression PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR} TIMEOUT 900 LABELS "aot;compiler;regression" PASS_REGULAR_EXPRESSION "IR-AOT-MIR-VERDICT\\|PASS")
+set_tests_properties(aot_mir_cover_regression PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR} TIMEOUT 14400 LABELS "aot;compiler;regression" PASS_REGULAR_EXPRESSION "IR-AOT-MIR-VERDICT\\|PASS")
 # The MIR->wasm coverage reading.  It was written, run by hand, quoted in commit
 # messages, and never registered -- so "189/189 green" said nothing about it, and
 # the peg that checks the reading's own wiring only ran under --self-check.  The
@@ -2126,7 +2126,7 @@ set_tests_properties(section_refs_selfcheck_regression PROPERTIES WORKING_DIRECT
 # to a number is not a reader of it.
 add_test(NAME baseline_counts_regression
          COMMAND ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/check_baseline_counts.py --report)
-set_tests_properties(baseline_counts_regression PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR} TIMEOUT 300 LABELS "docs;regression")
+set_tests_properties(baseline_counts_regression PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR} TIMEOUT 600 LABELS "docs;regression")
 add_test(NAME baseline_counts_selfcheck_regression
          COMMAND ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/gated_run.py --shape "check_baseline_counts --self-test: ok \\(5 cases\\)" --exit 0 -- ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/check_baseline_counts.py --self-test)
 set_tests_properties(baseline_counts_selfcheck_regression PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR} TIMEOUT 300 LABELS "docs;regression")
@@ -2371,8 +2371,8 @@ endforeach()
 # itself now refuses, so an empty measurement cannot match it (docs/STATUS.md
 # 10.312).
 add_test(NAME probe_assertions_regression
-         COMMAND ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/gated_run.py --shape "PROBE-ASSERT\\|targets=[1-9][0-9]*\\|ndebug=[0-9]+\\|compiled_out=0\\|verdict=PASS" --exit 0 -- ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/check_probe_assertions.py)
-set_tests_properties(probe_assertions_regression PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR} TIMEOUT 300 LABELS "tools;tests;regression")
+         COMMAND ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/gated_run.py --shape "PROBE-ASSERT\\|targets=[1-9][0-9]*\\|ndebug=[0-9]+\\|compiled_out=0\\|verdict=PASS" --exit 0 -- ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/check_probe_assertions.py --build-dir ${CMAKE_BINARY_DIR})
+set_tests_properties(probe_assertions_regression PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR} TIMEOUT 900 LABELS "tools;tests;regression")
 add_test(NAME probe_assertions_selfcheck
          COMMAND ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/gated_run.py --shape "PROBE-ASSERT-SELFTEST-VERDICT\\|cases=8\\|red=0\\|verdict=PASS" --exit 0 -- ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/check_probe_assertions.py --self-test)
 set_tests_properties(probe_assertions_selfcheck PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR} TIMEOUT 120 LABELS "tools;tests;regression")
@@ -2395,7 +2395,7 @@ set_tests_properties(probe_failure_paths_selfcheck PROPERTIES WORKING_DIRECTORY 
 # itself is pinned at 55 and the exercising count at 39.
 add_test(NAME reader_exercise_regression
          COMMAND ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/gated_run.py --shape "check_reader_exercise: 66 tool\\(s\\) with a self-check; 63 touch the tree when their self-check runs, 0 touch nothing, 0 could not be measured, 0 could not be read" --exit 0 -- ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/check_reader_exercise.py)
-set_tests_properties(reader_exercise_regression PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR} TIMEOUT 1800 LABELS "tools;tests;regression")
+set_tests_properties(reader_exercise_regression PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR} TIMEOUT 7200 LABELS "tools;tests;regression")
 add_test(NAME reader_exercise_selfcheck
          COMMAND ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/gated_run.py --shape "READER-EXERCISE-SELFTEST-VERDICT\\|cases=5\\|red=0\\|verdict=PASS" --exit 0 -- ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/check_reader_exercise.py --self-test)
 set_tests_properties(reader_exercise_selfcheck PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR} TIMEOUT 600 LABELS "tools;tests;regression")
@@ -2450,7 +2450,7 @@ set_tests_properties(required_for_selfcheck PROPERTIES WORKING_DIRECTORY ${CMAKE
 # is an inline case. §10.250's defect lived in exactly one of them.
 add_test(NAME mir_vtest_parity_regression
          COMMAND ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/check_mir_vtest_parity.py)
-set_tests_properties(mir_vtest_parity_regression PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR} TIMEOUT 900 LABELS "aot;compiler;regression")
+set_tests_properties(mir_vtest_parity_regression PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR} TIMEOUT 2400 LABELS "aot;compiler;regression")
 add_test(NAME mir_vtest_parity_selfcheck
          COMMAND ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/gated_run.py --shape "check_mir_vtest_parity: self-test OK \\(6 checks\\)" --exit 0 -- ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/check_mir_vtest_parity.py --self-test)
 set_tests_properties(mir_vtest_parity_selfcheck PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR} TIMEOUT 120 LABELS "aot;compiler;regression")
@@ -2588,7 +2588,7 @@ set_tests_properties(self_test_registration_selfcheck PROPERTIES WORKING_DIRECTO
 # shape moving fails here instead of passing quietly.
 add_test(NAME obs_ledger_regression
          COMMAND ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/gated_run.py --shape "LEDGER\\|entries=11\\|checked=11\\|mismatched=0" --exit 0 -- ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/check_obs_ledger.py)
-set_tests_properties(obs_ledger_regression PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR} TIMEOUT 300 LABELS "docs;regression")
+set_tests_properties(obs_ledger_regression PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR} TIMEOUT 900 LABELS "docs;regression")
 add_test(NAME obs_ledger_selfcheck
          COMMAND ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/gated_run.py --shape "check_obs_ledger self-test: ok \\(18 checks\\)" --exit 0 -- ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/check_obs_ledger.py --self-test)
 set_tests_properties(obs_ledger_selfcheck PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR} TIMEOUT 120 LABELS "docs;regression")
@@ -2602,7 +2602,7 @@ set_tests_properties(obs_ledger_selfcheck PROPERTIES WORKING_DIRECTORY ${CMAKE_S
 # moving fails here instead of passing quietly.
 add_test(NAME obs_markers_selftest
          COMMAND ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/gated_run.py --shape "check_obs_markers self-test: ok \\(10 checks\\)" --exit 0 -- ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/check_obs_markers.py --selftest)
-set_tests_properties(obs_markers_selftest PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR} TIMEOUT 300 LABELS "docs;regression")
+set_tests_properties(obs_markers_selftest PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR} TIMEOUT 900 LABELS "docs;regression")
 # tools/gate_attr_readings.py has a self-check -- five controls on the
 # attribution margin -- and NOTHING ran it: tools/gate.sh:1400 runs the tool
 # without --selftest, and this file did not mention it at all.  The

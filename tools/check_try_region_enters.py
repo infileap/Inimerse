@@ -48,6 +48,8 @@ import subprocess
 import sys
 import tempfile
 
+from im_bin import resolve_engine, resolve_tool
+
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 # The refusal line the tool prints.  Kept as one pattern so a wording change in
@@ -92,11 +94,11 @@ WITNESS_SHAPES = [
 
 
 def _tool(repo_root: str) -> str:
-    return os.path.join(repo_root, "build", "aot-mir")
+    return str(resolve_tool("aot-mir", repo_root))
 
 
 def _engine(repo_root: str) -> str:
-    return os.path.join(repo_root, "build", "inimerse")
+    return str(resolve_engine(repo_root))
 
 
 def translate(tool: str, source: str, out_c: str) -> tuple[int, str]:

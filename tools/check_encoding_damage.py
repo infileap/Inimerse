@@ -105,7 +105,7 @@ def census(repo_root: str) -> tuple[dict, int]:
     scanned = 0
     for pattern in SCAN_PATTERNS:
         for path in sorted(glob.glob(os.path.join(repo_root, pattern), recursive=True)):
-            rel = os.path.relpath(path, repo_root)
+            rel = os.path.relpath(path, repo_root).replace(os.sep, "/")
             if not os.path.isfile(path):
                 continue
             try:

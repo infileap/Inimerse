@@ -170,6 +170,10 @@ static const char *kPreamble =
 "#include <stdio.h>\n"
 "#include <stdlib.h>\n"
 "#include <string.h>\n"
+"#if defined(_WIN32)\n"
+"#include <io.h>\n"
+"#include <fcntl.h>\n"
+"#endif\n"
 "\n"
 "typedef struct { int t; long long i; double f; } NV;\n"
 "#define NV_INT 0\n"
@@ -695,6 +699,14 @@ int aot_native_translate_ex(Program *prog, const char *out_path,
     g.nlocals = 0;
     collect_locals(&g, prog->stmts, prog->count);
     buf_fmt(&b, "int %s(void) {\n", g.entry_name);
+    buf_str(&b, "    /* Windows stdout/stderr are text-mode by default, which rewrites \\n as\n");
+    buf_str(&b, "       \\r\\n in the bytes a test sees; the interpreter's output is compared\n");
+    buf_str(&b, "       after universal-newline decoding, so a generated program must emit\n");
+    buf_str(&b, "       the same LF byte stream it emits on POSIX. */\n");
+    buf_str(&b, "#if defined(_WIN32)\n");
+    buf_str(&b, "    _setmode(_fileno(stdout), _O_BINARY);\n");
+    buf_str(&b, "    _setmode(_fileno(stderr), _O_BINARY);\n");
+    buf_str(&b, "#endif\n");
     for (int k = 0; k < g.nlocals; k++)
         buf_fmt(&b, "    NV v_%s = { NV_INT, 0, 0 };\n", g.locals[k]);
     emit_body(&g, &b, prog->stmts, prog->count, 1);

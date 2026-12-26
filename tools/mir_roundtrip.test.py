@@ -42,6 +42,8 @@ import subprocess
 import sys
 import tempfile
 
+from im_bin import resolve_engine
+
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 # One directory per process: the shared /tmp path was overwritten by
 # concurrent worktrees and by this suite's own subprocess re-entry, and the
@@ -147,7 +149,7 @@ def run_one(inim, out_dir, tag, extra=None):
 
 def compile_im(rel, workdir):
     out = os.path.join(workdir, os.path.basename(rel)[:-3] + ".inim")
-    p = subprocess.run([os.path.join(ROOT, "build", "inimerse"), "compile", rel, out],
+    p = subprocess.run([str(resolve_engine(ROOT)), "compile", rel, out],
                        cwd=ROOT, capture_output=True, text=True)
     return out if p.returncode == 0 and os.path.exists(out) else None
 

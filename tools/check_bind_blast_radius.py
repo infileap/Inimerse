@@ -55,8 +55,10 @@ import subprocess
 import sys
 from pathlib import Path
 
+from im_bin import resolve_engine
+
 REPO_ROOT = Path(__file__).resolve().parent.parent
-BINARY = REPO_ROOT / "build" / "inimerse"
+BINARY = resolve_engine(REPO_ROOT)
 
 # `name: <something> = ...` at the start of a statement.  Deliberately loose:
 # the point is to find CANDIDATES and then let the bytecode decide, because the
@@ -145,7 +147,7 @@ def main(argv):
     r = measure()
     if r is None:
         print("check_bind_blast_radius: ENVIRONMENT -- no engine binary at "
-              "build/inimerse, or git ls-files failed; nothing was measured",
+              "%s, or git ls-files failed; nothing was measured" % BINARY,
               file=sys.stderr)
         return 2
 
