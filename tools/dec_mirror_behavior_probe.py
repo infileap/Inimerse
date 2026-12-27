@@ -66,12 +66,21 @@ CASES = [
     ("escaped-quote", 'say "s\\"t"\n'),
     ("escaped-nul", 'say "u\\0v"\n'),
     ("escape-unsupported", 'say "w\\z"\n'),
+    ("float-constants",
+     'say 3.5\nx = 0.1 + 0.2\nsay x\nsay -1.5\nsay 0.0\n'),
+    ("interval-default-bounds",
+     'x = 5\n'
+     'if x in [~] { say "int-in-default" }\n'
+     'if 2.5 in [~] { say "float-in-default" }\n'
+     'if 2.5 in [~2.5] { say "float-upper-closed" }\n'
+     'if x in [2.5~] { say "float-lower-open" }\n'
+     'if x in [0~10] { say "int-closed" }\n'),
 ]
 
 # (name, target source text) for the compiler's own command line.  emit-cli runs
-# it on the compiler itself; float-pool runs it on a program the bootstrap cannot
-# encode yet (no double pool), which must fail loudly on every route and print
-# the same line doing it.
+# it on the compiler itself; float-pool runs it on a program whose float pool the
+# bootstrap now encodes, so all three routes must succeed and report the same
+# emitted byte count.
 CLI_CASES = [
     ("emit-cli", None),
     ("float-pool", 'say 3.5\n'),
