@@ -54,8 +54,8 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\windows-verify\verify.ps1
 按顺序执行，任一步非零即失败：
 
 ```powershell
-# 1) 构建
-./build.ps1
+# 1) 构建（本地快速构建默认只编引擎；跑 CTest 需要 -All 构建全部测试目标）
+./build.ps1 -All
 
 # 2) 跳过守卫（运行前）：确认禁用/跳过声明与注册表一致
 $env:INIMERSE_KNOWN_SKIPS = "$PWD\tools\known-skips-windows.txt"

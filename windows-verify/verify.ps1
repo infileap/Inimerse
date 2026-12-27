@@ -76,7 +76,7 @@ if (-not $bash) {
 # ── 2. 构建 ──────────────────────────────────────────────────────────────
 if (-not $SkipBuild) {
     Write-Step "构建 (build.ps1)"
-    & .\build.ps1
+    & .\build.ps1 -All
     if ($LASTEXITCODE -ne 0) {
         Write-Fail "build.ps1 退出码 $LASTEXITCODE"
         exit 3

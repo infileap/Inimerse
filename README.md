@@ -38,6 +38,17 @@ command: `tools/gate.sh` (see [docs/BOARD.md](docs/BOARD.md) §3).
 powershell -NoProfile -ExecutionPolicy Bypass -File .\build.ps1
 ```
 
+By default this now reuses `build-windows-gcc`, builds only the `inimerse` target and
+uses all CPU cores, so a local engine iteration is incremental instead of a clean
+all-target rebuild. Other modes:
+
+```powershell
+.\build.ps1 -All          # every target, needed before ctest / CI
+.\build.ps1 -Target aot-mir -NoDeploy
+.\build.ps1 -Clean        # wipe build-windows-gcc first
+.\build.ps1 -BuildDir build-windows-fast   # isolated build directory
+```
+
 ## Run and compile scripts
 
 ```bash
