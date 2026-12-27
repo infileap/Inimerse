@@ -107,8 +107,8 @@
 
 **测试**（运算符形态确实有，见 §0 教训 2）：
 
-- `collection_comprehension_runtime`（`CMakeLists.txt:646`，`vtest/collection_comprehension_v04.im` 里 `selected = { x in source | x > 1 }`）；
-- `case_collection_patterns_runtime`（`CMakeLists.txt:779`，`vtest/case_collection_patterns_v04.im:10`/`:14`：`in Positive:`、`in [0~10]:`）；
+- `collection_comprehension_runtime`（`CMakeLists.txt:677`，`vtest/collection_comprehension_v04.im` 里 `selected = { x in source | x > 1 }`）；
+- `case_collection_patterns_runtime`（`CMakeLists.txt:810`，`vtest/case_collection_patterns_v04.im:10`/`:14`：`in Positive:`、`in [0~10]:`）；
 - `vtest/range_metadata_probe_v06.im`（`say "A2 42 in x.range = " + str(42 in x.range)` 一族，`vtest/xrange_t2_v06.im` 里也有 `5 in R[0~9]`）；
 - 类型层的 `typeset_probe`（`CMakeLists.txt:157-159`）—— 它同时是那个候选的**唯一消费者**。
 
@@ -122,7 +122,7 @@
 - **候选：`src/types/typeset.c:132`（`im_typeset_subset`）** —— 符号层实现，引擎零消费者（同上）。
 - **同病（并集，`docs/DECFY_DESIGN.md` §3.7 已判，此处只复核今天的读数）**：`set_union` 在 `src/vm/vm.c` 有 3 处（活）；`im_typeset_union`（声明 `src/types/typeset.h:41`）的调用者只有 `src/types/typeset_probe.c:19`、`:50`。⇒ **同一个语义两个生产点，一个被执行、一个永远到不了。**
 
-**测试**：值层靠 `collection_core_runtime`（`CMakeLists.txt:648`）一族；候选层靠 `typeset_probe`。
+**测试**：值层靠 `collection_core_runtime`（`CMakeLists.txt:679`）一族；候选层靠 `typeset_probe`。
 
 **三分：未收敛。** 不是「答案不同」，而是**判定分裂在两层**：运行期那一层已经在跑，编译期那一层写好了没人用。`docs/TYPESET_V06.md:28` 自己就是这么记的，逐字：**「本仓库确实已有雏形（`src/types/` 的 TypeSet 内核 + VM 的 `SetObj` 运行时 + `be`/`type`/`in` 的语言层路径），但两套并行、只有一套被语言消费」**。
 
@@ -134,11 +134,11 @@
 
 - **拼写已移除**：`src/lexer/lexer.h:33` 逐字记着墓碑 `TOK_TILDE, TOK_BE /* 保留字墓碑：构造已移除，词法保留的理由见 lexer.c:43 */`；`src/parser/parser.c:1376-1379` 报 `` `be` declarations were removed (docs/SYNTAX.md 6.3) ``。**`OP_BE` 在 `src/` 今天零命中。**
 
-- 盯这三个拼写的是三个用例：`be_removed_decl_runtime`（`CMakeLists.txt:661`）、`be_removed_assign_runtime`（`CMakeLists.txt:663`）、`be_removed_bare_runtime`（`CMakeLists.txt:665`）。
+- 盯这三个拼写的是三个用例：`be_removed_decl_runtime`（`CMakeLists.txt:692`）、`be_removed_assign_runtime`（`CMakeLists.txt:694`）、`be_removed_bare_runtime`（`CMakeLists.txt:696`）。
 - **语义活着**：`src/parser/parser.c:1411-1419` 是**唯一声明形状** `名字: 集合 [= 初值]`，注释逐字说明「约束登记发生在编译产物上（见 compiler.c 的 STMT_BIND / OP_BIND），**与旧的 `名字 be 集合 [: 初值]` 走同一条运行时路径**」；→ `src/compiler/compiler.c:2266-2273` 发 `OP_BIND`；→ `src/vm/vm.c:4262`（`L_BIND`），判定在 **`:4282`**：`if (sidx >= 0 && !set_contains(vm, sidx, &init))` ⇒ 抛 `initial value out of range`。
 - **第二个声明形状，语义不同**：`type Name = 集合` 走 `src/compiler/compiler.c:2256-2264`（`STMT_TYPE` → `OP_STORE_GLOBAL`），**没有任何约束校验**。⇒ 今天「一个名字属于哪个集合」这件事，由**两个形状**分别决定，其中一个不校验初值。
 
-**测试**：`bind_init_overflow_runtime`（`CMakeLists.txt:668`，`vtest/bind_init_overflow_v04.im:6` = `x: Byte = 300`，`PASS_REGULAR_EXPRESSION` 钉住消息 `initial value out of range`；该文件 `:3` 的注释逐字记着这条消息**以前写作 `be: initial value out of range`**）。`type` 形状由 `type_collection_runtime`（`CMakeLists.txt:650`）一族覆盖。
+**测试**：`bind_init_overflow_runtime`（`CMakeLists.txt:698`，`vtest/bind_init_overflow_v04.im:6` = `x: Byte = 300`，`PASS_REGULAR_EXPRESSION` 钉住消息 `initial value out of range`；该文件 `:3` 的注释逐字记着这条消息**以前写作 `be: initial value out of range`**）。`type` 形状由 `type_collection_runtime`（`CMakeLists.txt:681`）一族覆盖。
 
 **三分：未收敛。** 检查点唯一（这是好消息，且与 §3.2 R1 的「`type` 成为唯一定义形式」正好相反 —— **今天有两个形状**，而 §3.2 说的「`be` 约束绑定：解析器 → 编译器 → VM 三段已通」在**语义上成立、在拼写上已过期**：`be` 本身今天不解析）。
 
