@@ -531,6 +531,46 @@ func compile_stmt(ctx, s) {
         release_temps(ctx)
         return
     }
+    if t == "repeat" {
+        cnt = temp_local(ctx)
+        zero = alloc_reg(ctx)
+        emit(ctx, OP_LOADK_INT, zero, 0, 0)
+        emit(ctx, OP_MOV, cnt, zero, 0)
+        lp = len(ctx["code"])
+        mx = compile_expr(ctx, s["n"])
+        cmp = alloc_reg(ctx)
+        emit(ctx, OP_LT, cmp, cnt, mx, 0)
+        jf_pos = len(ctx["code"])
+        emit(ctx, OP_JUMP_IF_FALSE, cmp, 0, 0)
+        push(g_breaks, [])
+        for st in s["b"] { compile_stmt(ctx, st) }
+        one = alloc_reg(ctx)
+        emit(ctx, OP_LOADK_INT, one, 1, 0)
+        emit(ctx, OP_ADD, cnt, cnt, one)
+        emit(ctx, OP_JUMP, 0, lp, 0)
+        end_pos = len(ctx["code"])
+        ctx["code"][jf_pos][2] = end_pos
+        bs = pop(g_breaks)
+        for bp in bs {
+            ctx["code"][bp][2] = end_pos
+        }
+        release_temps(ctx)
+        return
+    }
+    if t == "dountil" {
+        lp = len(ctx["code"])
+        push(g_breaks, [])
+        for st in s["b"] { compile_stmt(ctx, st) }
+        cond = compile_expr(ctx, s["c"])
+        emit(ctx, OP_JUMP_IF_FALSE, cond, lp, 0)
+        end_pos = len(ctx["code"])
+        bs = pop(g_breaks)
+        for bp in bs {
+            ctx["code"][bp][2] = end_pos
+        }
+        release_temps(ctx)
+        return
+    }
     if t == "forarr" {
         tmp = compile_expr(ctx, s["e"])
         arr = temp_local(ctx)
@@ -1095,4 +1135,3 @@ func emit_tctrl(ctx, s) {
     emit(ctx, OP_THREAD_CTRL, tidx, s["op"], 0)
     return
 }
-

@@ -171,13 +171,13 @@ cd /home/sakiko/inimerse && python3 tools/dec_paired_probe.py
 | 0 | 16 个 `selfhost/*.im` 都能被引擎加载 | `for f in selfhost/*.im; do ./build/inimerse "$f" >/dev/null 2>&1 || echo "FAIL $f"; done` | 16/16 无一 FAIL（`selfhost/eval.im` 的两处 `type(v)` 已改成 `v.type`） |
 | 1 | 自举解释器能真正跑一个程序 | `./build/inimerse selfhost/twofib15.im` | `fib15=610`，退出码 0 |
 | 2 | 自举编译器编译出来的程序与 C 前端跑同一个文件同结果 | `python3 tools/dec_corpus_probe.py` | `dec-corpus: files=30 same=30 differ=0 skipped=3` |
-| 3 | 编译器编译**它自己**并得到同一份字节码 | 还没有 | 未做 |
+| 3 | 编译器编译**它自己**并得到同一份字节码 | `python3 tools/dec_selfcompile_probe.py --bin "$PWD/build/inimerse"` | `dec-selfcompile: fixed point OK`：stage1、stage1-rerun、stage2（C 产物）、`--emit-inimbc` 自举镜像的文本全都逐字节相同（`bda221b3…` / 8774 行 / 149718 B）；INIMBC 镜像 `e111722e…` / 3705 行 / 132818 B，`image1 == image2`；C 产物 132475 B |
 
 第 1 级先撞上的是一个 VM 缺陷，不是脚本缺陷：`vm_array_new()` 用 `realloc` 扩张 `arrays_big` 时把 `ArrayObj` 结构体按字节搬走，而小数组的元素就存在结构体自己的 `inline_buf` 里（`a->items = a->inline_buf`），于是被搬动的每个小数组都指向已释放的旧块。release 分配器不马上回收页，所以它不表现为启动即崩，而表现为**崩点随调用次数漂移**（实测 1260 次调用正常、1280 次崩；RSS 全程恒定 71 MB）。
 
 第 2 级的原始读数是 **26/33 同、7 异**，而这 7 个里有 5 个是同一个原因：**被编译程序的相对路径按 `compiler.im` 所在目录解析，而不是按目标文件所在目录解析**。同一条 `read_file("tests/prog1num.im")`，C 前端印 `len=0`（它的基准是脚本所在的 `selfhost/tests/`），编译后执行印 `len=15`（基准是 `selfhost/`）。修法在编译期：`compiler.im` 记住 `dir_of(tgt)`，对 `read_file`/`write_file`/`list_dir`/`mkdir`/`run_file` 的**常量**路径参数按目标目录重基。修完 26→31；剩下 3 个按名字显式跳过，三条理由都不是编译器的：`broadcast_test.im`、`cat_game.im` 开头是 `stage 600, 400`，属于 C 前端走 GUI 管线的那套 stage DSL —— 它没有字节码形态，比较的不是回归而是一个还没实现的特性；`hw_test.im` 里有一句真 `http_get("http://example.com")`，**同一个二进制连跑两次内容就不同**（字节数相同、内容不同），拿两次运行比它量的是网络。
 
-边界：第 2 级比的是**同一份源码在两个前端下的运行结果**，不是「两个前端在语义上等价」。它只覆盖 `selfhost/tests/` 这 30 个程序，超出这个语料库的语法今天没有读数。第 3 级（自编译定点）比第 2 级强得多：它要求编译器把自己编译一遍、且编译出来的编译器还能编译同一个程序，今天这一级**一次都没跑过**。
+边界：第 2 级比的是**同一份源码在两个前端下的运行结果**，不是「两个前端在语义上等价」。它只覆盖 `selfhost/tests/` 这 30 个程序，超出这个语料库的语法今天没有读数。第 3 级（自编译定点）比第 2 级强得多：它要求编译器把自己编译一遍、且编译出来的编译器还能编译同一个程序；现在 `tools/dec_selfcompile_probe.py` 已把 C 产物、`--emit` 文本与 `--emit-inimbc` 镜像三条路都跑到同一份字节（见上表）。
 
 ### 第 3 级的第一道门：自举词法器读不进编译器自己的源码（已修，`a1a1a9c` 之后）
 
@@ -217,7 +217,7 @@ cd /home/sakiko/inimerse && python3 tools/dec_paired_probe.py
 
 两条语言事实（都是这一节撞出来的，写下来省下一次调试）：①这门语言的字符串字面量**不认反斜杠转义**，池条目里的引号必须用 `chr(34)` 拼，写成字面反斜杠加引号会让整份源码的解析错位（实测报「无法识别的字符 [\]」并连带吃坏后续语句）；②`tag` 是保留字，不能当参数名（`expected 'parameter name', but got 'tag'`）。
 
-边界：`--emit` 只是把产物**印出来**，它不证明两份产物相等，也不证明产物能被重新执行 —— 定点对拍与「stage2 编译 stage1」属于第 3 级本身，仍无读数。
+边界：`--emit` 打印的 dec-artifact v1 文本仍不是引擎可加载的格式；能重新执行的产物是 `--emit-inimbc` 写的 INIMBC 镜像与 C 前端产物。`dec_selfcompile_probe.py` 比较的是上述三条路线的产物字节，详见上表第 3 级。
 
 ### 第 3 级的第三道门：语言面有多少是真的（`not`、`.type` 都曾读成「对」）
 
@@ -225,10 +225,10 @@ cd /home/sakiko/inimerse && python3 tools/dec_paired_probe.py
 
 ```
 python3 tools/dec_construct_matrix.py --bin "$PWD/build/inimerse"
-→ dec-constructs: probes=30 same=28 differ=2 c-fails=0 sh-fails=0
+→ dec-constructs: probes=30 same=30 differ=0 c-fails=0 sh-fails=0
 ```
 
-`same` 的 28 个：`int-arithmetic`、`string-concat`、`array-literal`、`dict-literal`、`if-elif-else`、`while-loop`、`for-loop`、`func-call`、`recursion`、`global`、`import`、`stop-all`、`elif-chain`、`nested-dict-array`、`float-literal`、`bool-and-or`、`range-call`、`push-pop`、`thread`、`when-await`、`not-standalone`、`unary-minus`、`nil-compare`、`string-index`、`dict-iterate`、`break-loop`、`return-void`、`member-type`。
+`same` 的 30 个：`int-arithmetic`、`string-concat`、`array-literal`、`dict-literal`、`if-elif-else`、`while-loop`、`for-loop`、`func-call`、`recursion`、`global`、`import`、`stop-all`、`elif-chain`、`nested-dict-array`、`float-literal`、`bool-and-or`、`range-call`、`push-pop`、`thread`、`when-await`、`not-standalone`、`unary-minus`、`nil-compare`、`string-index`、`dict-iterate`、`break-loop`、`return-void`、`member-type`、`repeat-count`、`do-until`。
 
 这一轮修好两个差异，两个都值得记，因为**它们在修好之前都印出一个「合法读数」**：
 
@@ -239,14 +239,14 @@ python3 tools/dec_construct_matrix.py --bin "$PWD/build/inimerse"
 
 `v.type` 那条是这一节最重要的读数：**`false` 是一个合法类型名位上的合法值**，程序跑完、退出码 0、没有一行错误，只有和 C 前端并排看才发现读错了对象。`not` 那条反过来——错误印在 stdout 上、结论却仍然「对」，所以只读最后一行的读者会以为它对。
 
-剩下 2 个 `differ` 都是循环语句形态，**自举解析器根本没有这两个语句**：
+原先剩下 2 个 `differ` 都是循环语句形态，**自举解析器没有这两个语句**；现在 `selfhost/parser.im` 已补 `repeat`/`do…until` 解析，`selfhost/compiler.im` 已补字节码生成：
 
 ```
 repeat 3 { i = i + 1 }        # 计数循环:自举侧把 { 当字典字面量,报「期望 : 但得到 =」
 do { i = i + 1 } until i < 3  # 至少一次:同上
 ```
 
-它们不挡第 3 级（`compiler.im`/`lexer.im`/`parser.im` 里一个都没用），但 `selfhost/tests/cat_game.im:47` 用了 `repeat 3 { clone }`——那个文件本来就在语料对拍里按「stage DSL」跳过。**所以它是缺口，不是阻塞**：缺口记在这里，作为独立任务（见任务板 `P6`），不塞进第 3 级。
+两者曾是缺口；修好后 `dec_construct_matrix.py` 的 30 个探针全部 `same`，`tools/z3bounds/extract_probe_table.py` 的 pinned baseline 也随之更新为 `same=30 differ=0`。这与第 3 级自举定点的独立结论一致：自举编译器能编译它自己，且镜像再次自编译得到同一份 INIMBC。
 
 顺带两个方言事实（省下次调试）：`repeat` 是**计数**循环（`repeat 3 { … }`），`do { … } until cond` 才是「至少一次」；`repeat { … } until cond` 两种写法都不存在（C 前端报 `expected ':'`）。我第一版探针就是这么写错的，被 `c-fails` 档抓出来——那一档存在的意义就是「探针自己错」和「实现错」不要混成一个数。
 

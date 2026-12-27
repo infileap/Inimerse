@@ -309,6 +309,19 @@ func parse_stmt(p) {
         b = parse_block(p)
         return {"t": "while", "c": cond, "b": b}
     }
+    if is_kw(t, "repeat") {
+        adv(p)
+        cnt = parse_expr(p)
+        b = parse_block(p)
+        return {"t": "repeat", "n": cnt, "b": b}
+    }
+    if is_kw(t, "do") {
+        adv(p)
+        b = parse_block(p)
+        expect(p, "until")
+        cond = parse_expr(p)
+        return {"t": "dountil", "c": cond, "b": b}
+    }
     if is_kw(t, "for") {
         adv(p)
         var = expect_ident(p)

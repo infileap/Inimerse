@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Fixed point of the self-hosted compiler: does the engine and the compiled
+"""Fixed point of the self-hosted compiler: does every route to the compiled
 compiler produce the same bytes?
 
 The measurement, in the form stage 3 can actually hold today:
@@ -12,16 +12,23 @@ The measurement, in the form stage 3 can actually hold today:
   stage2    <bin> compile selfhost/compiler.im c.bin     (the C artifact)
             <bin> c.bin --emit <abs>/selfhost/compiler.im b.txt
             the compiled compiler running as a program (one recursion)
-  verdict   stage1 == stage1-again == stage2, byte for byte
+  image1    <bin> selfhost/compiler.im --emit-inimbc <abs>/selfhost/compiler.im i.inim
+            the compiler's own INIMBC outlet
+  image2    <bin> i.inim --emit <abs>/selfhost/compiler.im c.txt
+            <bin> i.inim --emit-inimbc <abs>/selfhost/compiler.im i2.inim
+            the image runs as a compiler (one recursion)
+  verdict   stage1 == stage1-again == stage2 == image2-text,
+            and image1 == image2, byte for byte
 
-Why one recursion and not two: the compiler's own product is the dec-artifact
-v1 text format, and nothing in this tree loads or executes that format --
-src/, tools/ and CMakeLists.txt contain no reader (measured on 2a165b5).  The
-C artifact is INIMBC and the engine eats it.  So the second generation is
-reachable today only through the C artifact, and this probe prints that
-boundary as a reading instead of hiding it behind a skip:
+The compiler's --emit product is the dec-artifact v1 text format and nothing
+in this tree loads or executes that format; the C artifact and the compiler's
+--emit-inimbc outlet are both INIMBC and the engine eats both.  The probe
+keeps the C artifact reading (it crosses the C front end) and adds the
+language-side image reading (it does not), so either route disappearing is a
+failure instead of a silent skip:
 
-  artifact-format: c=INIMBC <bytes>, bootstrap=dec-artifact v1 <bytes>
+  artifact-format: c=INIMBC <bytes>, bootstrap=dec-artifact v1 <bytes>,
+                   bootstrap-image=INIMBC <bytes>
 
 Usage:
   python3 tools/dec_selfcompile_probe.py [--bin build/inimerse] [--timeout 300]
@@ -128,6 +135,9 @@ def main() -> int:
     stage1 = os.path.join(scratch, "stage1.txt")
     stage1_again = os.path.join(scratch, "stage1-again.txt")
     stage2 = os.path.join(scratch, "stage2.txt")
+    image1 = os.path.join(scratch, "image1.inim")
+    image2 = os.path.join(scratch, "image2.inim")
+    image_text = os.path.join(scratch, "image-text.txt")
     compiled = os.path.join(scratch, "compiler.inim")
     failures: list[str] = []
 
@@ -167,6 +177,38 @@ def main() -> int:
                 f"stderr={err.strip()[:200]!r}"
             )
 
+    image_rc, image_out, image_err = run(
+        [engine, source, "--emit-inimbc", source, image1], args.timeout, scratch
+    )
+    if image_rc != 0 or not os.path.isfile(image1):
+        failures.append(
+            f"selfhost image failed: --emit-inimbc rc={image_rc} "
+            f"stdout={strip_banners(image_out).strip()[:200]!r} "
+            f"stderr={image_err.strip()[:200]!r}"
+        )
+    else:
+        rc, out, err = run(
+            [engine, image1, "--emit", source, image_text],
+            args.timeout, scratch,
+        )
+        if rc != 0 or not os.path.isfile(image_text):
+            failures.append(
+                f"selfhost image text failed: engine could not run the "
+                f"INIMBC compiler image, rc={rc} "
+                f"stdout={strip_banners(out).strip()[:200]!r} "
+                f"stderr={err.strip()[:200]!r}"
+            )
+        rc, out, err = run(
+            [engine, image1, "--emit-inimbc", source, image2],
+            args.timeout, scratch,
+        )
+        if rc != 0 or not os.path.isfile(image2):
+            failures.append(
+                f"selfhost image rerun failed: rc={rc} "
+                f"stdout={strip_banners(out).strip()[:200]!r} "
+                f"stderr={err.strip()[:200]!r}"
+            )
+
     if failures:
         for failure in failures:
             print(f"dec-selfcompile: FAILED -- {failure}")
@@ -193,6 +235,8 @@ def main() -> int:
 
     compare(stage1, stage1_again, "stage1-rerun")
     compare(stage1, stage2, "stage1-vs-stage2")
+    compare(stage1, image_text, "stage1-vs-image-text")
+    compare(image1, image2, "image1-vs-image2")
     # Read before the scratch tree is removed: the summary line names the bytes
     # it compared, and a digest taken after the files are gone is a guess.
     stage1_digest = digest(stage1)
@@ -202,15 +246,19 @@ def main() -> int:
     c_format = "INIMBC" if c_head.startswith(b"INIMBC") else "unknown"
     first_line = read_text(stage1).splitlines()[0] if os.path.getsize(stage1) else ""
     bootstrap_format = first_line if first_line.strip() else "unknown"
+    with open(image1, "rb") as fh:
+        image_head = fh.read(7)
+    image_format = "INIMBC" if image_head.startswith(b"INIMBC") else "unknown"
     print(
         f"artifact-format: c={c_format} {os.path.getsize(compiled)} bytes, "
-        f"bootstrap={bootstrap_format} {os.path.getsize(stage1)} bytes"
+        f"bootstrap={bootstrap_format} {os.path.getsize(stage1)} bytes, "
+        f"bootstrap-image={image_format} {os.path.getsize(image1)} bytes"
     )
 
     if args.keep:
         print(f"dec-selfcompile: scratch kept at {scratch}")
     else:
-        for path in (stage1, stage1_again, stage2, compiled):
+        for path in (stage1, stage1_again, stage2, compiled, image1, image2, image_text):
             try:
                 os.unlink(path)
             except OSError:
