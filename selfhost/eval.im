@@ -377,10 +377,10 @@ func call_builtin(name, args) {
     if name == "str" { return dec_str_args(args) }
     if name == "list" { return dec_list_args(args) }
     if name == "push" {
-        push(args[0], args[1])
-        return nil
+        # C push 读栈顶两个实参; 纯脚本 helper 只改数组对象并返回 1.
+        return dec_push_args(args)
     }
-    if name == "type" { return args[0].type }
+    if name == "type" { return dec_type_args(args) }
     if name == "has" { return dec_has_args(args) }
     if name == "int" { return int(args[0]) }
     if name == "float" { return float(args[0]) }
@@ -457,9 +457,10 @@ func call_builtin(name, args) {
     if name == "err" { return dec_err_args(args) }
     if name == "is_ok" { return dec_is_ok_args(args) }
     if name == "result_value" { return dec_result_value_args(args) }
+    if name == "result_error" { return dec_result_error_args(args) }
+    if name == "round" { return dec_round_args(args) }
     return nil
 }
-
 # ---------- 多文件 import(模拟宿主:展开时递归加载并去重) ----------
 func dir_of(path) {
     n = len(path)
@@ -470,7 +471,6 @@ func dir_of(path) {
     if i < 0 { return "" }
     return substr(path, 0, i + 1)
 }
-
 func join_path(dir, rel) {
     if dir == "" { return rel }
     return dir + rel
@@ -1238,4 +1238,100 @@ func dec_str_args(args) {
     n = len(args)
     if n < 1 { return nil }
     return dec_str_impl(args[n - 1])
+}
+
+# ---------- 第②步: 纯逻辑内建(push/type/result_error/round) ----------
+func dec_push_impl(arr, item) {
+    if arr.type == "array" {
+        arr[len(arr)] = item
+    }
+    return 1
+}
+
+func dec_push_args(args) {
+    n = len(args)
+    if n < 2 { return nil }
+    return dec_push_impl(args[n - 2], args[n - 1])
+}
+
+func dec_type_impl(v) {
+    k = value_kind(v)
+    if k == "nil" { return nil }
+    if k == "function" { return "unknown" }
+    return k
+}
+
+func dec_type_args(args) {
+    n = len(args)
+    if n < 1 { return nil }
+    return dec_type_impl(args[n - 1])
+}
+
+func dec_result_error_impl(v) {
+    if v.type != "dict" { return nil }
+    flag = v["ok"]
+    if flag.type == "bool" {
+        if flag { return nil }
+    }
+    return v["error"]
+}
+
+func dec_result_error_args(args) {
+    n = len(args)
+    if n < 1 { return nil }
+    return dec_result_error_impl(args[n - 1])
+}
+
+func dec_round_y_impl(y) {
+    if y >= 4503599627370496.0 or y <= -4503599627370496.0 { return y }
+    t = int(y)
+    fr = y - t
+    ry = t + 0.0
+    if fr >= 0.5 {
+        ry = t + 1
+    } elif fr <= -0.5 {
+        ry = t - 1
+    }
+    if ry == 0 {
+        if y < 0 or fmt_float17(y) == "-0" { ry = -0.0 }
+    }
+    return ry
+}
+
+func dec_round_impl(x, d) {
+    if x.type != "int" and x.type != "float" { return nil }
+    digits = 0
+    if d.type == "int" {
+        digits = d % 4294967296
+        if digits < 0 { digits = digits + 4294967296 }
+        if digits >= 2147483648 { digits = digits - 4294967296 }
+    } elif d.type == "float" {
+        if d >= 2147483648.0 or d <= -2147483649.0 {
+            digits = -12
+        } else {
+            digits = int(d)
+        }
+    }
+    if digits > 12 { digits = 12 }
+    if digits < -12 { digits = -12 }
+    xv = float(x)
+    if xv != xv { return xv }
+    scale = 1.0
+    count = digits
+    if count < 0 { count = -count }
+    i = 0
+    while i < count {
+        scale = scale * 10.0
+        i = i + 1
+    }
+    if digits >= 0 { y = xv * scale } else { y = xv / scale }
+    ry = dec_round_y_impl(y)
+    if digits >= 0 { return ry / scale }
+    return ry * scale
+}
+
+func dec_round_args(args) {
+    n = len(args)
+    if n < 2 { return nil }
+    return dec_round_impl(args[n - 2], args[n - 1])
 }

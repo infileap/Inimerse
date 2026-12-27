@@ -368,6 +368,72 @@ RESULT_VALUE_CASES = [
     ("dict-ok-nil", '{"ok": true, "value": nil}'),
 ]
 
+RESULT_ERROR_CASES = [
+    ("nil", "nil"),
+    ("int", "5"),
+    ("str", '"x"'),
+    ("bool", "true"),
+    ("dict-ok", '{"ok": true, "value": 7}'),
+    ("dict-fail", '{"ok": false, "error": "bad"}'),
+    ("dict-fail-missing", '{"ok": false}'),
+    ("dict-ok-int", '{"ok": 1, "error": "e"}'),
+    ("dict-missing-ok", '{"error": "e"}'),
+    ("dict-ok-false-value", '{"ok": false, "value": 7}'),
+]
+
+PUSH_CASES = [
+    ("array-extend", "[1, 2]", "ca, 3", "sa, 3"),
+    ("empty", "[]", "ca, 7", "sa, 7"),
+    ("nil-elem", "[1]", "ca, nil", "sa, nil"),
+    ("nested-elem", "[]", "ca, [4]", "sa, [4]"),
+    ("extra-left", "[4]", "9, ca, 7", "sa, 7"),
+    ("extra-right", "[4]", "ca, 7, 9", "7, 9"),
+    ("dict", '{"a": 1}', "ca, 5", "sa, 5"),
+    ("string", '"x"', "ca, 5", "sa, 5"),
+    ("nil", "nil", "ca, 5", "sa, 5"),
+    ("int", "7", "ca, 5", "sa, 5"),
+]
+
+ROUND_CASES = [
+    ("int", "5, 0"),
+    ("int-negdigits", "5, -2"),
+    ("float-two", "1.2345, 2"),
+    ("half-pos", "2.5, 0"),
+    ("half-neg", "-2.5, 0"),
+    ("negzero", "-0.4, 0"),
+    ("negzero-two", "-0.0004, 2"),
+    ("digits-12", "1.5, 12"),
+    ("digits-neg12", "1.5, -12"),
+    ("digits-big-int", "1.5, 5000000000"),
+    ("digits-big-negint", "1.5, -5000000000"),
+    ("digits-intmax", "1.5, 2147483647"),
+    ("digits-intmin", "1.5, -2147483648"),
+    ("digits-float-max", "1.5, 2147483647.0"),
+    ("digits-float-over", "1.5, 2147483648.0"),
+    ("digits-float-neg", "1.5, -2147483649.0"),
+    ("digits-bool", "1.55, true"),
+    ("digits-nil", "1.5, nil"),
+    ("digits-str", '1.5, "x"'),
+    ("bad-x", '"x", 2'),
+    ("nil-x", "nil, 2"),
+    ("nan", "sqrt(-1), 2"),
+    ("inf", "1.0 / 0.0, 2"),
+]
+
+TYPE_CASES = [
+    ("nil", "v = nil"),
+    ("bool-true", "v = true"),
+    ("bool-false", "v = false"),
+    ("int", "v = 7"),
+    ("float", "v = 1.5"),
+    ("string", 'v = "x"'),
+    ("array", "v = [1, 2]"),
+    ("dict", 'v = {"a": 1}'),
+    ("set-small", "v = 1, 2, 3"),
+    ("set-range", "v = Z[1~4]"),
+    ("function", "v = () -> 42"),
+]
+
 # str-format inputs.  Top-level str uses %lld for ints and %.17g for floats;
 # containers go through value_to_string (6-digit float format, depth-limited
 # expansion, 255-byte nested strings, 127-byte dict keys, 1024-byte output).
@@ -856,6 +922,30 @@ say "LT7|" + str(list({"a": 1}) == nil)
 say "LT8|" + str(list(nil) == nil)
 say "LT9|" + str(list([1, 2], 7) == nil)
 say "LT10|" + str(list(7, [3, 4])[1] == 4)
+pa = [1, 2]
+pr = push(pa, 3)
+say "P1|" + str(pr == 1 and pa[2] == 3)
+pb = [4]
+pr = push(9, pb, 7)
+say "P2|" + str(pr == 1 and pb[1] == 7)
+say "P3|" + str(push(5, 6) == 1)
+say "P4|" + str(push("x", 1) == 1)
+pnc = {"a": 1}
+pnr = push(pnc, 5)
+say "P5|" + str(pnr == 1 and pnc["a"] == 1)
+say "RE1|" + str(result_error({"ok": false, "error": "bad"}) == "bad")
+say "RE2|" + str(result_error({"ok": true, "value": 7}) == nil)
+say "RE3|" + str(result_error(1, {"ok": false, "error": "top"}) == "top")
+say "RE4|" + str(result_error(5) == nil)
+say "RE5|" + str(result_error({"ok": 1, "error": "e"}) == "e")
+say "RND1|" + str(round(1.2345, 2) == 1.23)
+say "RND2|" + str(round(2.5, 0) == 3)
+say "RND3|" + str(round(-2.5, 0) == -3)
+say "RND4|" + str(str(round(-0.4, 0)) == "-0")
+say "RND5|" + str(round(12345.0, -2) == 12300)
+say "RND6|" + str(round(1.5, 2147483648.0) == 0)
+say "RND7|" + str(round(9, 2.5, 0) == 3)
+say "RND8|" + str(round("x", 2) == nil)
 '''
 
 ROUTE_EXPECTED = [
@@ -906,6 +996,10 @@ ROUTE_EXPECTED = [
     "ST16|true", "ST17|true", "ST18|true", "ST19|true", "ST20|true",
     "LT1|true", "LT2|true", "LT3|true", "LT4|true", "LT5|true",
     "LT6|true", "LT7|true", "LT8|true", "LT9|true", "LT10|true",
+    "P1|true", "P2|true", "P3|true", "P4|true", "P5|true",
+    "RE1|true", "RE2|true", "RE3|true", "RE4|true", "RE5|true",
+    "RND1|true", "RND2|true", "RND3|true", "RND4|true",
+    "RND5|true", "RND6|true", "RND7|true", "RND8|true",
 ]
 
 # C-only public str/list coverage for values the selfhost target route cannot
@@ -927,6 +1021,25 @@ say "SR9|" + str(str(Z[1~4]) == "set(Z interval)")
 SET_ROUTE_EXPECTED = [
     "SR1|true", "SR2|true", "SR3|true", "SR4|true", "SR5|true",
     "SR6|true", "SR7|true", "SR8|true", "SR9|true",
+]
+
+# The C frontend lexes `type` as a keyword and rejects `type(...)`, so the
+# public call form can only be routed through the selfhost target.  The C side
+# of the contract is pinned by TYPE_CASES against `.type`.
+TYPE_ROUTE_PROGRAM = r"""
+say "TY1|" + str(type(1) == "int")
+say "TY2|" + str(type(nil) == nil)
+say "TY3|" + str(type([1]) == "array")
+say "TY4|" + str(type(1.5) == "float")
+say "TY5|" + str(type("x") == "string")
+say "TY6|" + str(type({"a": 1}) == "dict")
+say "TY7|" + str(type(1, "x") == "string")
+say "TY8|" + str(type(1, nil) == nil)
+"""
+
+TYPE_ROUTE_EXPECTED = [
+    "TY1|true", "TY2|true", "TY3|true", "TY4|true",
+    "TY5|true", "TY6|true", "TY7|true", "TY8|true",
 ]
 
 BANNER = re.compile(r"^\[(mod|infiverse|verse_dist)")
@@ -1290,6 +1403,96 @@ set_inf = Z
     return rows, rc, parse_errors(got)
 
 
+def candidate_fn_matrix(push_body, round_body, result_error_body, type_body,
+                        workdir, interp):
+    """Compare push/round/result_error/type helpers with C builtins."""
+    rows = {"PUSH": {}, "ROUND": {}, "RESERR": {}, "TYPE": {}}
+    lines = []
+    for label, init, cargs, sargs in PUSH_CASES:
+        lines.extend([
+            "ca = " + init,
+            "sa = " + init,
+            "try {",
+            "    cr = push(%s)" % cargs,
+            "} catch (e) {",
+            '    cr = "E:" + str(e)',
+            "}",
+            "try {",
+            "    sr = script_push_impl(%s)" % sargs,
+            "} catch (e) {",
+            '    sr = "E:" + str(e)',
+            "}",
+            'cs = str(cr) + ":" + cr.type + "@" + str(ca) + ":" + ca.type',
+            'ss = str(sr) + ":" + sr.type + "@" + str(sa) + ":" + sa.type',
+            'same = "NE"',
+            'if cs == ss { same = "EQ" }',
+            'say "PUSH|%s|" + cs + "|" + ss + "|" + same' % label,
+        ])
+    for label, args in ROUND_CASES:
+        lines.extend([
+            "try {",
+            "    cr = round(%s)" % args,
+            "} catch (e) {",
+            '    cr = "E:" + str(e)',
+            "}",
+            "try {",
+            "    sr = script_round_impl(%s)" % args,
+            "} catch (e) {",
+            '    sr = "E:" + str(e)',
+            "}",
+            'cs = str(cr) + ":" + cr.type',
+            'ss = str(sr) + ":" + sr.type',
+            'same = "NE"',
+            'if cs == ss { same = "EQ" }',
+            'say "ROUND|%s|" + cs + "|" + ss + "|" + same' % label,
+        ])
+    for label, expr in RESULT_ERROR_CASES:
+        lines.extend([
+            "try {",
+            "    cr = result_error(%s)" % expr,
+            "} catch (e) {",
+            '    cr = "E:" + str(e)',
+            "}",
+            "try {",
+            "    sr = script_result_error_impl(%s)" % expr,
+            "} catch (e) {",
+            '    sr = "E:" + str(e)',
+            "}",
+            'cs = str(cr) + ":" + cr.type',
+            'ss = str(sr) + ":" + sr.type',
+            'same = "NE"',
+            'if cs == ss { same = "EQ" }',
+            'say "RESERR|%s|" + cs + "|" + ss + "|" + same' % label,
+        ])
+    for label, init in TYPE_CASES:
+        lines.extend([
+            init,
+            "try {",
+            "    cr = v.type",
+            "} catch (e) {",
+            '    cr = "E:" + str(e)',
+            "}",
+            "try {",
+            "    sr = script_type_impl(v)",
+            "} catch (e) {",
+            '    sr = "E:" + str(e)',
+            "}",
+            'cs = str(cr) + ":" + cr.type',
+            'ss = str(sr) + ":" + sr.type',
+            'same = "NE"',
+            'if cs == ss { same = "EQ" }',
+            'say "TYPE|%s|" + cs + "|" + ss + "|" + same' % label,
+        ])
+    prog = "\n".join((push_body, round_body, result_error_body, type_body)) + \
+        "\n" + "\n".join(lines) + "\n"
+    got, rc = run_program(interp, prog, workdir)
+    for line in got:
+        parts = line.split("|")
+        if len(parts) == 5 and parts[0] in rows:
+            rows[parts[0]][parts[1]] = (parts[2], parts[3], parts[4])
+    return rows, rc, parse_errors(got)
+
+
 def join_fn_matrix(join_body, workdir, interp):
     """Compare the script join helper with C join on the same arguments."""
     rows = {}
@@ -1640,6 +1843,16 @@ def main():
                         "dec_is_ok_impl", "script_is_ok_impl")
     result_value_body = rename(slice_func(eval_src, "dec_result_value_impl"),
                                "dec_result_value_impl", "script_result_value_impl")
+    result_error_body = rename(slice_func(eval_src, "dec_result_error_impl"),
+                               "dec_result_error_impl", "script_result_error_impl")
+    push_body = rename(slice_func(eval_src, "dec_push_impl"),
+                       "dec_push_impl", "script_push_impl")
+    round_body = "\n".join(
+        slice_func(eval_src, n) for n in ("dec_round_y_impl", "dec_round_impl"))
+    round_body = rename(round_body, "dec_round_impl", "script_round_impl")
+    round_body = rename(round_body, "dec_round_y_impl", "script_round_y_impl")
+    type_body = rename(slice_func(eval_src, "dec_type_impl"),
+                       "dec_type_impl", "script_type_impl")
     join_body = "\n".join(
         slice_func(eval_src, n) for n in
         ("dec_join_float_impl", "dec_join_vts_impl",
@@ -1699,6 +1912,11 @@ def main():
             sum_body, ok_body, err_body, is_ok_body, result_value_body,
             tmp, args.interp)
 
+        # 3b6b) push/round/result_error/type: helper vs C builtin, same VM
+        candrows, candrc, canderr = candidate_fn_matrix(
+            push_body, round_body, result_error_body, type_body,
+            tmp, args.interp)
+
         # 3b7) join: helper vs C builtin, same VM
         jrows, jrc, jerr = join_fn_matrix(join_body, tmp, args.interp)
 
@@ -1728,6 +1946,14 @@ def main():
             filename="route_probe.im")
         route_ok = (c_route_rc == 0 and s_route_rc == 0
                     and c_route == ROUTE_EXPECTED and s_route == ROUTE_EXPECTED)
+
+        # 4a) type uses a keyword on the C front, so only the selfhost target
+        # can route the public call form `type(...)`.
+        type_route, type_route_rc = run_program(
+            args.interp, TYPE_ROUTE_PROGRAM, tmp, entry=main_path,
+            filename="type_route_probe.im")
+        type_route_ok = (type_route_rc == 0
+                         and type_route == TYPE_ROUTE_EXPECTED)
 
         # 4b) entity_get/entity_set through both fronts on dicts and invalid
         # values, using the real builtin names
@@ -1847,6 +2073,18 @@ def main():
             print("    %-12s C=%r S=%r" % (k, cells[k][0], cells[k][1]))
     if slerr:
         print("    sum/result probe errors: %s" % slerr[0])
+    candverdicts = {}
+    for kind in ("PUSH", "ROUND", "RESERR", "TYPE"):
+        cells = candrows.get(kind) or {}
+        differ = [k for k, v in cells.items() if v[2] != "EQ"]
+        eq = len(cells) - len(differ)
+        candverdicts[kind] = "differs" if differ else ("agrees" if cells else "no-cells")
+        print("helper-vs-C %-5s                 : cases=%d equal=%d differ=%d  %s"
+              % (kind, len(cells), eq, len(differ), candverdicts[kind]))
+        for k in differ:
+            print("    %-12s C=%r S=%r" % (k, cells[k][0], cells[k][1]))
+    if canderr:
+        print("    candidate probe errors: %s" % canderr[0])
     jverdicts = {}
     cells = jrows or {}
     differ = [k for k, v in cells.items() if v[2] != "EQ"]
@@ -1889,6 +2127,10 @@ def main():
     if not route_ok:
         print("    C  rc=%s lines=%r" % (c_route_rc, c_route))
         print("    SH rc=%s lines=%r" % (s_route_rc, s_route))
+    print("selfhost-only type route               : cases=%d  %s"
+          % (len(TYPE_ROUTE_EXPECTED), "agrees" if type_route_ok else "differs"))
+    if not type_route_ok:
+        print("    type route rc=%s lines=%r" % (type_route_rc, type_route))
 
     everdicts = {}
     for kind in ("EGET", "ESET"):
@@ -1921,6 +2163,7 @@ def main():
           "bit_and=%s bit_or=%s bit_xor=%s bit_not=%s shl=%s shr=%s "
           "sum=%s ok=%s err=%s is_ok=%s result_value=%s "
           "join=%s strfmt=%s list=%s set_route=%s "
+          "push=%s round=%s result_error=%s type=%s type_route=%s "
           "entity_dict_get=%s entity_dict_set=%s entity_route=%s entity_native=%s"
           % (args.ref, "yes" if loadable else "no", verdicts.get("STR"), verdicts.get("BOOL"),
              sverdicts.get("TRIM"), sverdicts.get("UPPER"), sverdicts.get("LOWER"),
@@ -1939,6 +2182,9 @@ def main():
              jverdicts.get("JOIN"),
              strverdicts.get("STRFMT"), listverdicts.get("LIST"),
              "agrees" if set_route_ok else "differs",
+             candverdicts.get("PUSH"), candverdicts.get("ROUND"),
+             candverdicts.get("RESERR"), candverdicts.get("TYPE"),
+             "agrees" if type_route_ok else "differs",
              everdicts.get("EGET"), everdicts.get("ESET"),
              "agrees" if ent_route_ok else "differs",
              "agrees" if ent_native_ok else "differs"))
@@ -1972,6 +2218,13 @@ def main():
     print("  pins the public str/list results on sets.  Zero-argument str/list is unpinned.")
     print("  The selfhost target parser loses the sign of a -0.0 literal; STRFMT covers -0.0")
     print("  under the C front, while the paired route does not pin negative zero.")
+    print("  push/round/result_error matrix rows pin helper top-N calls vs the C builtin;")
+    print("  route rows pin the public wrapper (extra arguments and array mutation).")
+    print("  Calls with fewer arguments than the C builtin requires are unpinned.")
+    print("  The C frontend lexes `type` as a keyword and rejects `type(...)`, so TYPE_CASES")
+    print("  compares the script helper with C `.type` (set/function included) and")
+    print("  TYPE_ROUTE pins the public call form on the selfhost target only.")
+    print("  round NaN/inf and type set/function cases are matrix-only.")
     return 0
 
 
