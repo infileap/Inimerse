@@ -53,6 +53,8 @@ OP_THREAD_STATE = 41
 OP_LOCK = 42
 OP_SEND = 43
 OP_RECV = 44
+OP_TRY_START = 57
+OP_TRY_END = 58
 OP_THROW = 59
 OP_YIELD = 63
 OP_IN = 53
@@ -62,10 +64,13 @@ g_globals = {}
 g_funcs = []
     g_func_idx = {}
     g_gdecl = []
-    mctx = {"code": [], "strings": [], "floats": [], "locs": {}, "next_reg": 1, "local_peak": 1, "is_func": false}
+    mctx = {"code": [], "strings": [], "floats": [], "tries": [], "locs": {}, "next_reg": 1, "local_peak": 1, "is_func": false}
 g_gdecl = []
 g_breaks = []
 g_conts = []
+g_finally_stack = []
+g_finally_depth = 0
+g_compiling_finally = 0
 g_tc = 0
 g_tc = 0
 g_loaded = []
@@ -155,6 +160,19 @@ func temp_local(ctx) {
 
 func emit(ctx, op, r1, r2, r3) {
     push(ctx["code"], [op, r1, r2, r3])
+}
+
+func add_try(ctx, s_off, e_off, c_off, var_idx, ign) {
+    # [start,end,catch,var,ignore] -- same five fields TryEntry carries.
+    # ignore is the bare-try flag (no catch clause: exception is swallowed
+    # and recorded by the VM instead of being bound).
+    push(ctx["tries"], [s_off, e_off, c_off, var_idx, ign])
+}
+
+func protect_reg(ctx, r) {
+    if r + 1 > ctx["local_peak"] {
+        ctx["local_peak"] = r + 1
+    }
 }
 
 func add_str(ctx, s) {
@@ -424,6 +442,29 @@ func compile_expr(ctx, e) {
     emit(ctx, OP_LOAD_GLOBAL, r, global_idx("__nil__"), 0)
     return r
 }
+func compile_active_finally(ctx) {
+    # C 的 compile_active_finally: return 之前把当前活动 finally 内联一遍,
+    # 从内到外。编译某个 finally 体时把 g_finally_depth 降到它自己的下标,
+    # 这样 finally 里的 return 不会把自己再内联一次。
+    global g_finally_stack, g_finally_depth, g_compiling_finally
+    saved_compiling = g_compiling_finally
+    saved_depth = g_finally_depth
+    g_compiling_finally = 1
+    i = saved_depth - 1
+    while i >= 0 {
+        g_finally_depth = i
+        body = g_finally_stack[i]
+        j = 0
+        while j < len(body) {
+            compile_stmt(ctx, body[j])
+            j = j + 1
+        }
+        i = i - 1
+    }
+    g_finally_depth = saved_depth
+    g_compiling_finally = saved_compiling
+}
+
 # ---------- 语句 ----------
 func compile_index_set_chain(ctx, target, last_idx_expr, value) {
     idxs = []
@@ -457,6 +498,7 @@ func compile_index_set_chain(ctx, target, last_idx_expr, value) {
 }
 func compile_stmt(ctx, s) {
     global g_breaks, g_conts, g_tc, g_consts
+    global g_finally_stack, g_finally_depth
     t = s["t"]
     if t == "case" { return compile_case(ctx, s) }
     if (t == "assign" and s["v"]["t"] != "nodef" and const_assign_allowed(ctx, s["n"])) or t == "const" {
@@ -494,6 +536,56 @@ func compile_stmt(ctx, s) {
     if t == "say" or t == "throw" {
         v = compile_expr(ctx, s["v"])
         if t == "say" { emit(ctx, OP_SAY, v, 0, 0) } else { emit(ctx, OP_THROW, v, 0, 0) }
+        release_temps(ctx)
+        return
+    }
+    if t == "try" {
+        # 与 C 编译器 STMT_TRY 同形:TRY_START 包住 try 体,TRY_END 后一条
+        # JUMP 跳过 catch,handler 紧跟在 catch_off,C 之后是 finally。
+        # 计数也跟着 C 的 handlerCount/finallyCount:空 catch 块仍算没有 handler,
+        # 空 finally 块仍算没有 finally。
+        var_idx = -1
+        if s["v"] != "" {
+            var_idx = global_idx(s["v"])
+        }
+        finally_error_idx = -1
+        if len(s["h"]) == 0 and len(s["f"]) > 0 {
+            finally_error_idx = global_idx("__inimerse_finally_error")
+            var_idx = finally_error_idx
+        }
+        tstart = len(ctx["code"])
+        emit(ctx, OP_TRY_START, 0, var_idx, 0)
+        push(g_finally_stack, s["f"])
+        g_finally_depth = g_finally_depth + 1
+        for st in s["b"] {
+            compile_stmt(ctx, st)
+        }
+        tend = len(ctx["code"])
+        emit(ctx, OP_TRY_END, 0, 0, 0)
+        tjo = len(ctx["code"])
+        emit(ctx, OP_JUMP, 0, 0, 0)
+        tcatch = len(ctx["code"])
+        for st in s["h"] {
+            compile_stmt(ctx, st)
+        }
+        g_finally_depth = g_finally_depth - 1
+        pop(g_finally_stack)
+        ctx["code"][tjo][2] = len(ctx["code"])
+        for st in s["f"] {
+            compile_stmt(ctx, st)
+        }
+        if finally_error_idx >= 0 {
+            rethrow = alloc_reg(ctx)
+            emit(ctx, OP_LOAD_GLOBAL, rethrow, finally_error_idx, 0)
+            emit(ctx, OP_THROW, rethrow, 0, 0)
+            # 正常完成要跳过重抛,只留下异常路径进 finally 后再重抛。
+            ctx["code"][tjo][2] = len(ctx["code"])
+        }
+        if len(s["h"]) == 0 {
+            add_try(ctx, tstart, tend, tcatch, var_idx, 1)
+        } else {
+            add_try(ctx, tstart, tend, tcatch, var_idx, 0)
+        }
         release_temps(ctx)
         return
     }
@@ -692,9 +784,12 @@ func compile_stmt(ctx, s) {
     }
     if t == "return" {
         if s["v"]["t"] == "nil" {
+            compile_active_finally(ctx)
             emit(ctx, OP_RETURN, 0, 0, 0)
         } else {
             r = compile_expr(ctx, s["v"])
+            protect_reg(ctx, r)
+            compile_active_finally(ctx)
             emit(ctx, OP_RETURN, r, 0, 0)
         }
         release_temps(ctx)
@@ -708,7 +803,7 @@ func compile_stmt(ctx, s) {
         }
         return
     }
-    if t == "continue" {
+    if t == "continue" {  # jump past the increment, then return
         pos = len(ctx["code"])
         emit(ctx, OP_JUMP, pos, 0, 0)
         if len(g_conts) > 0 {
@@ -916,6 +1011,7 @@ func compile_stmt(ctx, s) {
 # ---------- 程序编译 ----------
 func compile_program(stmts) {
     global g_funcs, g_func_idx, g_gdecl, g_threads, g_thread_idx, g_consts
+    global g_finally_stack, g_finally_depth, g_compiling_finally
     g_funcs = []
     g_func_idx = {}
     g_threads = []
@@ -934,14 +1030,20 @@ func compile_program(stmts) {
     }
     g_gdecl = []
     g_consts = []
-    mctx = {"code": [], "strings": [], "floats": [], "locs": {}, "next_reg": 1, "local_peak": 1, "is_func": false}
+    g_finally_stack = []
+    g_finally_depth = 0
+    g_compiling_finally = 0
+    mctx = {"code": [], "strings": [], "floats": [], "tries": [], "locs": {}, "next_reg": 1, "local_peak": 1, "is_func": false}
     for s in stmts {
         compile_stmt(mctx, s)
     }
     emit(mctx, OP_HALT, 0, 0, 0)
     for f in g_funcs {
         g_gdecl = []
-        fctx = {"code": [], "strings": [], "floats": [], "locs": {}, "next_reg": 1, "local_peak": 1, "is_func": true}
+        g_finally_stack = []
+        g_finally_depth = 0
+        g_compiling_finally = 0
+        fctx = {"code": [], "strings": [], "floats": [], "tries": [], "locs": {}, "next_reg": 1, "local_peak": 1, "is_func": true}
         for i in range(0, len(f["p"])) {
             alloc_local(fctx, f["p"][i])
         }
@@ -955,10 +1057,14 @@ func compile_program(stmts) {
         f["code"] = fctx["code"]
         f["strings"] = fctx["strings"]
         f["floats"] = fctx["floats"]
+        f["tries"] = fctx["tries"]
     }
     for th in g_threads {
         g_gdecl = []
-        tctx = {"code": [], "strings": [], "floats": [], "locs": {}, "next_reg": 1, "local_peak": 1, "is_func": true}
+        g_finally_stack = []
+        g_finally_depth = 0
+        g_compiling_finally = 0
+        tctx = {"code": [], "strings": [], "floats": [], "tries": [], "locs": {}, "next_reg": 1, "local_peak": 1, "is_func": true}
         for i in range(0, len(th["p"])) {
             alloc_local(tctx, th["p"][i])
         }
@@ -969,8 +1075,9 @@ func compile_program(stmts) {
         th["code"] = tctx["code"]
         th["strings"] = tctx["strings"]
         th["floats"] = tctx["floats"]
+        th["tries"] = tctx["tries"]
     }
-    return {"code": mctx["code"], "strings": mctx["strings"], "floats": mctx["floats"], "funcs": g_funcs, "threads": g_threads}
+    return {"code": mctx["code"], "strings": mctx["strings"], "floats": mctx["floats"], "tries": mctx["tries"], "funcs": g_funcs, "threads": g_threads}
 }
 
 # ---------- 产物序列化（--emit） ----------
@@ -979,8 +1086,10 @@ func compile_program(stmts) {
 # 这里把 compile_program 的返回值写成一份确定的文本：同一棵树、同一次编译，
 # 两次运行逐字节相同；不同树之间的差异因此可以被 diff 看见。
 # 格式（v1）：首行 dec-artifact v1；main/func/thread 各一段，段首行给三个长度，
-# 之后是池条目（`<seg> s <i> "<escaped>"`、`<seg> f <i> <repr>`）与指令
-# （`<seg> m <op,r1,r2,r3>`）。段的顺序 = 产物里的顺序，不排序。
+# 之后是池条目（`<seg> s <i> "<escaped>"`、`<seg> f <i> <repr>`）、指令
+# （`<seg> m <op,r1,r2,r3>`）与 try 表条目（`<seg> t <start,end,catch,var>`，
+# 只在非空时出现；ignore 是运行期字段，和 INIMBC 一样不落盘）。
+# 段的顺序 = 产物里的顺序，不排序。
 
 func esc_pool_str(s) {
     bs = chr(92)
@@ -1034,6 +1143,17 @@ func emit_code(out, seg, code) {
     }
 }
 
+func emit_tries(out, seg, tries) {
+    # INIMBC 的 try 条目只落 4 个字段，ignore 是运行期字段（读侧按 0 补）；
+    # 文本产物写同样 4 个，保持与镜像同信息量。
+    i = 0
+    while i < len(tries) {
+        tr = tries[i]
+        push(out, seg + " t " + str(tr[0]) + "," + str(tr[1]) + "," + str(tr[2]) + "," + str(tr[3]))
+        i = i + 1
+    }
+}
+
 func seg_header(seg, name, arity, d) {
     if seg == "main" {
         h = "main"
@@ -1049,15 +1169,18 @@ func render_artifact(d) {
     push(out, seg_header("main", "", 0, d))
     emit_pools(out, "main", d["strings"], d["floats"])
     emit_code(out, "main", d["code"])
+    emit_tries(out, "main", d["tries"])
     for f in d["funcs"] {
         push(out, seg_header("func", f["n"], f["a"], f))
         emit_pools(out, "func", f["strings"], f["floats"])
         emit_code(out, "func", f["code"])
+        emit_tries(out, "func", f["tries"])
     }
     for th in d["threads"] {
         push(out, seg_header("thread", th["n"], th["a"], th))
         emit_pools(out, "thread", th["strings"], th["floats"])
         emit_code(out, "thread", th["code"])
+        emit_tries(out, "thread", th["tries"])
     }
     return join(out, "\n") + "\n"
 }
@@ -1128,7 +1251,14 @@ func push_segment(out, d) {
         push_le32(out, th["a"])
         push_nt_str(out, th["n"])
     }
-    push_le32(out, 0)
+    # try 表与全局名表各一个计数；全局名表在自举产物里始终为空。
+    push_le32(out, len(d["tries"]))
+    for tr in d["tries"] {
+        push_le32(out, tr[0])
+        push_le32(out, tr[1])
+        push_le32(out, tr[2])
+        push_le32(out, tr[3])
+    }
     push_le32(out, 0)
 }
 

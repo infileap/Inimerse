@@ -105,6 +105,11 @@ PROBES = [
     ("case-else-guard", 'n = 7\ncase n {\n    1: { say "MARK=one" }\n    else | n > 5: { say "MARK=big" }\n    else: { say "MARK=other" }\n}\n', None),
     ("case-else-guard-fallthrough", 'n = 7\ncase n {\n    else | n > 10: { say "MARK=one" }\n    else: { say "MARK=other" }\n}\ncase n {\n    else | n > 10: { say "MARK=two" }\n    else | n > 5: { say "MARK=big" }\n    else: { say "MARK=last" }\n}\n', None),
     ("single-body", 'n = 0\nif true n = 1 else n = 2\nwhile n < 3 n = n + 1\nfor i in 0..2 n = n + i\nrepeat 2 n = n + 1\ndo n = n + 1 until n >= 6\nsay "MARK=" + str(n)\n', None),
+    ("try-catch-trigger", 'say "MARK=begin"\ntry {\n    say "body"\n    throw "boom"\n    say "never"\n} catch (e) {\n    say "catch=" + e\n} finally {\n    say "finally"\n}\nsay "MARK=end"\n', None),
+    ("try-catch-not-triggered", 'try {\n    say "body"\n} catch (e) {\n    say "bad"\n} finally {\n    say "finally"\n}\nsay "MARK=done"\n', None),
+    ("try-finally-return", 'func f() {\n    try {\n        say "try"\n        return 7\n    } finally {\n        say "finally"\n    }\n}\nsay "MARK=" + str(f())\n', None),
+    ("try-rethrow-order", 'try {\n    try {\n        throw "inner"\n    } finally {\n        say "inner-finally"\n    }\n} catch (e) {\n    say "caught=" + e\n} finally {\n    say "outer-finally"\n}\ntry {\n    try {\n        throw "a"\n    } catch (e) {\n        say "catch-a"\n        throw "b"\n    } finally {\n        say "not-run"\n    }\n} catch (e) {\n    say "outer2=" + e\n}\nsay "MARK=done"\n', None),
+    ("try-bare-swallow", 'try {\n    say "body"\n    throw "x"\n}\nsay "after"\ntry {\n    throw "y"\n} catch {\n    say "caught-no-var"\n}\nsay "MARK=done"\n', None),
 ]
 
 LIBX = 'func libx_value() {\n    return 41\n}\n'

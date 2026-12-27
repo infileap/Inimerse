@@ -20,7 +20,8 @@
 
 /* Rebuild a Bytecode from the dict shape the self-hosted compiler emits:
  * {"code": [[op,r1,r2,r3],...], "strings": [...], "floats": [...],
- *  "funcs": [{"n":..,"a":..,"code":..,"strings":..,"floats":..},...],
+ *  "tries": [[start,end,catch,var,ignore],...],
+ *  "funcs": [{"n":..,"a":..,"code":..,"strings":..,"floats":..,"tries":..},...],
  *  "threads": [ ... same as funcs ... ]} */
 static Bytecode *bc_from_data(VM *vm, Value data) {
     Bytecode *bc = calloc(1, sizeof(Bytecode));
@@ -102,6 +103,27 @@ static Bytecode *bc_from_data(VM *vm, Value data) {
             Value av2 = vm_dict_get(vm, f.ival - 1, &ak2);
             bc->thread_argc[bc->thread_count] = (av2.type == VAL_INT) ? av2.ival : 0;
             bc->thread_count++;
+        }
+    }
+    /* Exception table.  The VM looks entries up by start_off when it executes
+     * OP_TRY_START, so a compiled try without this table would parse and run
+     * but never catch.  Each entry is [start,end,catch,var,ignore]; ignore is
+     * the bare-try flag (no catch clause).  Older producers omit the key, in
+     * which case the bytecode simply has no handlers. */
+    key.sval = "tries";
+    Value tries = vm_dict_get(vm, data.ival - 1, &key);
+    if (tries.type == VAL_ARRAY) {
+        int n = vm_array_len(vm, tries.ival - 1);
+        for (int i = 0; i < n; i++) {
+            Value tr = vm_array_get(vm, tries.ival - 1, i);
+            if (tr.type != VAL_ARRAY) continue;
+            int m = vm_array_len(vm, tr.ival - 1);
+            int a[5] = { 0, 0, 0, -1, 0 };
+            for (int j = 0; j < m && j < 5; j++) {
+                Value x = vm_array_get(vm, tr.ival - 1, j);
+                if (x.type == VAL_INT) a[j] = (int)x.ival;
+            }
+            bytecode_add_try(bc, a[0], a[1], a[2], a[3], a[4]);
         }
     }
     return bc;
