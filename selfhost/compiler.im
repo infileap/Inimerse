@@ -457,10 +457,10 @@ func compile_index_set_chain(ctx, target, last_idx_expr, value) {
 }
 
 func compile_stmt(ctx, s) {
-    global g_breaks, g_conts, g_tc
+    global g_breaks, g_conts, g_tc, g_consts
     t = s["t"]
-    if t == "assign" and s["v"]["t"] != "nodef" {
-        name = s["n"]
+    if (t == "assign" and s["v"]["t"] != "nodef" and const_assign_allowed(ctx, s["n"])) or t == "const" {
+        name = const_arm(t, s["n"])
         v = compile_expr(ctx, s["v"])
         lr = lookup_local(ctx, name)
         if lr >= 0 {
@@ -871,7 +871,7 @@ func compile_stmt(ctx, s) {
 
 # ---------- 程序编译 ----------
 func compile_program(stmts) {
-    global g_funcs, g_func_idx, g_gdecl, g_threads, g_thread_idx
+    global g_funcs, g_func_idx, g_gdecl, g_threads, g_thread_idx, g_consts
     g_funcs = []
     g_func_idx = {}
     g_threads = []
@@ -889,6 +889,7 @@ func compile_program(stmts) {
         }
     }
     g_gdecl = []
+    g_consts = []
     mctx = {"code": [], "strings": [], "floats": [], "locs": {}, "next_reg": 1, "local_peak": 1, "is_func": false}
     for s in stmts {
         compile_stmt(mctx, s)
@@ -1205,4 +1206,20 @@ func compile_declared(ctx, obj) {
     r = alloc_reg(ctx)
     emit(ctx, OP_CALL_BUILTIN, r, add_str(ctx, "declared"), 2)
     return r
+}
+
+# ---------- const / final ----------
+g_consts = []
+func const_arm(t, name) {
+    if t == "const" {
+        push(g_consts, name)
+    }
+    return name
+}
+
+func const_assign_allowed(ctx, name) {
+    if not ctx["is_func"] and contains_str(g_consts, name) {
+        throw "Error: cannot assign to const/final '" + name + "'"
+    }
+    return true
 }

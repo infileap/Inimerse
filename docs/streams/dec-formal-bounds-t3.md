@@ -20,7 +20,7 @@ T3 的问题是：同一段源码过三个前端（C 前端、自举前端、将
 
 ## 2. 表从源码来，不从名字来
 
-表取自 `tools/dec_construct_matrix.py:36`（`PROBES` 那行）[obs: 13e14f9]：用 `ast` 解析该文件的语法树，再 `ast.literal_eval` 那个列表，**不 import 该模块**。
+表取自 `tools/dec_construct_matrix.py:37`（`PROBES` 那行）[obs: 13e14f9]：用 `ast` 解析该文件的语法树，再 `ast.literal_eval` 那个列表，**不 import 该模块**。
 理由不是洁癖：模块一旦被 import，它交出来的表与它文件里的表可以是两个东西；而「同一个构造」在不同树上必须是同一段程序。
 同名的 `LIBX` 一并取出，它的 sha 印在 `SOURCE` 行——探针 `import` 依赖它，漏了它就是拿两个不同的夹具比读数。
 
@@ -82,14 +82,14 @@ T3 的问题是：同一段源码过三个前端（C 前端、自举前端、将
 
 ```
 python3 tools/dec_construct_matrix.py --bin "$PWD/build/inimerse"
-→ dec-constructs: probes=42 same=41 differ=0 c-fails=0 sh-fails=0 expected-differ=1
+→ dec-constructs: probes=43 same=42 differ=0 c-fails=0 sh-fails=0 expected-differ=1
 ```
 
 ```
 python3 tools/z3bounds/extract_probe_table.py --bin "$PWD/build/inimerse" --dump /tmp/z3work/probe_scripts
 → VERDICTS|same=41|differ=1|c-fails=0|sh-fails=0|skip=0
-→ CASES|total=42|same=41|differ=1|from_source=tools/dec_construct_matrix.py:36
-→ EXPECT|total=42|same=41|differ=1|status=match|source=pinned-baseline|note=the baseline is a pinned reading,derived numbers above are measured
+→ CASES|total=43|same=42|differ=1|from_source=tools/dec_construct_matrix.py:37
+→ EXPECT|total=43|same=42|differ=1|status=match|source=pinned-baseline|note=the baseline is a pinned reading,derived numbers above are measured
 ```
 
-`tools/z3bounds/extract_probe_table.py` 的 `BASELINE` 已从 `30/28/2` 更新到 `30/30/0`，再随 `continue-loops`/`unless-else` 两个新探针更新为 `32/32/0`，再随 `type-decls` 更新为 `33/33/0`，再随 `for-range-sugar` 更新为 `34/34/0`，再随 `range-single-arg` 更新为 `35/35/0`，再随 `throw-uncaught` 更新为 `36/36/0`，再随 `yield-statement` 更新为 `37/37/0`，再随 `yield-in-loop`/`restart-thread` 更新为 `39/39/0`，再随 `member-meta` 更新为 `40/40/0`，再随 `compound-assign` 与 `member-meta-container-int` 更新为 `42/41/1`（`differ=1` 是 pinned expected-differ，`WHY` 记录 route-local 池槽边界，不是 unexplained）；同形差异再次出现成为 unexplained 的判据不变。§4 的两个 `differ` 及其逐字证据保留为树 `13e14f9` 上的历史读数；§5 描述的 pinned baseline 是本次更新前的值。§6 末尾所说「那 2 条 differ 的判定」已随两条语句形态落地，不再是待判项。
+`tools/z3bounds/extract_probe_table.py` 的 `BASELINE` 已从 `30/28/2` 更新到 `30/30/0`，再随 `continue-loops`/`unless-else` 两个新探针更新为 `32/32/0`，再随 `type-decls` 更新为 `33/33/0`，再随 `for-range-sugar` 更新为 `34/34/0`，再随 `range-single-arg` 更新为 `35/35/0`，再随 `throw-uncaught` 更新为 `36/36/0`，再随 `yield-statement` 更新为 `37/37/0`，再随 `yield-in-loop`/`restart-thread` 更新为 `39/39/0`，再随 `member-meta` 更新为 `40/40/0`，再随 `compound-assign` 与 `member-meta-container-int` 更新为 `42/41/1`，再随 `const-decl` 更新为 `43/42/1`（`differ=1` 是 pinned expected-differ，`WHY` 记录 route-local 池槽边界，不是 unexplained）；同形差异再次出现成为 unexplained 的判据不变。§4 的两个 `differ` 及其逐字证据保留为树 `13e14f9` 上的历史读数；§5 描述的 pinned baseline 是本次更新前的值。§6 末尾所说「那 2 条 differ 的判定」已随两条语句形态落地，不再是待判项。

@@ -546,6 +546,13 @@ func parse_stmt(p) {
         }
     }
 
+    if is_kw(t, "const") or is_kw(t, "final") {
+        adv(p)
+        name = expect_ident(p)
+        expect_op(p, "=")
+        return {"t": "const", "n": name, "v": parse_expr(p)}
+    }
+
     # 赋值 / 表达式语句
     e = parse_expr(p)
     if is_op(pk(p), "=") or is_op(pk(p), "+=") or is_op(pk(p), "-=") or is_op(pk(p), "*=") or is_op(pk(p), "/=") or is_op(pk(p), "++") or is_op(pk(p), "--") {
