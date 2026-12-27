@@ -416,7 +416,7 @@ func parse_stmt(p) {
         adv(p)
         return {"t": t["v"], "v": parse_expr(p)}
     }
-    if is_kw(t, "import") {
+    if is_kw(t, "import") or is_kw(t, "include") {
         adv(p)
         if pk(p)["k"] == "str" {
             path = pk(p)["v"]

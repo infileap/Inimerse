@@ -46,6 +46,7 @@ PROBES = [
     ("recursion", 'func fib(n) {\n    if n < 2 {\n        return n\n    }\n    return fib(n - 1) + fib(n - 2)\n}\nsay "MARK=" + str(fib(10))\n', None),
     ("global", 'global g_n\ng_n = 5\nfunc bump() {\n    g_n = g_n + 1\n}\nbump()\nsay "MARK=" + str(g_n)\n', None),
     ("import", 'import "libx.im"\nsay "MARK=" + str(libx_value())\n', None),
+    ("include-statement", 'include "libx.im"\nsay "MARK=" + str(libx_value())\n', None),
     ("stop-all", 'say "MARK=before"\nstop all\n', None),
     ("elif-chain", 'x = 3\nif x == 1 {\n    say "MARK=a"\n} elif x == 2 {\n    say "MARK=b"\n} elif x == 3 {\n    say "MARK=c"\n} else {\n    say "MARK=d"\n}\n', None),
     ("nested-dict-array", 'd = {"a": [1, {"b": 2}]}\nsay "MARK=" + str(d["a"][1]["b"])\n', None),
