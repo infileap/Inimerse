@@ -53,7 +53,7 @@ OP_THREAD_STATE = 41
 OP_LOCK = 42
 OP_SEND = 43
 OP_RECV = 44
-
+OP_THROW = 59
 
 # ---------- 编译状态 ----------
 g_globals = {}
@@ -491,9 +491,9 @@ func compile_stmt(ctx, s) {
         release_temps(ctx)
         return
     }
-    if t == "say" {
+    if t == "say" or t == "throw" {
         v = compile_expr(ctx, s["v"])
-        emit(ctx, OP_SAY, v, 0, 0)
+        if t == "say" { emit(ctx, OP_SAY, v, 0, 0) } else { emit(ctx, OP_THROW, v, 0, 0) }
         release_temps(ctx)
         return
     }

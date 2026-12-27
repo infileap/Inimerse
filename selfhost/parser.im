@@ -412,9 +412,9 @@ func parse_stmt(p) {
         adv(p)
         return {"t": "continue"}
     }
-    if is_kw(t, "say") {
+    if is_kw(t, "say") or is_kw(t, "throw") {
         adv(p)
-        return {"t": "say", "v": parse_expr(p)}
+        return {"t": t["v"], "v": parse_expr(p)}
     }
     if is_kw(t, "import") {
         adv(p)
