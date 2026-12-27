@@ -24,7 +24,7 @@ T3 的问题是：同一段源码过三个前端（C 前端、自举前端、将
 理由不是洁癖：模块一旦被 import，它交出来的表与它文件里的表可以是两个东西；而「同一个构造」在不同树上必须是同一段程序。
 同名的 `LIBX` 一并取出，它的 sha 印在 `SOURCE` 行——探针 `import` 依赖它，漏了它就是拿两个不同的夹具比读数。
 
-每个构造的源码正文另落盘 30 份并写 `manifest.json`，每行还带 `script_sha256`（正文 sha 前 8 位）：
+每个构造的源码正文另落盘一份（当前 90 份）并写 `manifest.json`，每行还带 `script_sha256`（正文 sha 前 8 位）：
 没有这个 sha，「同一个构造」只是同一个名字。
 
 ## 3. 读数（本页所有粘贴块产生于树 `13e14f9`，`src/`、`selfhost/` 与读数一致）
@@ -137,3 +137,23 @@ python3 tools/z3bounds/extract_probe_table.py --bin "$PWD/build/inimerse" --root
 `tools/z3bounds/extract_probe_table.py` 的 `BASELINE` 从 `78/75/3` 更新为 `80/77/3`。`selfhost-inimbc-float` 补上浮点池后重新实测自举定点：stage1 / stage1-rerun / stage2 / image-text `9d7cdf2595bee777ddf38372b1a82dacba8a8d7bd433192af7f6dee7de2ee822`（14903 行 / 258094 B），INIMBC 镜像 `d7200c415164eef3d9714a60c871393e3a28b3da392a9df17e5bbb536a723893`（6269 行 / 224575 B），C 前端生成的 INIMBC 镜像在 probe 的输出目录下实测 222394 B（合并后主树；隔离 worktree 同探针为 222442 B）；`image1 == image2`。C 前端 INIMBC 为每个被编译模块记录一条相对输出产物目录的路径，字节数因此随输出目录深度和源码 checkout 路径变化；本节此前版本测得的 222840/222831/222858/222867 B 属同一机制的不同树/目录读数，仅作历史记录，因此不把该字节数作为固定基线。
 
 边界：C 前端 `looks_like_interval` 在首个参数后只要前瞻中出现（含嵌套括号内）`~` 就按区间解析、`Z(...)` 内建集合名后紧跟 `(` 一律按区间解析，自举侧照抄该行为；`Z+[~2]` 这类 C 本身不接受的形态在两侧都不接受。自举编译器对超出 int32 的整数字面量仍只发 `OP_LOADK_INT`（C 在此范围改发 `OP_LOADK_I64`），因此超大整数字面量在开区间比较中与 C 不同，这是既有数字字面量缺口而非区间降级差异。自举 INIMBC writer 现已支持浮点池（经新增公开宿主内建 `float_bits`），含默认 ±1e308 开边界的程序可经自举 `--emit-inimbc` 落盘；残留边界是 C writer 用 native-endian `fwrite(double)` 而自举 writer 固定写 LE（仅小端主机一致，既有整数池同样如此），selfhost parser 仍丢 `-0.0` 字面量符号，NaN/inf 无字面量覆盖。§10 及之前的数字保留为各轮历史读数。
+
+## 12. 后续读数：record tag / with 标签（2026-12-27）
+
+`selfhost/parser.im` 现在解析 `record`/`recorded` 的 tag 列表（`store`/`scope`/`merge` 及 `record default store`）与 `with scope: ..., store: ..., merge: ... { ... }` 的标签列表，并在赋值语句的 `(store: ..., scope: ..., merge: ...)` 位置标签上保留同样的标签数组；`selfhost/compiler.im` 按 C 的 `comp_tag_value` 合法值表把标签编码成 `store | scope<<2 | merge<<4`，`OP_RECORD` 的 `(meta << 16) | sidx` 打包与 `src/compiler/compiler.c` 的 `comp_record_meta` 一致；`with` 标签维护按 C `tag_stack` 行为的栈，赋值隐式 record（含 `with` 内无初值类型声明后的赋值）继承当前栈顶标签，函数内赋值不产生隐式 record；显式 `record` 后再次赋值只发 `STORE_GLOBAL`，不重发 `OP_RECORD`。新增 10 个矩阵探针：`record-tags-meta`、`with-tags-meta`、`assign-paren-tags`、`with-tags-nested`、`with-tags-implicit-decl`、`record-tags-already`、`record-tags-invalid`、`record-default-store`、`with-tags-in-function`、`assign-tags-index`，全部通过 `EXPECTED_OUTPUT` 与 C/selfhost 输出逐字比对（元数据经 `record_get` 读取 `store`/`scope`/`merge`）。
+
+```
+python3 tools/dec_construct_matrix.py --bin "$PWD/build/inimerse"
+→ dec-constructs: probes=90 same=87 differ=0 c-fails=0 sh-fails=0 expected-differ=3
+```
+
+```
+python3 tools/z3bounds/extract_probe_table.py --bin "$PWD/build/inimerse" --root .
+→ VERDICTS|same=87|differ=3|c-fails=0|sh-fails=0|skip=0
+→ CASES|total=90|same=87|differ=3|from_source=tools/dec_construct_matrix.py:37
+→ EXPECT|total=90|same=87|differ=3|status=match|source=pinned-baseline
+```
+
+`tools/z3bounds/extract_probe_table.py` 的 `BASELINE` 从 `80/77/3` 更新为 `90/87/3`；三个 expected-differ 不变（`WHY` 未改）。自举定点：stage1 / stage1-rerun / stage2 / image-text 文本 `1caf95a6a504fc086123b2d53a1c7dcba04fa8964c573b0c29263adb357c7930`（15,535 行 / 269,045 B），INIMBC 镜像 `f7f38cfe2eefdb8ca6b46d80b6a4ac7a9781cbc5616dbfc2b2abf4e1fa84d1c1`（6,570 行 / 234,121 B）；C 前端生成的 INIMBC 镜像在 probe 输出目录下实测 232,195 B（输出目录相关，不作固定基线）；outlet `gen1-vs-gen2 same` 同 hash。
+
+边界：record 持久化仍存在已钉住的 C/selfhost 不对称（矩阵打印 `record-persistence: C={"hp":10} SH={"hp":null} status=pinned-asymmetry`），原因仅按源码检查推断；`record default store` 在 VM 中无读取者，探针只验其语法与后续显式标签；标签值按 C 的字符串表编码（未知/非字面量值编码为 0）。

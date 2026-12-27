@@ -327,6 +327,17 @@ func parse_postfix(p) {
             expect_op(p, "]")
             e = {"t": "index", "o": e, "i": idx}
         } else {
+            # `x = 5 (store: "both")`: C parse_postfix leaves `(` for
+            # parse_record_tags when the parenthesised item starts with
+            # `name :` or `name =`; keep the same lookahead here.
+            pp = p["pos"]
+            if pp + 2 < len(p["toks"]) {
+                n1 = p["toks"][pp + 1]
+                n2 = p["toks"][pp + 2]
+                if n1["k"] == "id" and n2["k"] == "op" and (n2["v"] == ":" or n2["v"] == "=") {
+                    break
+                }
+            }
             adv(p)
             args = []
             if !is_op(pk(p), ")") {
@@ -431,6 +442,30 @@ func parse_block(p) {
     }
     expect_op(p, "}")
     return stmts
+}
+
+# record/with tags: `scope: "entity", store: "both"` (paren=0) or
+# `(store: "both", merge: "sum")` after an assignment (paren=1).
+# Mirrors C parse_record_tags (src/parser/parser.c:1128): the separator is
+# optional `:` or `=`, and the non-paren form stops at `{` or EOF.
+func parse_record_tags(p, paren) {
+    tags = []
+    if paren { expect_op(p, "(") }
+    while true {
+        if paren and is_op(pk(p), ")") { break }
+        if !paren and (is_op(pk(p), "{") or pk(p)["k"] == "eof") { break }
+        k = expect_ident(p)
+        if is_op(pk(p), ":") or is_op(pk(p), "=") { adv(p) }
+        v = parse_expr(p)
+        push(tags, {"k": k, "v": v})
+        if is_op(pk(p), ",") {
+            adv(p)
+            continue
+        }
+        break
+    }
+    if paren { expect_op(p, ")") }
+    return tags
 }
 
 func parse_elif_chain(p) {
@@ -737,14 +772,9 @@ func parse_stmt(p) {
     }
     if is_kw(t, "with") {
         adv(p)
-        while !is_op(pk(p), "{") {
-            expect_ident(p)
-            expect_op(p, ":")
-            parse_expr(p)
-            if !eat_op(p, ",") { break }
-        }
+        tags = parse_record_tags(p, 0)
         body = parse_block(p)
-        return {"t": "main", "b": body}
+        return {"t": "with", "tags": tags, "b": body}
     }
     if is_kw(t, "type") {
         adv(p)
@@ -794,7 +824,12 @@ func parse_stmt(p) {
         }
         name = expect_ident(p)
         expect_op(p, "=")
-        return {"t": "record", "n": name, "v": parse_expr(p)}
+        v = parse_expr(p)
+        tags = []
+        if eat_op(p, ",") {
+            tags = parse_record_tags(p, 0)
+        }
+        return {"t": "record", "n": name, "v": v, "tags": tags}
     }
 
     if is_kw(t, "declare") { return parse_declare(p) }
@@ -836,11 +871,15 @@ func parse_assign_tail(p, e, t) {
             v = {"t": "bin", "op": substr(op, 0, 1), "l": e, "r": v}
         }
     }
+    tags = []
+    if is_op(pk(p), "(") {
+        tags = parse_record_tags(p, 1)
+    }
     if e["t"] == "ident" {
-        return {"t": "assign", "n": e["v"], "v": v}
+        return {"t": "assign", "n": e["v"], "v": v, "tags": tags}
     }
     if e["t"] == "index" {
-        return {"t": "assignidx", "o": e["o"], "i": e["i"], "v": v}
+        return {"t": "assignidx", "o": e["o"], "i": e["i"], "v": v, "tags": tags}
     }
     say "parse error: 赋值目标无效 第" + str(t["line"]) + "行"
     return {"t": "expr", "v": e}
