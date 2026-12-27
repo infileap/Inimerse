@@ -552,6 +552,20 @@ func parse_stmt(p) {
         expect_op(p, "=")
         return {"t": "const", "n": name, "v": parse_expr(p)}
     }
+    if is_kw(t, "record") {
+        adv(p)
+        if is_kw(pk(p), "default") {
+            adv(p)
+            if !eat(p, "store") {
+                say "parse error: 'record default' 后需要 store 第" + str(t["line"]) + "行"
+            }
+            expect_op(p, "=")
+            return {"t": "record_default", "v": parse_expr(p)}
+        }
+        name = expect_ident(p)
+        expect_op(p, "=")
+        return {"t": "record", "n": name, "v": parse_expr(p)}
+    }
 
     # 赋值 / 表达式语句
     e = parse_expr(p)

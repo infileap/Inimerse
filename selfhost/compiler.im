@@ -44,7 +44,7 @@ OP_IS_NIL = 36
 OP_NEW_DICT = 45
 OP_EQK = 46
 OP_NEQK = 47
-OP_WAIT = 31
+OP_RECORD = 49
 OP_THREAD_START = 37
 OP_THREAD_CTRL = 38
 OP_THREAD_JOIN = 39
@@ -865,6 +865,27 @@ func compile_stmt(ctx, s) {
             emit(ctx, OP_STORE_GLOBAL, global_idx(name), r, 0)
         }
         release_temps(ctx)
+        return
+    }
+    if t == "record" {
+        g = global_idx(s["n"])
+        sidx = add_str(ctx, s["n"])
+        r0 = compile_expr(ctx, s["v"])
+        rs = alloc_reg(ctx)
+        emit(ctx, OP_MOV, rs, r0, 0)
+        emit(ctx, OP_RECORD, g, sidx, rs)
+        emit(ctx, OP_STORE_GLOBAL, g, rs, 0)
+        release_temps(ctx)
+        return
+    }
+    if t == "record_default" {
+        store = 0
+        if s["v"]["t"] == "str" {
+            if s["v"]["v"] == "local" { store = 1 }
+            elif s["v"]["v"] == "server" { store = 2 }
+            elif s["v"]["v"] == "both" { store = 3 }
+        }
+        emit(ctx, OP_RECORD, 0 - 1, store, 0)
         return
     }
 }
