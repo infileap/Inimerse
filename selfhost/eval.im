@@ -446,6 +446,12 @@ func call_builtin(name, args) {
         if e.type == "dict" { return dec_entity_set_impl(e, args[n - 2], args[n - 1]) }
         return entity_set(e, args[n - 2], args[n - 1])
     }
+    if name == "bit_and" { return dec_bit_and_args(args) }
+    if name == "bit_or" { return dec_bit_or_args(args) }
+    if name == "bit_xor" { return dec_bit_xor_args(args) }
+    if name == "bit_not" { return dec_bit_not_args(args) }
+    if name == "shl" { return dec_shl_args(args) }
+    if name == "shr" { return dec_shr_args(args) }
     return nil
 }
 
@@ -793,4 +799,135 @@ func dec_size_impl(v) {
     n = dec_collection_len_impl(v)
     if n < 0 { return nil }
     return n
+}
+
+func dec_bit32(x, y, kind) {
+    res = 0
+    mul = 1
+    i = 0
+    while i < 32 {
+        xb = x % 2
+        x = (x - xb) / 2
+        yb = y % 2
+        y = (y - yb) / 2
+        bit = 0
+        if kind == "and" {
+            if xb == 1 and yb == 1 { bit = 1 }
+        } else if kind == "or" {
+            if xb == 1 or yb == 1 { bit = 1 }
+        } else {
+            if xb != yb { bit = 1 }
+        }
+        if bit == 1 { res = res + mul }
+        mul = mul * 2
+        i = i + 1
+    }
+    return res
+}
+
+func dec_bit_split(v) {
+    lo = v % 4294967296
+    if lo < 0 { lo = lo + 4294967296 }
+    hi = (v - lo) / 4294967296
+    hi = hi % 4294967296
+    if hi < 0 { hi = hi + 4294967296 }
+    return [hi, lo]
+}
+
+func dec_bit_combine(hi, lo) {
+    if hi >= 2147483648 { hi = hi - 4294967296 }
+    return hi * 4294967296 + lo
+}
+
+func dec_bit_binary_impl(a, b, kind) {
+    if a.type != "int" or b.type != "int" {
+        throw "bit_" + kind + ": expected two integers"
+    }
+    av = dec_bit_split(a)
+    bv = dec_bit_split(b)
+    hi = dec_bit32(av[0], bv[0], kind)
+    lo = dec_bit32(av[1], bv[1], kind)
+    return dec_bit_combine(hi, lo)
+}
+
+func dec_bit_and_impl(a, b) {
+    return dec_bit_binary_impl(a, b, "and")
+}
+
+func dec_bit_or_impl(a, b) {
+    return dec_bit_binary_impl(a, b, "or")
+}
+
+func dec_bit_xor_impl(a, b) {
+    return dec_bit_binary_impl(a, b, "xor")
+}
+
+func dec_bit_not_impl(a) {
+    if a.type != "int" { throw "bit_not: expected an integer" }
+    if a == -9223372036854775807 - 1 { return 9223372036854775807 }
+    return -a - 1
+}
+
+func dec_shl_impl(a, n) {
+    if a.type != "int" or n.type != "int" { throw "shl: expected two integers" }
+    if n < 0 { throw "numeric_overflow" }
+    if a == 0 { return 0 }
+    if n >= 64 { throw "numeric_overflow" }
+    while n > 0 {
+        a = a * 2
+        n = n - 1
+    }
+    return a
+}
+
+func dec_shr_impl(a, n) {
+    if a.type != "int" or n.type != "int" { throw "shr: expected two integers" }
+    if n < 0 { throw "numeric_overflow" }
+    if n >= 64 {
+        if a < 0 { return -1 }
+        return 0
+    }
+    while n > 0 {
+        r = a % 2
+        a = (a - r) / 2
+        if r < 0 { a = a - 1 }
+        n = n - 1
+    }
+    return a
+}
+
+func dec_bit_and_args(args) {
+    n = len(args)
+    if n < 2 { return nil }
+    return dec_bit_and_impl(args[n - 2], args[n - 1])
+}
+
+func dec_bit_or_args(args) {
+    n = len(args)
+    if n < 2 { return nil }
+    return dec_bit_or_impl(args[n - 2], args[n - 1])
+}
+
+func dec_bit_xor_args(args) {
+    n = len(args)
+    if n < 2 { return nil }
+    return dec_bit_xor_impl(args[n - 2], args[n - 1])
+}
+
+func dec_bit_not_args(args) {
+    n = len(args)
+    if n < 1 { return nil }
+    return dec_bit_not_impl(args[n - 1])
+}
+
+func dec_shl_args(args) {
+    n = len(args)
+    if n < 2 { return nil }
+    return dec_shl_impl(args[n - 2], args[n - 1])
+}
+
+func dec_shr_args(args) {
+    n = len(args)
+    if n < 2 { return nil }
+    return dec_shr_impl(args[n - 2], args[n - 1])
 }

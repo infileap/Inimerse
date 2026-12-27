@@ -298,6 +298,59 @@ COLLECTION_CASES = [
     ("dict-removed", "dict_removed"),
 ]
 
+# Bitwise inputs.  C integers are 64-bit signed; shifts are exact only while
+# the result fits, shl refuses negative/overflowing shifts, shr saturates at
+# width 64, and bit_not is ~x (with -1-... ranges).  Case labels are repeated
+# inside each matrix row, so they stay unique per row.
+BIT_BINARY_CASES = [
+    ("zero-zero", "0", "0"),
+    ("zero-one", "0", "1"),
+    ("one-neg1", "1", "-1"),
+    ("12-10", "12", "10"),
+    ("neg5-3", "-5", "3"),
+    ("max-neg1", "9223372036854775807", "-1"),
+    ("min-max", "-9223372036854775807 - 1", "9223372036854775807"),
+    ("min-neg1", "-9223372036854775807 - 1", "-1"),
+    ("min-min", "-9223372036854775807 - 1", "-9223372036854775807 - 1"),
+    ("2p31m1-neg2p31", "2147483647", "-2147483648"),
+    ("2p32m1-neg2p32", "4294967295", "-4294967296"),
+    ("2p32-2p32", "4294967296", "4294967296"),
+    ("2p62-2p62", "4611686018427387904", "4611686018427387904"),
+    ("mix-big", "-1234567890123456789", "987654321098765432"),
+    ("neg-large", "-9007199254740993", "9007199254740993"),
+    ("small-mix", "5", "-2"),
+]
+
+BIT_NOT_CASES = [
+    ("zero", "0"),
+    ("one", "1"),
+    ("neg1", "-1"),
+    ("five", "5"),
+    ("negfive", "-5"),
+    ("min", "-9223372036854775807 - 1"),
+    ("max", "9223372036854775807"),
+    ("big", "1234567890123456789"),
+]
+
+BIT_SHIFT_CASES = [
+    ("zero-0", "0", "0"),
+    ("one-0", "1", "0"),
+    ("one-1", "1", "1"),
+    ("one-62", "1", "62"),
+    ("one-63", "1", "63"),
+    ("neg1-63", "-1", "63"),
+    ("neg8-1", "-8", "1"),
+    ("neg7-1", "-7", "1"),
+    ("neg1-64", "-1", "64"),
+    ("neg1-100", "-1", "100"),
+    ("pos1-64", "1", "64"),
+    ("pos1-100", "1", "100"),
+    ("min-63", "-9223372036854775807 - 1", "63"),
+    ("max-1", "9223372036854775807", "1"),
+    ("neg1-0", "-1", "0"),
+    ("zero-1000", "0", "1000"),
+]
+
 # Entity property pairs.  The C builtin and the script helper must agree on
 # dicts (the script side walks `__base__`; C now also accepts dict templates),
 # while native entity handles are forwarded to C.  Each case is a
@@ -495,6 +548,29 @@ say "S7|" + str(size({"a": 1, "b": 2}) == 2)
 say "S8|" + str(size(nil) == nil)
 say "S9|" + str(size(true) == nil)
 say "S10|" + str(size(1, [2, 3]) == 2)
+say "BA1|" + str(bit_and(12, 10) == 8)
+say "BA2|" + str(bit_and(-1, 1234567890123456789) == 1234567890123456789)
+say "BA3|" + str(bit_and(-9223372036854775807 - 1, 9223372036854775807) == 0)
+say "BA4|" + str(bit_and(1, 5, 3) == 1)
+say "BO1|" + str(bit_or(12, 10) == 14)
+say "BO2|" + str(bit_or(-5, 3) == -5)
+say "BO3|" + str(bit_or(1, 5, 3) == 7)
+say "BX1|" + str(bit_xor(12, 10) == 6)
+say "BX2|" + str(bit_xor(-1234567890123456789, 987654321098765432) == -2060056716230341997)
+say "BX3|" + str(bit_xor(1, 5, 3) == 6)
+say "BN1|" + str(bit_not(5) == -6)
+say "BN2|" + str(bit_not(-5) == 4)
+say "BN3|" + str(bit_not(-9223372036854775807 - 1) == 9223372036854775807)
+say "BN4|" + str(bit_not(5, 3) == -4)
+say "SL1|" + str(shl(1, 62) == 4611686018427387904)
+say "SL2|" + str(shl(0, 1000) == 0)
+say "SL3|" + str(shl(-1, 63) == (-9223372036854775807 - 1))
+say "SL4|" + str(shl(1, 1, 2) == 4)
+say "SR1|" + str(shr(-8, 1) == -4)
+say "SR2|" + str(shr(-1, 100) == -1)
+say "SR3|" + str(shr(1, 64) == 0)
+say "SR4|" + str(shr(-1, 64) == -1)
+say "SR5|" + str(shr(8, 1, 2) == 0)
 '''
 
 ROUTE_EXPECTED = [
@@ -524,6 +600,12 @@ ROUTE_EXPECTED = [
     "C1|true", "C2|true", "C3|true", "C4|true", "C5|true", "C6|true", "C7|true",
     "S1|true", "S2|true", "S3|true", "S4|true", "S5|true", "S6|true", "S7|true",
     "S8|true", "S9|true", "S10|true",
+    "BA1|true", "BA2|true", "BA3|true", "BA4|true",
+    "BO1|true", "BO2|true", "BO3|true",
+    "BX1|true", "BX2|true", "BX3|true",
+    "BN1|true", "BN2|true", "BN3|true", "BN4|true",
+    "SL1|true", "SL2|true", "SL3|true", "SL4|true",
+    "SR1|true", "SR2|true", "SR3|true", "SR4|true", "SR5|true",
 ]
 
 BANNER = re.compile(r"^\[(mod|infiverse|verse_dist)")
@@ -835,6 +917,74 @@ while i < len(labels) {{
     return rows, rc, parse_errors(lines)
 
 
+def bitwise_fn_matrix(shared_body, and_body, or_body, xor_body, not_body,
+                      shl_body, shr_body, workdir, interp):
+    """Compare the bitwise script helpers with their C builtins, including
+    error-message and overflow boundaries."""
+    rows = {"BITAND": {}, "BITOR": {}, "BITXOR": {}, "BITNOT": {}, "SHL": {}, "SHR": {}}
+    lines = []
+    def out(row, label, cfn, sfn, args):
+        lines.extend([
+            "try {",
+            "    c = %s(%s)" % (cfn, args),
+            "    cs = str(c)",
+            "} catch (e) {",
+            '    cs = "E:" + str(e)',
+            "}",
+            "try {",
+            "    s = %s(%s)" % (sfn, args),
+            "    ss = str(s)",
+            "} catch (e) {",
+            '    ss = "E:" + str(e)',
+            "}",
+            'same = "NE"',
+            'if cs == ss { same = "EQ" }',
+            'say "%s|%s|" + cs + "|" + ss + "|" + same' % (row, label),
+        ])
+    for label, a, b in BIT_BINARY_CASES:
+        args = "%s, %s" % (a, b)
+        out("BITAND", label, "bit_and", "script_bit_and_impl", args)
+        out("BITOR", label, "bit_or", "script_bit_or_impl", args)
+        out("BITXOR", label, "bit_xor", "script_bit_xor_impl", args)
+    for row, label, cfn, sfn, a, b in [
+        ("BITAND", "err-and-float", "bit_and", "script_bit_and_impl", "1.5", "2"),
+        ("BITAND", "err-and-str", "bit_and", "script_bit_and_impl", '"x"', "2"),
+        ("BITAND", "err-and-nil", "bit_and", "script_bit_and_impl", "1", "nil"),
+        ("BITOR", "err-or-float", "bit_or", "script_bit_or_impl", "1.5", "2"),
+        ("BITOR", "err-or-str", "bit_or", "script_bit_or_impl", '"x"', "2"),
+        ("BITXOR", "err-xor-float", "bit_xor", "script_bit_xor_impl", "1.5", "2"),
+        ("BITXOR", "err-xor-nil", "bit_xor", "script_bit_xor_impl", "1", "nil"),
+    ]:
+        out(row, label, cfn, sfn, "%s, %s" % (a, b))
+    for label, a in BIT_NOT_CASES:
+        out("BITNOT", label, "bit_not", "script_bit_not_impl", a)
+    out("BITNOT", "err-not-str", "bit_not", "script_bit_not_impl", '"x"')
+    out("BITNOT", "err-not-nil", "bit_not", "script_bit_not_impl", "nil")
+    for label, a, n in BIT_SHIFT_CASES:
+        args = "%s, %s" % (a, n)
+        out("SHL", label, "shl", "script_shl_impl", args)
+        out("SHR", label, "shr", "script_shr_impl", args)
+    for row, label, cfn, sfn, a, n in [
+        ("SHL", "err-shl-neg", "shl", "script_shl_impl", "1", "-1"),
+        ("SHL", "err-shl-float-a", "shl", "script_shl_impl", "1.5", "2"),
+        ("SHL", "err-shl-float-n", "shl", "script_shl_impl", "1", "2.0"),
+        ("SHL", "err-shl-str", "shl", "script_shl_impl", '"x"', "2"),
+        ("SHL", "err-shl-over64", "shl", "script_shl_impl", "1", "65"),
+        ("SHR", "err-shr-neg", "shr", "script_shr_impl", "1", "-1"),
+        ("SHR", "err-shr-float-a", "shr", "script_shr_impl", "1.5", "2"),
+        ("SHR", "err-shr-nil", "shr", "script_shr_impl", "1", "nil"),
+    ]:
+        out(row, label, cfn, sfn, "%s, %s" % (a, n))
+    prog = "\n".join([shared_body, and_body, or_body, xor_body, not_body,
+                      shl_body, shr_body] + lines)
+    got, rc = run_program(interp, prog, workdir)
+    for line in got:
+        parts = line.split("|")
+        if len(parts) == 5 and parts[0] in rows:
+            rows[parts[0]][parts[1]] = (parts[2], parts[3], parts[4])
+    return rows, rc, parse_errors(got)
+
+
 def misc_fn_matrix(ord_body, keys_body, has_body, workdir, interp):
     """Compare ord/keys/has helpers with their C builtins."""
     ord_vals = ", ".join(v for _, v in ORD_CASES)
@@ -971,6 +1121,21 @@ def main():
                       "dec_has_impl", "script_has_impl")
     collection_body = rename(slice_func(eval_src, "dec_collection_len_impl"),
                              "dec_collection_len_impl", "script_collection_len_impl")
+    bit_shared = "\n".join(
+        slice_func(eval_src, n) for n in
+        ("dec_bit32", "dec_bit_split", "dec_bit_combine", "dec_bit_binary_impl"))
+    bit_and_body = rename(slice_func(eval_src, "dec_bit_and_impl"),
+                          "dec_bit_and_impl", "script_bit_and_impl")
+    bit_or_body = rename(slice_func(eval_src, "dec_bit_or_impl"),
+                         "dec_bit_or_impl", "script_bit_or_impl")
+    bit_xor_body = rename(slice_func(eval_src, "dec_bit_xor_impl"),
+                          "dec_bit_xor_impl", "script_bit_xor_impl")
+    bit_not_body = rename(slice_func(eval_src, "dec_bit_not_impl"),
+                          "dec_bit_not_impl", "script_bit_not_impl")
+    shl_body = rename(slice_func(eval_src, "dec_shl_impl"),
+                      "dec_shl_impl", "script_shl_impl")
+    shr_body = rename(slice_func(eval_src, "dec_shr_impl"),
+                      "dec_shr_impl", "script_shr_impl")
     len_body = rename(slice_func(eval_src, "dec_len_impl"),
                       "dec_len_impl", "script_len_impl")
     len_body = rename(len_body, "dec_collection_len_impl", "script_collection_len_impl")
@@ -1014,6 +1179,11 @@ def main():
         # 3b4) len/count/size: helper vs C builtin, same VM
         crows, crc, cerr = collection_fn_matrix(
             len_body, count_body, size_body, collection_body, tmp, args.interp)
+
+        # 3b5) bitwise: helper vs C builtin, same VM, including error text
+        brows, brc, berr = bitwise_fn_matrix(
+            bit_shared, bit_and_body, bit_or_body, bit_xor_body,
+            bit_not_body, shl_body, shr_body, tmp, args.interp)
 
         # 3c) entity_get/entity_set dict path: helper vs C builtin, same VM
         erows, erc, eerr = entity_matrix(
@@ -1123,6 +1293,18 @@ def main():
             print("    %-12s C=%r S=%r" % (k, cells[k][0], cells[k][1]))
     if cerr:
         print("    collection probe errors: %s" % cerr[0])
+    bverdicts = {}
+    for kind in ("BITAND", "BITOR", "BITXOR", "BITNOT", "SHL", "SHR"):
+        cells = brows.get(kind) or {}
+        differ = [k for k, v in cells.items() if v[2] != "EQ"]
+        eq = len(cells) - len(differ)
+        bverdicts[kind] = "differs" if differ else ("agrees" if cells else "no-cells")
+        print("helper-vs-C %-4s                  : cases=%d equal=%d differ=%d  %s"
+              % (kind, len(cells), eq, len(differ), bverdicts[kind]))
+        for k in differ:
+            print("    %-12s C=%r S=%r" % (k, cells[k][0], cells[k][1]))
+    if berr:
+        print("    bitwise probe errors: %s" % berr[0])
     print("selfhost route C vs eval.im            : cases=%d  %s"
           % (len(ROUTE_EXPECTED), "agrees" if route_ok else "differs"))
     if not route_ok:
@@ -1157,6 +1339,7 @@ def main():
           "startswith=%s endswith=%s index=%s replace=%s "
           "substr=%s chars=%s split=%s pop=%s route=%s "
           "ord=%s keys=%s has=%s len=%s count=%s size=%s "
+          "bit_and=%s bit_or=%s bit_xor=%s bit_not=%s shl=%s shr=%s "
           "entity_dict_get=%s entity_dict_set=%s entity_route=%s entity_native=%s"
           % (args.ref, "yes" if loadable else "no", verdicts.get("STR"), verdicts.get("BOOL"),
              sverdicts.get("TRIM"), sverdicts.get("UPPER"), sverdicts.get("LOWER"),
@@ -1167,6 +1350,9 @@ def main():
              "agrees" if route_ok else "differs",
              mverdicts.get("ORD"), mverdicts.get("KEYS"), mverdicts.get("HAS"),
              cverdicts.get("LEN"), cverdicts.get("COUNT"), cverdicts.get("SIZE"),
+             bverdicts.get("BITAND"), bverdicts.get("BITOR"),
+             bverdicts.get("BITXOR"), bverdicts.get("BITNOT"),
+             bverdicts.get("SHL"), bverdicts.get("SHR"),
              everdicts.get("EGET"), everdicts.get("ESET"),
              "agrees" if ent_route_ok else "differs",
              "agrees" if ent_native_ok else "differs"))
@@ -1175,9 +1361,11 @@ def main():
     print("  only on hand-picked dicts; the native rows show forwarding to C, not an")
     print("  independent implementation, and the selfhost target route cannot spawn")
     print("  native handles (native coverage uses call_builtin in a host program).")
-    print("  substr/chars/split/pop/ord/keys/has/len/count/size helper rows exclude calls with fewer")
-    print("  arguments than the C builtin requires: C then returns without pushing and")
+    print("  substr/chars/split/pop/ord/keys/has/len/count/size/bitwise helper rows exclude calls")
+    print("  with fewer arguments than the C builtin requires: C then returns without pushing and")
     print("  reads leftover stack/register state, so those calls have no pinned contract.")
+    print("  Bitwise row labels 'err-*' pin error-message equality; the selfhost target route")
+    print("  cannot catch/throw, so route coverage only checks non-throwing results.")
     print("  len/count/size set cases are helper-vs-C only: on the selfhost target route")
     print("  pure Z[...] literals are nil; mixed set literals parse-error and are tree-dependent.")
     return 0
