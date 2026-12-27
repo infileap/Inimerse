@@ -30,7 +30,7 @@ COMPILER_REL = os.path.join("selfhost", "compiler.im")
 
 # The baseline is a PINNED READING taken on the tree named in the page that
 # quotes it, not a value re-derived here.  A mismatch exits 1 and says so.
-BASELINE = {"total": 43, "same": 42, "differ": 1}
+BASELINE = {"total": 44, "same": 43, "differ": 1}
 
 # A non-same case must carry a why.  The two forms that used to differ
 # (repeat-count, do-until) and the continue/unless forms are implemented in

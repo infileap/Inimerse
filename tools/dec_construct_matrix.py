@@ -76,6 +76,7 @@ PROBES = [
     ("member-meta", 'a = [1, 2]\nb = 3\nsay a.type\nsay a.range\nsay a.float\nsay a.str\nsay a.bool\nsay a.declared\nsay b.int\nsay b.range\nsay b.type\nsay "MARK=end"\n', None),
     ("unless-else", 'unless false {\n    say "MARK=unless"\n}\nunless true {\n    say "MARK=bad"\n} else {\n    say "MARK=else"\n}\n', None),
     ("const-decl", 'const answer = 40 + 2\nfinal label = "ok"\nsay "MARK=" + str(answer) + "," + label\n', None),
+    ("const-function", 'k = 0\nfunc make_const() {\n    const k = 5\n}\nmake_const()\nsay "MARK=" + str(k)\n', None),
     ("type-decls", 'int a = 1\nfloat b = 2.5\nstr s = "x"\nbool t = true\narray arr = [3, 4]\nint z\nsay "MARK=" + str(a) + "," + str(b) + "," + s + "," + str(t) + "," + str(arr[1]) + "," + str(z)\n', None),
     ("when-await", 'thread worker2:() {\n    say "MARK=w"\n}\nstart worker2\nstop all\n', None),
     ("compound-assign", 'a = 2\na += 3\na *= 2\na -= 1\na /= 3\na++\na--\nsay "MARK=" + str(a)\narr = [1, 2]\narr[0] += 4\nsay "MARK=" + str(arr[0]) + "," + str(arr[1])\n', None),

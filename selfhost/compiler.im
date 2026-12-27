@@ -465,7 +465,7 @@ func compile_stmt(ctx, s) {
         lr = lookup_local(ctx, name)
         if lr >= 0 {
             emit(ctx, OP_MOV, lr, v, 0)
-        } elif ctx["is_func"] and !is_gdecl(name) {
+        } elif ctx["is_func"] and !is_gdecl(name) and t != "const" {
             lr = alloc_local(ctx, name)
             emit(ctx, OP_MOV, lr, v, 0)
         } else {
