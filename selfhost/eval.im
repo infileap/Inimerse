@@ -398,8 +398,8 @@ func call_builtin(name, args) {
     if name == "pop" { return dec_pop_args(args) }
     if name == "keys" { return dec_keys_args(args) }
     if name == "remove" {
-        remove(args[0], args[1])
-        return nil
+        removed = dec_remove_args(args)
+        return removed
     }
     if name == "bool" { return truthy(dec_last_arg(args)) }
     if name == "trim" { return dec_trim_impl(dec_last_arg(args)) }
@@ -1426,4 +1426,25 @@ func dec_dict_has_args(args) {
     n = len(args)
     if n < 2 { return false }
     return dec_dict_has_impl(args[n - 2], args[n - 1])
+}
+
+func dec_remove_impl(v, key) {
+    if value_kind(v) == "dict" { return dict_delete(v, key) }
+    if value_kind(v) != "array" { return false }
+    if value_kind(key) != "int" { return false }
+    n = len(v)
+    i = key
+    if i < 0 or i >= n { return false }
+    while i < n - 1 {
+        v[i] = v[i + 1]
+        i = i + 1
+    }
+    pop(v)
+    return true
+}
+
+func dec_remove_args(args) {
+    n = len(args)
+    if n < 2 { return false }
+    return dec_remove_impl(args[n - 2], args[n - 1])
 }

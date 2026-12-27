@@ -484,6 +484,40 @@ TYPE_CASES = [
     ("function", "v = () -> 42"),
 ]
 
+REMOVE_CASES = [
+    ("array-mid", "ca = [1, 2, 3]\nsa = [1, 2, 3]", "ca, 1", "sa, 1"),
+    ("array-first", "ca = [1, 2, 3]\nsa = [1, 2, 3]", "ca, 0", "sa, 0"),
+    ("array-last", "ca = [1, 2, 3]\nsa = [1, 2, 3]", "ca, 2", "sa, 2"),
+    ("array-only", "ca = [7]\nsa = [7]", "ca, 0", "sa, 0"),
+    ("array-empty", "ca = []\nsa = []", "ca, 0", "sa, 0"),
+    ("array-oob", "ca = [1, 2]\nsa = [1, 2]", "ca, 2", "sa, 2"),
+    ("array-neg", "ca = [1, 2]\nsa = [1, 2]", "ca, -1", "sa, -1"),
+    ("array-float-key", "ca = [1, 2]\nsa = [1, 2]", "ca, 1.0", "sa, 1.0"),
+    ("array-bool-key", "ca = [1, 2]\nsa = [1, 2]", "ca, true", "sa, true"),
+    ("array-str-key", 'ca = [1, 2]\nsa = [1, 2]', 'ca, "1"', 'sa, "1"'),
+    ("array-nil-key", "ca = [1, 2]\nsa = [1, 2]", "ca, nil", "sa, nil"),
+    ("array-strings", 'ca = ["a", "b", "c"]\nsa = ["a", "b", "c"]', "ca, 0", "sa, 0"),
+    ("array-nested", "ca = [[1], [2], [3]]\nsa = [[1], [2], [3]]", "ca, 1", "sa, 1"),
+    ("array-nil", "ca = [1, nil, 2]\nsa = [1, nil, 2]", "ca, 1", "sa, 1"),
+    ("dict-existing", 'ca = {"a": 1, "b": 2}\nsa = {"a": 1, "b": 2}', 'ca, "a"', 'sa, "a"'),
+    ("dict-missing", 'ca = {"a": 1, "b": 2}\nsa = {"a": 1, "b": 2}', 'ca, "z"', 'sa, "z"'),
+    ("dict-empty", "ca = {}\nsa = {}", 'ca, "a"', 'sa, "a"'),
+    ("dict-int-key", 'ca = {5: "v"}\nsa = {5: "v"}', "ca, 5", "sa, 5"),
+    ("dict-int-float-key", 'ca = {5: "v"}\nsa = {5: "v"}', "ca, 5.0", "sa, 5.0"),
+    ("dict-float-int-key", 'ca = {5.0: "v"}\nsa = {5.0: "v"}', "ca, 5", "sa, 5"),
+    ("dict-bool-int-key", 'ca = {true: "v"}\nsa = {true: "v"}', "ca, 1", "sa, 1"),
+    ("dict-bool-key", 'ca = {true: "v"}\nsa = {true: "v"}', "ca, true", "sa, true"),
+    ("dict-nil-key", "ca = {nil: 5}\nsa = {nil: 5}", "ca, nil", "sa, nil"),
+    ("dict-array-key", 'ka = [1]\nca = {ka: "v"}\nsa = {ka: "v"}', "ca, ka", "sa, ka"),
+    ("dict-array-other", 'ka = [1]\nkb = [1]\nca = {ka: "v"}\nsa = {ka: "v"}', "ca, kb", "sa, kb"),
+    ("dict-dict-key", 'ka = {"x": 1}\nca = {ka: "v"}\nsa = {ka: "v"}', "ca, ka", "sa, ka"),
+    ("string", 'ca = "xx"\nsa = "xx"', "ca, 0", "sa, 0"),
+    ("nil", "ca = nil\nsa = nil", "ca, 0", "sa, 0"),
+    ("int", "ca = 5\nsa = 5", "ca, 0", "sa, 0"),
+    ("array-extra-left", "ca = [1, 2]\nsa = [1, 2]", "9, ca, 0", "9, sa, 0"),
+    ("array-extra-right", "ca = [1, 2]\nsa = [1, 2]", "ca, 0, 9", "sa, 0, 9"),
+]
+
 # str-format inputs.  Top-level str uses %lld for ints and %.17g for floats;
 # containers go through value_to_string (6-digit float format, depth-limited
 # expansion, 255-byte nested strings, 127-byte dict keys, 1024-byte output).
@@ -1029,6 +1063,44 @@ ky = {"k": 1}
 kdx = {kx: "v"}
 say "HA15|" + str(dict_has(kdx, kx) == true)
 say "HA16|" + str(dict_has(kdx, ky) == false)
+ra = [1, 2, 3]
+rr = remove(ra, 1)
+say "RM1|" + str(rr == true and len(ra) == 2 and ra[0] == 1 and ra[1] == 3)
+rs = ["a", "b", "c"]
+rr = remove(rs, 0)
+say "RM2|" + str(rr == true and str(rs) == "[b, c]")
+rr = remove(rs, 2)
+say "RM3|" + str(rr == false and len(rs) == 2)
+rr = remove(rs, 1.0)
+say "RM4|" + str(rr == false and len(rs) == 2)
+rd = {"a": 1, "b": 2}
+rr = remove(rd, "a")
+say "RM5|" + str(rr == true and len(rd) == 1 and dict_has(rd, "a") == false and rd["b"] == 2)
+rd = {5: "v"}
+rr = remove(rd, 5.0)
+say "RM6|" + str(rr == true and len(rd) == 0)
+rd = {true: "v"}
+rr = remove(rd, 1)
+say "RM7|" + str(rr == false and len(rd) == 1)
+rr = remove(rd, false)
+say "RM8|" + str(rr == false and len(rd) == 1)
+rd = {"a": 1}
+rr = remove(rd, "x")
+say "RM9|" + str(rr == false and len(rd) == 1)
+say "RM10|" + str(remove(5, "a") == false)
+ra = [1, 2, 3]
+rr = remove(9, ra, 1)
+say "RM11|" + str(rr == true and len(ra) == 2 and ra[1] == 3)
+rd = {"a": 1}
+rr = remove(rd, "a", 7)
+say "RM12|" + str(rr == false and len(rd) == 1)
+ka = [1]
+kb = [1]
+rd = {ka: "v"}
+rr = remove(rd, kb)
+say "RM13|" + str(rr == false and len(rd) == 1)
+rr = remove(rd, ka)
+say "RM14|" + str(rr == true and len(rd) == 0)
 '''
 
 ROUTE_EXPECTED = [
@@ -1090,6 +1162,10 @@ ROUTE_EXPECTED = [
     "HA5|true", "HA6|true", "HA7|true", "HA8|true",
     "HA9|true", "HA10|true", "HA11|true", "HA12|true",
     "HA13|true", "HA14|true", "HA15|true", "HA16|true",
+    "RM1|true", "RM2|true", "RM3|true", "RM4|true",
+    "RM5|true", "RM6|true", "RM7|true", "RM8|true",
+    "RM9|true", "RM10|true", "RM11|true", "RM12|true",
+    "RM13|true", "RM14|true",
 ]
 
 # C-only public str/list coverage for values the selfhost target route cannot
@@ -1745,6 +1821,38 @@ def list_fn_matrix(list_body, workdir, interp):
     return rows, rc, parse_errors(got)
 
 
+def remove_matrix(remove_body, workdir, interp):
+    """Compare the script remove helper with C remove, including mutation."""
+    rows = {}
+    lines = []
+    for label, setup, cargs, sargs in REMOVE_CASES:
+        lines.extend([
+            setup,
+            "try {",
+            "    cr = remove(%s)" % cargs,
+            "} catch (e) {",
+            '    cr = "E:" + str(e)',
+            "}",
+            "try {",
+            "    sr = script_remove_args([%s])" % sargs,
+            "} catch (e) {",
+            '    sr = "E:" + str(e)',
+            "}",
+            'cs = str(cr) + ":" + cr.type + "@" + str(ca)',
+            'ss = str(sr) + ":" + sr.type + "@" + str(sa)',
+            'same = "NE"',
+            'if cs == ss { same = "EQ" }',
+            'say "REMOVE|%s|" + cs + "|" + ss + "|" + same' % label,
+        ])
+    prog = remove_body + "\n" + "\n".join(lines) + "\n"
+    got, rc = run_program(interp, prog, workdir)
+    for line in got:
+        parts = line.split("|")
+        if len(parts) == 5 and parts[0] == "REMOVE":
+            rows[parts[1]] = (parts[2], parts[3], parts[4])
+    return rows, rc, parse_errors(got)
+
+
 def bitwise_fn_matrix(shared_body, and_body, or_body, xor_body, not_body,
                       shl_body, shr_body, workdir, interp):
     """Compare the bitwise script helpers with their C builtins, including
@@ -2021,6 +2129,11 @@ def main():
          "dec_bit32", "dec_bit_split", "dec_bit_combine",
          "dec_bit_binary_impl"))
     dict_has_body = dict_has_body.replace("dec_", "script_")
+    remove_body = "\n".join(
+        slice_func(eval_src, n) for n in
+        ("dec_remove_impl", "dec_remove_args"))
+    remove_body = remove_body.replace("dec_remove_impl", "script_remove_impl")
+    remove_body = remove_body.replace("dec_remove_args", "script_remove_args")
 
     with tempfile.TemporaryDirectory() as tmp:
         # 1) as written -- does the engine load it at all?
@@ -2074,6 +2187,9 @@ def main():
         # 3b6c) unwrap_or/dict_has: helper vs C builtin, same VM
         uwrows, uwrc, uwerr = unwrap_dict_matrix(
             unwrap_body, dict_has_body, tmp, args.interp)
+
+        # 3b6d) remove: helper vs C builtin, same VM, including mutation
+        rmrow, rmrc, rmerr = remove_matrix(remove_body, tmp, args.interp)
 
         # 3b7) join: helper vs C builtin, same VM
         jrows, jrc, jerr = join_fn_matrix(join_body, tmp, args.interp)
@@ -2255,6 +2371,16 @@ def main():
             print("    %-12s C=%r S=%r" % (k, cells[k][0], cells[k][1]))
     if uwerr:
         print("    unwrap_or/dict_has probe errors: %s" % uwerr[0])
+    rmverdict = "differs" if any(v[2] != "EQ" for v in rmrow.values()) else (
+        "agrees" if rmrow else "no-cells")
+    eq = sum(1 for v in rmrow.values() if v[2] == "EQ")
+    print("helper-vs-C %-4s                  : cases=%d equal=%d differ=%d  %s"
+          % ("REMOVE", len(rmrow), eq, len(rmrow) - eq, rmverdict))
+    for k, v in sorted(rmrow.items()):
+        if v[2] != "EQ":
+            print("    %-18s C=%r S=%r" % (k, v[0], v[1]))
+    if rmerr:
+        print("    remove probe errors: %s" % rmerr[0])
     jverdicts = {}
     cells = jrows or {}
     differ = [k for k, v in cells.items() if v[2] != "EQ"]
@@ -2335,6 +2461,7 @@ def main():
           "join=%s strfmt=%s list=%s set_route=%s "
           "push=%s round=%s result_error=%s type=%s type_route=%s "
           "unwrap_or=%s dict_has=%s "
+          "remove=%s "
           "entity_dict_get=%s entity_dict_set=%s entity_route=%s entity_native=%s"
           % (args.ref, "yes" if loadable else "no", verdicts.get("STR"), verdicts.get("BOOL"),
              sverdicts.get("TRIM"), sverdicts.get("UPPER"), sverdicts.get("LOWER"),
@@ -2357,6 +2484,7 @@ def main():
              candverdicts.get("RESERR"), candverdicts.get("TYPE"),
              "agrees" if type_route_ok else "differs",
              udverdicts.get("UNWRAP"), udverdicts.get("DICTHAS"),
+             rmverdict,
              everdicts.get("EGET"), everdicts.get("ESET"),
              "agrees" if ent_route_ok else "differs",
              "agrees" if ent_native_ok else "differs"))
@@ -2403,6 +2531,10 @@ def main():
     print("  construct sets or functions;")
     print("  C dict_has never matches function keys in these probes, so the helper returns false.")
     print("  Zero/one-argument unwrap_or/dict_has calls are unpinned.")
+    print("  remove matrix rows compare helper vs C on arrays/dicts including mutation;")
+    print("  route rows cover the public wrapper.  Dict deletion uses the new low-level")
+    print("  `dict_delete` primitive (same hash/equality as C remove's dict path); array")
+    print("  shifting is script-side.  Zero/one-argument remove calls are unpinned.")
     return 0
 
 
