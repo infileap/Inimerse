@@ -14,13 +14,19 @@ This tool measures the gap in one place, mechanically, on a named tree:
     dispatched    selfhost/eval.im's call_builtin has a branch for the name
     forwarded     ... and that branch calls the same-name builtin -- the C code
                   still does the work; the branch only unpacks arguments
-    reimplemented ... and it does not: the body computes the result out of
+    indirect      ... and the branch reaches the same-name C builtin only through
+                  an eval.im helper it calls or a meta-property that the C
+                  frontend lowers to that builtin (`.type`, `.str`, ...); the C
+                  code is still on part of the path, so this is not independent
+    reimplemented ... and neither the branch nor the eval.im helpers it calls
+                  name the same C builtin: the result is computed out of
                   script-side values and *other* builtins
 
 Only `reimplemented` is evidence of a capability the script side can carry on
-its own.  `forwarded` is the shape that reads like progress and is not: a
-dispatch table with 31 forwarding branches looks like 31 capabilities moved,
-and moves none.
+its own.  `forwarded` and `indirect` are the shapes that read like progress and
+are not: a dispatch table with 31 forwarding branches looks like 31 capabilities
+moved, and moves none.  `str` is the instructive `indirect` case: its helper
+formats strings/containers in script but still calls C `str` for int/float.
 
 The same-name tier is reported separately from `forwarded` because it fails in
 the opposite direction: a `func len(...)` in a test fixture shares the name and
@@ -41,6 +47,12 @@ C_REGISTER = re.compile(
 IM_FUNC = re.compile(r'^func[ \t]+([A-Za-z_][A-Za-z0-9_]*)\s*\(([^)]*)\)', re.M)
 IM_LITERAL = re.compile(r'"([A-Za-z_][A-Za-z0-9_]*)"')
 BRANCH = re.compile(r'if[ \t]+name[ \t]*==[ \t]*"([A-Za-z_][A-Za-z0-9_]*)"\s*\{')
+FUNC_HEAD = re.compile(
+    r'^func[ \t]+([A-Za-z_][A-Za-z0-9_]*)\s*\([^)]*\)\s*\{', re.M)
+CALL = re.compile(r'(?<![A-Za-z0-9_])([A-Za-z_][A-Za-z0-9_]*)\s*\(')
+# The C frontend's meta-property lowering (src/compiler/compiler.c): `.type`
+# on a value compiles to `OP_CALL_BUILTIN "type"`, `.str` to `"str"`, etc.
+META_PROPERTIES = {"type", "int", "float", "str", "bool", "range", "declared"}
 
 
 def git(*args):
@@ -85,8 +97,37 @@ def dispatch_branches(eval_im):
     return branches
 
 
-def calls_same_name(name, branch_body):
-    return re.search(r'(?<![A-Za-z0-9_])%s\s*\(' % re.escape(name), branch_body) is not None
+def function_bodies(eval_im):
+    """Top-level `func name(...) { ... }` bodies in eval.im, keyed by name."""
+    bodies = {}
+    for m in FUNC_HEAD.finditer(eval_im):
+        bodies.setdefault(m.group(1), brace_block(eval_im, m.end() - 1))
+    return bodies
+
+
+def calls_c_builtin(name, text, bodies):
+    """Does this text call the C builtin `name` (directly or via meta lowering)?"""
+    if name in META_PROPERTIES and re.search(r'\.%s\b' % name, text) is not None:
+        return True
+    # A same-name call to a function defined in eval.im is a script call, not C.
+    if name in bodies:
+        return False
+    return re.search(r'(?<![A-Za-z0-9_])%s\s*\(' % re.escape(name), text) is not None
+
+
+def reaches_c_builtin(name, text, bodies, seen):
+    """Follow eval.im helper calls; true if any reachable body names the C builtin."""
+    if calls_c_builtin(name, text, bodies):
+        return True
+    for m in CALL.finditer(text):
+        callee = m.group(1)
+        if callee in seen:
+            continue
+        seen.add(callee)
+        body = bodies.get(callee)
+        if body is not None and reaches_c_builtin(name, body, bodies, seen):
+            return True
+    return False
 
 
 def main():
@@ -109,13 +150,25 @@ def main():
         literals.update(IM_LITERAL.findall(text))
 
     eval_path = "selfhost/eval.im"
-    branches = dispatch_branches(read_at(ref, eval_path)) if eval_path in im_paths else []
+    eval_im = read_at(ref, eval_path) if eval_path in im_paths else ""
+    branches = dispatch_branches(eval_im) if eval_im else []
+    bodies = function_bodies(eval_im) if eval_im else {}
 
     c_set = set(c_names)
     recognised = sorted(c_set & literals)
     dispatched = [n for n, _ in branches if n in c_set]
-    forwarded = [n for n, b in branches if n in c_set and calls_same_name(n, b)]
-    reimplemented = [n for n, b in branches if n in c_set and not calls_same_name(n, b)]
+    forwarded = []
+    indirect = []
+    reimplemented = []
+    for n, b in branches:
+        if n not in c_set:
+            continue
+        if calls_c_builtin(n, b, bodies):
+            forwarded.append(n)
+        elif reaches_c_builtin(n, b, bodies, set()):
+            indirect.append(n)
+        else:
+            reimplemented.append(n)
     same_name = sorted(set(defs) & c_set)
 
     def area(path):
@@ -155,7 +208,9 @@ def main():
     print("recognised  (name as a .im literal)   : %d  %s" % (len(recognised), pct(len(recognised))))
     print("dispatched  (branch in call_builtin)  : %d  %s" % (len(dispatched), pct(len(dispatched))))
     print("forwarded   (branch calls same name)  : %d  %s" % (len(forwarded), pct(len(forwarded))))
-    print("reimplemented (branch does NOT)       : %d  %s  %s"
+    print("indirect    (same name via helper/meta) : %d  %s  %s"
+          % (len(indirect), pct(len(indirect)), indirect))
+    print("reimplemented (no same-name path)     : %d  %s  %s"
           % (len(reimplemented), pct(len(reimplemented)), reimplemented))
     print("same-name .im func                    : %d  %s" % (len(same_name), pct(len(same_name))))
     for a in ("selfhost", "modules", "fixtures"):
@@ -168,7 +223,8 @@ def main():
     print("independent candidates                : %d  %s  %s"
           % (len(independent), pct(len(independent)), independent))
     print("  (candidates, not verified: pair each one against the C builtin with the same")
-    print("   inputs -- `python3 tools/dec_paired_probe.py` does that and found 0 of 4)")
+    print("   inputs -- `python3 tools/dec_paired_probe.py` covers the pairs it names, not every")
+    print("   candidate on this list)")
 
     if dispatch_unknown:
         print("dispatch branches not in the registry : %s" % dispatch_unknown)
@@ -176,15 +232,15 @@ def main():
     print("")
     print("readings (copy these verbatim; they are only comparable on this tree):")
     print("  dec-equivalence: registry=%d recognised=%d dispatched=%d forwarded=%d "
-          "reimplemented=%d same_name=%d same_name_selfhost=%d same_name_modules=%d "
+          "indirect=%d reimplemented=%d same_name=%d same_name_selfhost=%d same_name_modules=%d "
           "same_name_fixtures=%d independent=%d"
-          % (total, len(recognised), len(dispatched), len(forwarded),
+          % (total, len(recognised), len(dispatched), len(forwarded), len(indirect),
              len(reimplemented), len(same_name), len(same_name_areas["selfhost"]),
              len(same_name_areas["modules"]), len(same_name_areas["fixtures"]),
              len(independent)))
-    print("  boundary: a branch that does not call the same name is *not* proof of "
-          "equivalence -- it may compute something else, or call a differently-named "
-          "builtin.  It is proof that the C code is no longer on that path by name.")
+    print("  boundary: `reimplemented` is *not* proof of equivalence -- the body may "
+          "compute something else, or call a differently-named C builtin.  It means only "
+          "that no same-name C call is reachable in the branch's eval.im helper closure.")
     print("  boundary: `independent` counts script-side definitions that do not name the "
           "C builtin they replace.  It does not check that the two compute the same "
           "thing, so treat it as an upper bound on the moved capabilities, not a count.")

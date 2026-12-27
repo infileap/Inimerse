@@ -399,10 +399,26 @@ func call_builtin(name, args) {
         remove(args[0], args[1])
         return nil
     }
-    if name == "bool" { return truthy(args[0]) }
+    if name == "bool" { return truthy(dec_last_arg(args)) }
     if name == "trim" { return dec_trim_impl(dec_last_arg(args)) }
     if name == "upper" { return dec_case_impl(dec_last_arg(args), true) }
     if name == "lower" { return dec_case_impl(dec_last_arg(args), false) }
+    if name == "startswith" {
+        n = len(args)
+        return dec_startswith_impl(args[n - 2], args[n - 1])
+    }
+    if name == "endswith" {
+        n = len(args)
+        return dec_endswith_impl(args[n - 2], args[n - 1])
+    }
+    if name == "index" {
+        n = len(args)
+        return dec_index_impl(args[n - 2], args[n - 1])
+    }
+    if name == "replace" {
+        n = len(args)
+        return dec_replace_impl(args[n - 3], args[n - 2], args[n - 1])
+    }
     if name == "read_file" { return read_file(args[0]) }
     if name == "write_file" { return write_file(args[0], args[1]) }
     if name == "input" { return input("") }
@@ -468,4 +484,63 @@ func run_file(path) {
     _loaded = []
     stmts = parse_file(path)
     run_program(stmts)
+}
+
+# ---------- 第②步: 纯逻辑内建(startswith/endswith/index/replace) ----------
+# 宿主 C 的这四个内建只读栈顶的 2/3 个实参；非字符串实参一律按空串处理。
+# 实现只依赖 len/substr/索引/字符串比较，不回调同名 C builtin。
+# 放在文件末尾，保持上方既有行号引用不漂移。
+func dec_startswith_impl(s, p) {
+    if s.type != "string" { s = "" }
+    if p.type != "string" { p = "" }
+    m = len(p)
+    if m == 0 { return true }
+    n = len(s)
+    if m > n { return false }
+    return substr(s, 0, m) == p
+}
+
+func dec_endswith_impl(s, p) {
+    if s.type != "string" { s = "" }
+    if p.type != "string" { p = "" }
+    m = len(p)
+    if m == 0 { return true }
+    n = len(s)
+    if m > n { return false }
+    return substr(s, n - m, m) == p
+}
+
+func dec_index_impl(s, p) {
+    if s.type != "string" { s = "" }
+    if p.type != "string" { p = "" }
+    n = len(s)
+    m = len(p)
+    if m == 0 { return 0 }
+    i = 0
+    while i + m <= n {
+        if substr(s, i, m) == p { return i }
+        i = i + 1
+    }
+    return -1
+}
+
+func dec_replace_impl(s, o, nw) {
+    if s.type != "string" { s = "" }
+    if o.type != "string" { o = "" }
+    if nw.type != "string" { nw = "" }
+    om = len(o)
+    if om == 0 { return s }
+    n = len(s)
+    out = ""
+    i = 0
+    while i < n {
+        if i + om <= n and substr(s, i, om) == o {
+            out = out + nw
+            i = i + om
+        } else {
+            out = out + s[i]
+            i = i + 1
+        }
+    }
+    return out
 }
