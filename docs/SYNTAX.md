@@ -705,7 +705,7 @@ say present         →  nil    # 期望 "inimerse"
 
 修复即两处：把键按视图长度 `snprintf("%.*s", …)` 复制（非 `safe` 的 `.` 分支本来就是这么写的，所以同一函数里一个对一个错）；并在 `OP_IS_NIL` 之前 `emit(comp->curBC, OP_MOV, result, object, 0)` 把 `result` 兜底为对象自身（引擎**没有专用 nil 载入操作码**：`src/compiler/bytecode.h` 里 NIL 相关只有 `OP_IS_NIL`，也没有 `EXPR_NIL`，这是选择兜底而非载入 nil 的原因）。
 
-**回归**：`vtest/optional_member_v04.im` 已重写为带 `OM ` 前缀标记的版本，`optional_member_runtime`（`CMakeLists.txt:544-550`）补上 `PASS_REGULAR_EXPRESSION "OM present=inimerse"` 与 `FAIL_REGULAR_EXPRESSION "OM missing=inimerse"`，两条**各有牙且分别验证过**：还原整个修复 → 红在 `Required regular expression not found`；只保留缺陷② → 红在 `Error regular expression found in output`。
+**回归**：`vtest/optional_member_v04.im` 已重写为带 `OM ` 前缀标记的版本，`optional_member_runtime`（`CMakeLists.txt:742-748`）补上 `PASS_REGULAR_EXPRESSION "OM present=inimerse"` 与 `FAIL_REGULAR_EXPRESSION "OM missing=inimerse"`，两条**各有牙且分别验证过**：还原整个修复 → 红在 `Required regular expression not found`；只保留缺陷② → 红在 `Error regular expression found in output`。
 **标记是必需的，不是装饰**：引擎的内建调用回显会打印字典字面量，所以输出里**本来就有裸的 `inimerse`** —— 用 `PASS_REGULAR_EXPRESSION "inimerse"` 在坏掉时也会通过，等于没加。这是本项目一条可复用的模式：**当引擎回显会污染输出时，断言必须打在程序自己打印的带标记值行上。**
 
 **(b) `.` 命名空间读取 —— 不是缺陷，是设计，但对字典危险。**
@@ -738,7 +738,7 @@ case value {
 
 修复：把 store 提到守卫**之前**并让它成为分支入口（`entry_pc`），`body_jumps` 改指 `entry_pc`，守卫真跳转与 `if (!br->guard)` 的 patch 相应改道；原来那个排在守卫之后的块删掉。**附带修好**：守卫现在能引用别名（`42 as g | g > 0` 命中，`42 as g2 | g2 > 100` 正确不命中）。
 
-**回归**：`vtest/case_alias_v04.im` 重写为带 `alias ` 前缀的四行值行（`alias whole=42` / `alias ranged=42` / `alias guarded=42` / `alias guarded2-miss`），`case_alias_runtime`（`CMakeLists.txt:607-608`）补上 `PASS_REGULAR_EXPRESSION "alias whole=42.*alias ranged=42.*alias guarded=42.*alias guarded2-miss"`。**双向验证过**：还原修复 → 红在 `Required regular expression not found`，程序输出 `alias whole=nil` / `alias ranged=nil` / `alias guarded-miss`。
+**回归**：`vtest/case_alias_v04.im` 重写为带 `alias ` 前缀的四行值行（`alias whole=42` / `alias ranged=42` / `alias guarded=42` / `alias guarded2-miss`），`case_alias_runtime`（`CMakeLists.txt:818-822`）补上 `PASS_REGULAR_EXPRESSION "alias whole=42.*alias ranged=42.*alias guarded=42.*alias guarded2-miss"`。**双向验证过**：还原修复 → 红在 `Required regular expression not found`，程序输出 `alias whole=nil` / `alias ranged=nil` / `alias guarded-miss`。
 **标记同样是必需的**：引擎回显里有 `[0]="alias whole=" [1]="str" [2]="alias whole-miss" …`，用裸 `42` 之类的正则会命中回显，等于没加 —— 同 D11(a) 那条模式。
 
 **注意 `as` 只做绑定、不做匹配**：`n as whole2` 里的 `n` 是**裸标识符模式**，语义是值比较（`42 == nil` 不匹配），不是「把 subject 绑到 `n`」。

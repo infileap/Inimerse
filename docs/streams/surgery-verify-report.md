@@ -328,7 +328,7 @@ count_none=nil
 
 ### C⑫ `PASS_REGULAR_EXPRESSION` 里 `;` 是 OR 不是 AND —— **通过（语义属实），并附一条「比看上去弱」的实测**
 
-`CMakeLists.txt` 里共 **77** 处 `PASS_REGULAR_EXPRESSION`。在 CMake 中属性值是**列表**，`set_tests_properties(... PASS_REGULAR_EXPRESSION "a;b;c")` 展开为三个正则，**任一匹配即通过（OR）**。仓库里最长的 OR 串是 `gc_runtime`（`CMakeLists.txt:692`）：
+`CMakeLists.txt` 里共 **77** 处 `PASS_REGULAR_EXPRESSION`。在 CMake 中属性值是**列表**，`set_tests_properties(... PASS_REGULAR_EXPRESSION "a;b;c")` 展开为三个正则，**任一匹配即通过（OR）**。仓库里最长的 OR 串是 `gc_runtime`（`CMakeLists.txt:722`）：
 
 ```cmake
 add_test(NAME gc_runtime COMMAND inimerse ${CMAKE_SOURCE_DIR}/vtest/gc_runtime_v04.im)

@@ -22426,7 +22426,7 @@ NEGCTL|case=[a-z-]+|expected=[0-9]/[0-9]/[0-9]|got=...|verdict=PASS
 这五种走法，每一种踩过一次才认对：
 
 - 只读 `CMakeLists.txt` ⇒ 漏掉 `tools/gate.sh` 顶层跑的 `tools/gate_attr_readings.py`；
-- `add_test` 的正则要求 name 与 COMMAND 之间换行 ⇒ 漏掉单行写法（`CMakeLists.txt:1673` 的
+- `add_test` 的正则要求 name 与 COMMAND 之间换行 ⇒ 漏掉单行写法（`CMakeLists.txt:1678` 的
   `dec_mirror_behavior_probe.py`）；
 - 把 argv 分派当测量路径调用 ⇒ 假绿；
 - 用「所有以 `.py` 结尾的字符串常量」当 spawn 目标 ⇒ 把 `ir_spec.py` 反过来当成 spawner，
