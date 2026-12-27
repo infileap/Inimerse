@@ -404,9 +404,9 @@ func parse_stmt(p) {
         }
         return {"t": "return", "v": parse_expr(p)}
     }
-    if is_kw(t, "break") {
+    if is_kw(t, "break") or is_kw(t, "yield") {
         adv(p)
-        return {"t": "break"}
+        return {"t": t["v"]}
     }
     if is_kw(t, "continue") {
         adv(p)

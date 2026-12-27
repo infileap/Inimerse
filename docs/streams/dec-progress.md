@@ -171,7 +171,7 @@ cd /home/sakiko/inimerse && python3 tools/dec_paired_probe.py
 | 0 | 16 个 `selfhost/*.im` 都能被引擎加载 | `for f in selfhost/*.im; do ./build/inimerse "$f" >/dev/null 2>&1 || echo "FAIL $f"; done` | 16/16 无一 FAIL（`selfhost/eval.im` 的两处 `type(v)` 已改成 `v.type`） |
 | 1 | 自举解释器能真正跑一个程序 | `./build/inimerse selfhost/twofib15.im` | `fib15=610`，退出码 0 |
 | 2 | 自举编译器编译出来的程序与 C 前端跑同一个文件同结果 | `python3 tools/dec_corpus_probe.py` | `dec-corpus: files=30 same=30 differ=0 skipped=3` |
-| 3 | 编译器编译**它自己**并得到同一份字节码 | `python3 tools/dec_selfcompile_probe.py --bin "$PWD/build/inimerse"` | `dec-selfcompile: fixed point OK`：stage1、stage1-rerun、stage2（C 产物）、`--emit-inimbc` 自举镜像的文本全都逐字节相同（`7a8cd87c…` / 9459 行 / 162049 B）；INIMBC 镜像 `61edce16…` / 3925 行 / 143014 B，`image1 == image2`；C 产物 142200 B |
+| 3 | 编译器编译**它自己**并得到同一份字节码 | `python3 tools/dec_selfcompile_probe.py --bin "$PWD/build/inimerse"` | `dec-selfcompile: fixed point OK`：stage1、stage1-rerun、stage2（C 产物）、`--emit-inimbc` 自举镜像的文本全都逐字节相同（`f8aefb90…` / 9497 行 / 162726 B）；INIMBC 镜像 `d5c7fa90…` / 3934 行 / 143594 B，`image1 == image2`；C 产物 142777 B |
 
 第 1 级先撞上的是一个 VM 缺陷，不是脚本缺陷：`vm_array_new()` 用 `realloc` 扩张 `arrays_big` 时把 `ArrayObj` 结构体按字节搬走，而小数组的元素就存在结构体自己的 `inline_buf` 里（`a->items = a->inline_buf`），于是被搬动的每个小数组都指向已释放的旧块。release 分配器不马上回收页，所以它不表现为启动即崩，而表现为**崩点随调用次数漂移**（实测 1260 次调用正常、1280 次崩；RSS 全程恒定 71 MB）。
 
@@ -213,7 +213,7 @@ cd /home/sakiko/inimerse && python3 tools/dec_paired_probe.py
 
 产物是一份确定的文本（`dec-artifact v1`）：`main` 段给 `code=/strings=/floats=` 三个长度，之后是池条目（`main s <i> "<escaped>"`、`main f <i> <repr>`）与指令（`main m <op,r1,r2,r3>`）；`func`/`thread` 各段同构，段序 = 产物里的顺序（不排序）。同一棵树、同一次编译，**两次运行逐字节相同**。
 
-读数（`selfhost/compiler.im` 编译它自己）：9459 行 / 162049 B / `main code=578 strings=99 floats=0`；产物里的 8034 条指令在 `--dump` 输出里按多重集逐条匹配、缺 0 条（`artifact_instr=8034 dump_instr=8034`）；带浮点字面量的 `prog1.im` 印出 `main f 0 1.5`。
+读数（`selfhost/compiler.im` 编译它自己）：9497 行 / 162726 B / `main code=580 strings=99 floats=0`；产物里的 8068 条指令在 `--dump` 输出里按多重集逐条匹配、缺 0 条（`artifact_instr=8068 dump_instr=8068`）；带浮点字面量的 `prog1.im` 印出 `main f 0 1.5`。
 
 两条语言事实（都是这一节撞出来的，写下来省下一次调试）：①这门语言的字符串字面量**不认反斜杠转义**，池条目里的引号必须用 `chr(34)` 拼，写成字面反斜杠加引号会让整份源码的解析错位（实测报「无法识别的字符 [\]」并连带吃坏后续语句）；②`tag` 是保留字，不能当参数名（`expected 'parameter name', but got 'tag'`）。
 
@@ -225,10 +225,10 @@ cd /home/sakiko/inimerse && python3 tools/dec_paired_probe.py
 
 ```
 python3 tools/dec_construct_matrix.py --bin "$PWD/build/inimerse"
-→ dec-constructs: probes=36 same=36 differ=0 c-fails=0 sh-fails=0
+→ dec-constructs: probes=37 same=37 differ=0 c-fails=0 sh-fails=0
 ```
 
-`same` 的 36 个：`int-arithmetic`、`string-concat`、`array-literal`、`dict-literal`、`if-elif-else`、`while-loop`、`for-loop`、`func-call`、`recursion`、`global`、`import`、`stop-all`、`elif-chain`、`nested-dict-array`、`float-literal`、`bool-and-or`、`range-call`、`push-pop`、`thread`、`when-await`、`not-standalone`、`unary-minus`、`nil-compare`、`string-index`、`dict-iterate`、`break-loop`、`return-void`、`member-type`、`repeat-count`、`do-until`、`continue-loops`、`unless-else`、`type-decls`、`for-range-sugar`、`range-single-arg`、`throw-uncaught`。
+`same` 的 37 个：`int-arithmetic`、`string-concat`、`array-literal`、`dict-literal`、`if-elif-else`、`while-loop`、`for-loop`、`func-call`、`recursion`、`global`、`import`、`stop-all`、`elif-chain`、`nested-dict-array`、`float-literal`、`bool-and-or`、`range-call`、`push-pop`、`thread`、`when-await`、`not-standalone`、`unary-minus`、`nil-compare`、`string-index`、`dict-iterate`、`break-loop`、`return-void`、`member-type`、`repeat-count`、`do-until`、`continue-loops`、`unless-else`、`type-decls`、`for-range-sugar`、`range-single-arg`、`throw-uncaught`、`yield-statement`。
 
 这一轮修好两个差异，两个都值得记，因为**它们在修好之前都印出一个「合法读数」**：
 
@@ -246,10 +246,10 @@ repeat 3 { i = i + 1 }        # 计数循环:自举侧把 { 当字典字面量,�
 do { i = i + 1 } until i < 3  # 至少一次:同上
 ```
 
-两者曾是缺口；修好后 `dec_construct_matrix.py` 的探针全部 `same`，并在同一轮补上 `continue` 与 `unless` 的探针（`continue` 在 while/for/repeat/do-until/range 五条循环路上都要跳过增量段的正确位置，`unless` 解析为条件取反的 `if`）。随后补上 `type-decls` 探针：`int/float/str/bool/array` 声明按 C 前端解析为赋值节点，无初值时局部写 0、顶层写空数组，与 C 前端一致。再补 `for-range-sugar`：该方言支持 `for x in 1..5` / `for x in 5..1..-2` 区间糖，解析为 `forrange` 节点，词法器数字扫描不吞掉 `..`；随后补 `range-single-arg`，让 `for x in range(5)` 缺失的起点按 0 补齐；再补 `throw-uncaught`，自举编译器现在能解析并发射 `OP_THROW`，未捕获异常与 C 路径同一读数。`tools/z3bounds/extract_probe_table.py` 的 pinned baseline 随之更新为 `same=36 differ=0`。这与第 3 级自举定点的独立结论一致：自举编译器能编译它自己，且镜像再次自编译得到同一份 INIMBC。
+两者曾是缺口；修好后 `dec_construct_matrix.py` 的探针全部 `same`，并在同一轮补上 `continue` 与 `unless` 的探针（`continue` 在 while/for/repeat/do-until/range 五条循环路上都要跳过增量段的正确位置，`unless` 解析为条件取反的 `if`）。随后补上 `type-decls` 探针：`int/float/str/bool/array` 声明按 C 前端解析为赋值节点，无初值时局部写 0、顶层写空数组，与 C 前端一致。再补 `for-range-sugar`：该方言支持 `for x in 1..5` / `for x in 5..1..-2` 区间糖，解析为 `forrange` 节点，词法器数字扫描不吞掉 `..`；随后补 `range-single-arg`，让 `for x in range(5)` 缺失的起点按 0 补齐；再补 `throw-uncaught`，自举编译器现在能解析并发射 `OP_THROW`，未捕获异常与 C 路径同一读数；再补 `yield-statement`，自举编译器现在能解析并发射 `OP_YIELD`，顶层 `yield` 与 C 路径同一读数。`tools/z3bounds/extract_probe_table.py` 的 pinned baseline 随之更新为 `same=37 differ=0`。这与第 3 级自举定点的独立结论一致：自举编译器能编译它自己，且镜像再次自编译得到同一份 INIMBC。
 
 顺带两个方言事实（省下次调试）：`repeat` 是**计数**循环（`repeat 3 { … }`），`do { … } until cond` 才是「至少一次」；`repeat { … } until cond` 两种写法都不存在（C 前端报 `expected ':'`）。我第一版探针就是这么写错的，被 `c-fails` 档抓出来——那一档存在的意义就是「探针自己错」和「实现错」不要混成一个数。
 
 量具纪律一条：被引文件里插行会顶走别处的指针——本次 `selfhost/parser.im` 在 149 行后插 9 行、`selfhost/compiler.im` 在 360 行后插 11 行，`docs/BOARD.md` 两行旧账的 5 个指针因此落空，已改指到现行行并各带一句被引原文。
 
-边界：36 个探针是手写的**这个工具链用到的**构造，不是语言的构造全集；`same` 只说明这一份程序在两个前端下 `(rc, stdout)` 相同，不说明该构造被完整实现（例如元属性里 `x.range`/`x.int` 今天仍是常量 `false`，`member` 分支只接了 `type`）。
+边界：37 个探针是手写的**这个工具链用到的**构造，不是语言的构造全集；`same` 只说明这一份程序在两个前端下 `(rc, stdout)` 相同，不说明该构造被完整实现（例如元属性里 `x.range`/`x.int` 今天仍是常量 `false`，`member` 分支只接了 `type`）。

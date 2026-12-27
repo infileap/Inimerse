@@ -54,7 +54,7 @@ OP_LOCK = 42
 OP_SEND = 43
 OP_RECV = 44
 OP_THROW = 59
-
+OP_YIELD = 63
 # ---------- 编译状态 ----------
 g_globals = {}
 g_funcs = []
@@ -687,10 +687,10 @@ func compile_stmt(ctx, s) {
         release_temps(ctx)
         return
     }
-    if t == "break" {
+    if t == "break" or t == "yield" {
         pos = len(ctx["code"])
-        emit(ctx, OP_JUMP, pos, 0, 0)
-        if len(g_breaks) > 0 {
+        if t == "yield" { emit(ctx, OP_YIELD, 0, 0, 0) } else { emit(ctx, OP_JUMP, pos, 0, 0) }
+        if t == "break" and len(g_breaks) > 0 {
             push(g_breaks[len(g_breaks) - 1], pos)
         }
         return
