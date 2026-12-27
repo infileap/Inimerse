@@ -60,7 +60,7 @@ ROWS = (
     # count has to mean the same thing at rest and under a parallel gate.
     ("tools/ entries",
      r"`tools/`\s*(\d+)\s*个条目",
-     "ls -1 tools | grep -cv '^tmp'"),
+     "ls -1 tools | grep -cvE '^tmp|^__pycache__$'"),
     ("vm_register_builtin* calls",
      r"(\d+)\s*处\s*`vm_register_builtin",
      "grep -rho 'vm_register_builtin[a-z_]*' src | wc -l"),
@@ -156,7 +156,7 @@ def native_measure(label):
             names = os.listdir(root / "tools")
         except OSError:
             return "0"
-        return str(sum(1 for n in names if not n.startswith(".") and not n.startswith("tmp")))
+        return str(sum(1 for n in names if not n.startswith(".") and not n.startswith("tmp") and n != "__pycache__"))
     if label == "vm_register_builtin* calls":
         total = 0
         for p in _walk_files(root / "src"):
