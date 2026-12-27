@@ -136,6 +136,79 @@ REPLACE_OP_CASES = [
     ("nil-nil-nil", "nil", "nil", "nil"),
 ]
 
+# substr inputs.  start/len must be ints; the C builtin reads `.ival` without
+# a type check, so floats are outside the pinned contract.  Non-string source
+# is read as empty, as in the other string builtins.
+SUBSTR_CASES = [
+    ("basic", '"abcdef"', "2", "3"),
+    ("start-zero", '"abcdef"', "0", "4"),
+    ("zero-len", '"abcdef"', "2", "0"),
+    ("negative-len", '"abcdef"', "2", "-1"),
+    ("past-end", '"abcdef"', "2", "99"),
+    ("start-at-end", '"abc"', "3", "2"),
+    ("start-past-end", '"abc"', "99", "2"),
+    ("negative-start", '"abcdef"', "-2", "5"),
+    ("negative-short", '"abcdef"', "-2", "2"),
+    ("negative-clamp", '"abcdef"', "-99", "2"),
+    ("empty-src", '""', "0", "1"),
+    ("utf8", '"aé"', "1", "2"),
+    ("large-len", '"abcdefghij"', "5", "2147483643"),
+    ("non-str-src", "17", "1", "1"),
+]
+
+# chars inputs.  UTF-8 is byte-wise in C, so the array comparison below only
+# prints lengths (the byte strings are not necessarily valid UTF-8).
+CHARS_CASES = [
+    ("empty", '""'),
+    ("single", '"a"'),
+    ("abc", '"abc"'),
+    ("space", '"a b"'),
+    ("utf8", '"aé"'),
+    ("digits", '"123"'),
+    ("non-str-int", "17"),
+    ("non-str-nil", "nil"),
+    ("non-str-arr", "[1, 2]"),
+]
+
+# split inputs.  Non-string source/separator become empty strings in C; an
+# empty separator then becomes a single space.
+SPLIT_CASES = [
+    ("empty-comma", '""', '","'),
+    ("one", '"a"', '","'),
+    ("two", '"a,b"', '","'),
+    ("empty-part", '"a,,b"', '","'),
+    ("leading", '",a"', '","'),
+    ("trailing", '"a,"', '","'),
+    ("only-sep", '","', '","'),
+    ("two-sep", '",,"', '","'),
+    ("sep-empty-space", '"a b"', '""'),
+    ("space-edges", '" a "', '""'),
+    ("space-consecutive", '"a  b"', '""'),
+    ("sep-missing", '"abc"', '"z"'),
+    ("sep-longer", '"ab"', '"abc"'),
+    ("overlap", '"aaa"', '"aa"'),
+    ("utf8", '"aéa"', '"é"'),
+    ("non-str-src", "17", '","'),
+    ("non-str-sep", '"a b"', "17"),
+    ("both-non-str", "17", "17"),
+]
+
+# pop inputs.  Each row builds two fresh arrays, one for each side, because
+# the builtin mutates its argument.
+POP_CASES = [
+    ("empty", "[]"),
+    ("single", "[1]"),
+    ("multi", "[1, 2, 3]"),
+    ("last-nil", "[1, nil]"),
+    ("mixed", '["a", 2, true]'),
+    ("nested", "[[1], 2]"),
+    ("dict-item", '[{"a": 1}, 2]'),
+    ("non-arr-int", "17"),
+    ("non-arr-nil", "nil"),
+    ("non-arr-str", '"ab"'),
+    ("non-arr-dict", '{"a": 1}'),
+]
+
 # Entity property pairs.  The C builtin and the script helper must agree on
 # dicts (the script side walks `__base__`; C now also accepts dict templates),
 # while native entity handles are forwarded to C.  Each case is a
@@ -246,6 +319,48 @@ say "B5|" + str(bool([]) == true)
 say "B6|" + str(bool({}) == true)
 say "B7|" + str(bool("false") == true)
 say "B8|" + str(bool(1, 0) == false)
+say "SS1|" + str(substr("abcdef", 2, 3) == "cde")
+say "SS2|" + str(substr("abcdef", -2, 5) == "ef")
+say "SS3|" + str(substr("abcdef", -99, 2) == "ab")
+say "SS4|" + str(substr("abc", 99, 2) == "")
+say "SS5|" + str(substr("abcdef", 2, 99) == "cdef")
+say "SS6|" + str(substr("abcdef", 2, -1) == "")
+say "SS7|" + str(substr(17, 1, 1) == "")
+say "SS8|" + str(substr("XX", "abcdef", 1, 2) == "bc")
+say "SS9|" + str(substr("aé", 1, 2) == "é")
+say "SS10|" + str(substr("abcdefghij", 5, 2147483643) == "fghij")
+say "CC1|" + str(chars("abc")[0] == "a")
+say "CC2|" + str(chars("abc")[2] == "c")
+say "CC3|" + str(len(chars("aé")) == 3)
+say "CC4|" + str(len(chars(17)) == 0)
+say "CC5|" + str(chars("a", "bc")[1] == "c")
+say "CC6|" + str(len(chars("")) == 0)
+say "SP1|" + str(len(split("a,b", ",")) == 2)
+say "SP2|" + str(split("a,b", ",")[0] == "a")
+say "SP3|" + str(split("a,b", ",")[1] == "b")
+say "SP4|" + str(len(split("a,,b", ",")) == 3)
+say "SP5|" + str(split("a,,b", ",")[1] == "")
+say "SP6|" + str(len(split(",a", ",")) == 2)
+say "SP7|" + str(len(split("a,", ",")) == 1)
+say "SP8|" + str(len(split("", ",")) == 0)
+say "SP9|" + str(split(" a ", "")[1] == "a")
+say "SP10|" + str(len(split("a b", 17)) == 2)
+say "SP11|" + str(len(split("XX", "a b", " ")) == 2)
+say "SP12|" + str(len(split("aaa", "aa")) == 2)
+say "SP13|" + str(split("aéa", "é")[1] == "a")
+say "SP14|" + str(len(split(17, ",")) == 0)
+a = [1, 2, 3]
+say "PO1|" + str(pop(a) == 3)
+say "PO2|" + str(len(a) == 2)
+say "PO3|" + str(a[0] == 1)
+say "PO4|" + str(pop([]) == nil)
+say "PO5|" + str(pop(17) == nil)
+b = [1, nil]
+say "PO6|" + str(pop(b) == nil)
+say "PO7|" + str(len(b) == 1)
+c = [1, 2]
+say "PO8|" + str(pop(c, [9, 8]) == 8)
+say "PO9|" + str(len(c) == 2)
 '''
 
 ROUTE_EXPECTED = [
@@ -258,6 +373,14 @@ ROUTE_EXPECTED = [
     "R1|true", "R2|true", "R3|true", "R4|true", "R5|true",
     "B1|true", "B2|true", "B3|true", "B4|true", "B5|true",
     "B6|true", "B7|true", "B8|true",
+    "SS1|true", "SS2|true", "SS3|true", "SS4|true", "SS5|true",
+    "SS6|true", "SS7|true", "SS8|true", "SS9|true", "SS10|true",
+    "CC1|true", "CC2|true", "CC3|true", "CC4|true", "CC5|true", "CC6|true",
+    "SP1|true", "SP2|true", "SP3|true", "SP4|true", "SP5|true",
+    "SP6|true", "SP7|true", "SP8|true", "SP9|true", "SP10|true",
+    "SP11|true", "SP12|true", "SP13|true", "SP14|true",
+    "PO1|true", "PO2|true", "PO3|true", "PO4|true", "PO5|true",
+    "PO6|true", "PO7|true", "PO8|true", "PO9|true",
 ]
 
 BANNER = re.compile(r"^\[(mod|infiverse|verse_dist)")
@@ -422,6 +545,77 @@ while i < len(rlabels) {{
     return rows, rc, parse_errors(lines)
 
 
+def array_fn_matrix(substr_body, chars_body, index_body, split_body, pop_body,
+                    workdir, interp):
+    """Compare substr/chars/split/pop helpers with their C builtins."""
+    sub_s = ", ".join(s for _, s, _, _ in SUBSTR_CASES)
+    sub_st = ", ".join(st for _, _, st, _ in SUBSTR_CASES)
+    sub_ln = ", ".join(ln for _, _, _, ln in SUBSTR_CASES)
+    sub_labels = ", ".join('"%s"' % label for label, _, _, _ in SUBSTR_CASES)
+    char_vals = ", ".join(v for _, v in CHARS_CASES)
+    char_labels = ", ".join('"%s"' % label for label, _ in CHARS_CASES)
+    split_s = ", ".join(s for _, s, _ in SPLIT_CASES)
+    split_sep = ", ".join(sep for _, _, sep in SPLIT_CASES)
+    split_labels = ", ".join('"%s"' % label for label, _, _ in SPLIT_CASES)
+    prog = "\n".join((substr_body, chars_body, index_body, split_body, pop_body)) + """
+ss = [{sub_s}]
+starts = [{sub_st}]
+lens = [{sub_ln}]
+sub_labels = [{sub_labels}]
+i = 0
+while i < len(sub_labels) {{
+    c = substr(ss[i], starts[i], lens[i])
+    z = script_substr_impl(ss[i], starts[i], lens[i])
+    same = "NE"
+    if c == z {{ same = "EQ" }}
+    say "SUBSTR|" + sub_labels[i] + "|" + str(c) + "|" + str(z) + "|" + same
+    i = i + 1
+}}
+cv = [{char_vals}]
+clabels = [{char_labels}]
+i = 0
+while i < len(clabels) {{
+    c = chars(cv[i])
+    z = script_chars_impl(cv[i])
+    same = "NE"
+    if str(c) == str(z) {{ same = "EQ" }}
+    say "CHARS|" + clabels[i] + "|" + str(len(c)) + "|" + str(len(z)) + "|" + same
+    i = i + 1
+}}
+sv = [{split_s}]
+seps = [{split_sep}]
+slabels = [{split_labels}]
+i = 0
+while i < len(slabels) {{
+    c = split(sv[i], seps[i])
+    z = script_split_impl(sv[i], seps[i])
+    same = "NE"
+    if str(c) == str(z) {{ same = "EQ" }}
+    say "SPLIT|" + slabels[i] + "|" + str(len(c)) + "|" + str(len(z)) + "|" + same
+    i = i + 1
+}}
+""".format(sub_s=sub_s, sub_st=sub_st, sub_ln=sub_ln,
+           sub_labels=sub_labels, char_vals=char_vals, char_labels=char_labels,
+           split_s=split_s, split_sep=split_sep, split_labels=split_labels)
+    for label, lit in POP_CASES:
+        prog += """
+a0 = {lit}
+a1 = {lit}
+c = pop(a0)
+z = script_pop_impl(a1)
+same = "NE"
+if c.type == z.type and str(c) == str(z) and str(a0) == str(a1) {{ same = "EQ" }}
+say "POP|{label}|" + str(c) + "|" + str(z) + "|" + same
+""".format(lit=lit, label=label)
+    lines, rc = run_program(interp, prog, workdir)
+    rows = {"SUBSTR": {}, "CHARS": {}, "SPLIT": {}, "POP": {}}
+    for line in lines:
+        parts = line.split("|")
+        if len(parts) == 5 and parts[0] in rows:
+            rows[parts[0]][parts[1]] = (parts[2], parts[3], parts[4])
+    return rows, rc, parse_errors(lines)
+
+
 def entity_matrix(get_body, set_body, workdir, interp):
     """Compare the script dict helpers with the C entity_get/entity_set builtins."""
     parts = [get_body, set_body]
@@ -515,6 +709,16 @@ def main():
                              "dec_entity_get_impl", "script_entity_get_impl")
     entity_set_body = rename(slice_func(eval_src, "dec_entity_set_impl"),
                              "dec_entity_set_impl", "script_entity_set_impl")
+    substr_body = rename(slice_func(eval_src, "dec_substr_impl"),
+                         "dec_substr_impl", "script_substr_impl")
+    chars_body = rename(slice_func(eval_src, "dec_chars_impl"),
+                        "dec_chars_impl", "script_chars_impl")
+    split_body = rename(
+        rename(slice_func(eval_src, "dec_split_impl"),
+               "dec_split_impl", "script_split_impl"),
+        "dec_index_impl", "script_index_impl")
+    pop_body = rename(slice_func(eval_src, "dec_pop_impl"),
+                      "dec_pop_impl", "script_pop_impl")
 
     with tempfile.TemporaryDirectory() as tmp:
         # 1) as written -- does the engine load it at all?
@@ -535,6 +739,11 @@ def main():
         # 3b) startswith/endswith/index/replace: helper vs C builtin, same VM
         orows, orc, oerr = string_op_matrix(
             startswith_body, endswith_body, index_body, replace_body,
+            tmp, args.interp)
+
+        # 3b2) substr/chars/split/pop: helper vs C builtin, same VM
+        arows, arc, aerr = array_fn_matrix(
+            substr_body, chars_body, index_body, split_body, pop_body,
             tmp, args.interp)
 
         # 3c) entity_get/entity_set dict path: helper vs C builtin, same VM
@@ -609,6 +818,18 @@ def main():
             print("    %-12s C=%r S=%r" % (k, cells[k][0], cells[k][1]))
     if oerr:
         print("    string-op probe errors: %s" % oerr[0])
+    aoverdicts = {}
+    for kind in ("SUBSTR", "CHARS", "SPLIT", "POP"):
+        cells = arows.get(kind) or {}
+        differ = [k for k, v in cells.items() if v[2] != "EQ"]
+        eq = len(cells) - len(differ)
+        aoverdicts[kind] = "differs" if differ else ("agrees" if cells else "no-cells")
+        print("helper-vs-C %-4s                  : cases=%d equal=%d differ=%d  %s"
+              % (kind, len(cells), eq, len(differ), aoverdicts[kind]))
+        for k in differ:
+            print("    %-12s C=%r S=%r" % (k, cells[k][0], cells[k][1]))
+    if aerr:
+        print("    array-fn probe errors: %s" % aerr[0])
     print("selfhost route C vs eval.im            : cases=%d  %s"
           % (len(ROUTE_EXPECTED), "agrees" if route_ok else "differs"))
     if not route_ok:
@@ -640,12 +861,15 @@ def main():
     print("")
     print("readings (verbatim):")
     print("  dec-paired: ref=%s loadable=%s str=%s bool=%s trim=%s upper=%s lower=%s "
-          "startswith=%s endswith=%s index=%s replace=%s route=%s "
+          "startswith=%s endswith=%s index=%s replace=%s "
+          "substr=%s chars=%s split=%s pop=%s route=%s "
           "entity_dict_get=%s entity_dict_set=%s entity_route=%s entity_native=%s"
           % (args.ref, "yes" if loadable else "no", verdicts.get("STR"), verdicts.get("BOOL"),
              sverdicts.get("TRIM"), sverdicts.get("UPPER"), sverdicts.get("LOWER"),
              overdicts.get("STS"), overdicts.get("ETS"), overdicts.get("IDX"),
              overdicts.get("REP"),
+             aoverdicts.get("SUBSTR"), aoverdicts.get("CHARS"),
+             aoverdicts.get("SPLIT"), aoverdicts.get("POP"),
              "agrees" if route_ok else "differs",
              everdicts.get("EGET"), everdicts.get("ESET"),
              "agrees" if ent_route_ok else "differs",
@@ -655,6 +879,9 @@ def main():
     print("  only on hand-picked dicts; the native rows show forwarding to C, not an")
     print("  independent implementation, and the selfhost target route cannot spawn")
     print("  native handles (native coverage uses call_builtin in a host program).")
+    print("  substr/chars/split/pop helper rows exclude calls with fewer arguments than")
+    print("  the C builtin requires: C then returns without pushing and reads leftover")
+    print("  stack/register state, so those calls have no pinned contract.")
     return 0
 
 
