@@ -139,9 +139,10 @@ EXP_OBS_BASE = os.environ.get("EXP_OBS_BASE", "e3e97c71e51ba491cf28d4b7a064ecbec
 # 175 -> 178.  The old "175 here" reading is pinned to the tree it was actually
 # measured on (b59b3f94), so re-running the ledger does not move it with HEAD.
 #
-# The THIRTEENTH reading goes up once more: the tilde interval docs and the
-# line-reference repair landed after 09879343, moving 178 -> 179.  The old
-# "178 here" reading is pinned to 09879343 so this ledger stays re-checkable.
+# The THIRTEENTH reading goes up once more: f567bfcb (selfhost `~` interval
+# literals) moved 178 -> 179; the later line-reference repair commits kept the
+# delta at 179.  The old "178 here" reading is pinned to 09879343 so this
+# ledger stays re-checkable.
 #
 # The fourth reading is the one worth keeping.  The stage was written on a branch
 # based at 60f0572, and 162 was taken there, correctly, in the commit that

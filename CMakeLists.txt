@@ -2615,7 +2615,7 @@ set_tests_properties(self_test_registration_selfcheck PROPERTIES WORKING_DIRECTO
 # checker's own shapes rather than a copy of them.  The ledger is prose, and
 # nothing read it before this: a wrong number, or a tree the entry never
 # measured on, left every check green.  The shape names the count it
-# re-measures (10 readings today), so a ledger that gains a reading without this
+# re-measures (13 readings today), so a ledger that gains a reading without this
 # shape moving fails here instead of passing quietly.
 add_test(NAME obs_ledger_regression
          COMMAND ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/gated_run.py --shape "LEDGER\\|entries=13\\|checked=13\\|mismatched=0" --exit 0 -- ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/check_obs_ledger.py)
