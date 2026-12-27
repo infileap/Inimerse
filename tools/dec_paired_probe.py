@@ -209,6 +209,66 @@ POP_CASES = [
     ("non-arr-dict", '{"a": 1}'),
 ]
 
+# ord inputs.  C reads the first byte as unsigned char; empty/non-string
+# values are 0.  chr() builds raw bytes at the top of the byte range.
+ORD_CASES = [
+    ("empty", '""'),
+    ("a", '"a"'),
+    ("A", '"A"'),
+    ("zero-char", '"0"'),
+    ("space", '" "'),
+    ("inner", '"abc"'),
+    ("utf8-e-acute", '"é"'),
+    ("utf8-tail", '"aé"'),
+    ("byte-1", "chr(1)"),
+    ("byte-127", "chr(127)"),
+    ("byte-128", "chr(128)"),
+    ("byte-200", "chr(200)"),
+    ("byte-255", "chr(255)"),
+    ("non-str-int", "17"),
+    ("non-str-nil", "nil"),
+    ("non-str-bool", "true"),
+    ("non-str-arr", "[1, 2]"),
+    ("non-str-dict", '{"a": 1}'),
+]
+
+# keys inputs.  Non-dict values return []; dict key order must match C.
+KEYS_CASES = [
+    ("empty", "{}"),
+    ("a", '{"a": 1}'),
+    ("two", '{"a": 1, "b": 2}'),
+    ("order", '{"b": 2, "a": 1}'),
+    ("num-keys", '{1: "x", 2: "y"}'),
+    ("bool-int-keys", '{1: "x", true: "y"}'),
+    ("nil-key", "{nil: 1}"),
+    ("nil-value", '{"a": nil}'),
+    ("nested", '{"outer": {"inner": 1}}'),
+    ("non-dict-int", "17"),
+    ("non-dict-str", '"ab"'),
+    ("non-dict-arr", "[1, 2]"),
+    ("non-dict-nil", "nil"),
+    ("non-dict-bool", "true"),
+]
+
+# has inputs.  C only accepts dicts and compares keys with val_eq; extra
+# non-dict and cross-type key cases pin that behavior.
+HAS_CASES = [
+    ("present", '{"a": 1}', '"a"'),
+    ("missing", '{"a": 1}', '"b"'),
+    ("empty", "{}", '"a"'),
+    ("nil-value", '{"a": nil}', '"a"'),
+    ("num-int", '{1: "x"}', "1"),
+    ("num-float", '{1: "x"}', "1.0"),
+    ("bool-int", '{true: "x"}', "1"),
+    ("string-num", '{"1": "x"}', "1"),
+    ("nil-key", "{nil: 1}", "nil"),
+    ("nested", '{"a": {"b": 2}}', '"a"'),
+    ("non-dict-int", "17", '"a"'),
+    ("non-dict-str", '"ab"', '"a"'),
+    ("non-dict-arr", "[1, 2]", "0"),
+    ("non-dict-nil", "nil", "nil"),
+]
+
 # Entity property pairs.  The C builtin and the script helper must agree on
 # dicts (the script side walks `__base__`; C now also accepts dict templates),
 # while native entity handles are forwarded to C.  Each case is a
@@ -361,6 +421,25 @@ say "PO7|" + str(len(b) == 1)
 c = [1, 2]
 say "PO8|" + str(pop(c, [9, 8]) == 8)
 say "PO9|" + str(len(c) == 2)
+say "O1|" + str(ord("A") == 65)
+say "O2|" + str(ord("") == 0)
+say "O3|" + str(ord(17) == 0)
+say "O4|" + str(ord("é") == 195)
+say "O5|" + str(ord(17, "A") == 65)
+say "O6|" + str(ord(chr(255)) == 255)
+say "K1|" + str(keys({"a": 1, "b": 2})[0] == "a")
+say "K2|" + str(len(keys({"a": 1, "b": 2})) == 2)
+say "K3|" + str(len(keys({})) == 0)
+say "K4|" + str(len(keys(17)) == 0)
+say "K5|" + str(len(keys("ab")) == 0)
+say "K6|" + str(keys(17, {"a": 1})[0] == "a")
+say "H1|" + str(has({"a": 1}, "a") == true)
+say "H2|" + str(has({"a": 1}, "b") == false)
+say "H3|" + str(has({"a": nil}, "a") == true)
+say "H4|" + str(has(17, "a") == false)
+say "H5|" + str(has({"a": 1}, "b", "a") == false)
+say "H6|" + str(has(17, {"a": 1}, "a") == true)
+say "H7|" + str(has({1: "x"}, 1.0) == true)
 '''
 
 ROUTE_EXPECTED = [
@@ -381,6 +460,10 @@ ROUTE_EXPECTED = [
     "SP11|true", "SP12|true", "SP13|true", "SP14|true",
     "PO1|true", "PO2|true", "PO3|true", "PO4|true", "PO5|true",
     "PO6|true", "PO7|true", "PO8|true", "PO9|true",
+    "O1|true", "O2|true", "O3|true", "O4|true", "O5|true", "O6|true",
+    "K1|true", "K2|true", "K3|true", "K4|true", "K5|true", "K6|true",
+    "H1|true", "H2|true", "H3|true", "H4|true", "H5|true", "H6|true",
+    "H7|true",
 ]
 
 BANNER = re.compile(r"^\[(mod|infiverse|verse_dist)")
@@ -647,6 +730,62 @@ say "ESET|{label}|" + str(c) + "|" + str(s) + "|" + same
     return rows, rc, parse_errors(lines)
 
 
+def misc_fn_matrix(ord_body, keys_body, has_body, workdir, interp):
+    """Compare ord/keys/has helpers with their C builtins."""
+    ord_vals = ", ".join(v for _, v in ORD_CASES)
+    ord_labels = ", ".join('"%s"' % label for label, _ in ORD_CASES)
+    key_vals = ", ".join(v for _, v in KEYS_CASES)
+    key_labels = ", ".join('"%s"' % label for label, _ in KEYS_CASES)
+    has_dicts = ", ".join(d for _, d, _ in HAS_CASES)
+    has_keys = ", ".join(k for _, _, k in HAS_CASES)
+    has_labels = ", ".join('"%s"' % label for label, _, _ in HAS_CASES)
+    prog = "\n".join((ord_body, keys_body, has_body)) + """
+ov = [{ord_vals}]
+olabels = [{ord_labels}]
+i = 0
+while i < len(olabels) {{
+    c = ord(ov[i])
+    z = script_ord_impl(ov[i])
+    same = "NE"
+    if c == z {{ same = "EQ" }}
+    say "ORD|" + olabels[i] + "|" + str(c) + "|" + str(z) + "|" + same
+    i = i + 1
+}}
+kv = [{key_vals}]
+klabels = [{key_labels}]
+i = 0
+while i < len(klabels) {{
+    c = keys(kv[i])
+    z = script_keys_impl(kv[i])
+    same = "NE"
+    if str(c) == str(z) {{ same = "EQ" }}
+    say "KEYS|" + klabels[i] + "|" + str(c) + "|" + str(z) + "|" + same
+    i = i + 1
+}}
+hd = [{has_dicts}]
+hk = [{has_keys}]
+hlabels = [{has_labels}]
+i = 0
+while i < len(hlabels) {{
+    c = has(hd[i], hk[i])
+    z = script_has_impl(hd[i], hk[i])
+    same = "NE"
+    if c == z {{ same = "EQ" }}
+    say "HAS|" + hlabels[i] + "|" + str(c) + "|" + str(z) + "|" + same
+    i = i + 1
+}}
+""".format(ord_vals=ord_vals, ord_labels=ord_labels,
+           key_vals=key_vals, key_labels=key_labels,
+           has_dicts=has_dicts, has_keys=has_keys, has_labels=has_labels)
+    lines, rc = run_program(interp, prog, workdir)
+    rows = {"ORD": {}, "KEYS": {}, "HAS": {}}
+    for line in lines:
+        parts = line.split("|")
+        if len(parts) == 5 and parts[0] in rows:
+            rows[parts[0]][parts[1]] = (parts[2], parts[3], parts[4])
+    return rows, rc, parse_errors(lines)
+
+
 def matrix(fns_text, workdir, interp):
     """Run the value matrix; return per-name dict of label -> (c_side, s_side, eq)."""
     vals = ", ".join(lit for _, lit in CASES)
@@ -719,6 +858,12 @@ def main():
         "dec_index_impl", "script_index_impl")
     pop_body = rename(slice_func(eval_src, "dec_pop_impl"),
                       "dec_pop_impl", "script_pop_impl")
+    ord_body = rename(slice_func(eval_src, "dec_ord_impl"),
+                      "dec_ord_impl", "script_ord_impl")
+    keys_body = rename(slice_func(eval_src, "dec_keys_impl"),
+                       "dec_keys_impl", "script_keys_impl")
+    has_body = rename(slice_func(eval_src, "dec_has_impl"),
+                      "dec_has_impl", "script_has_impl")
 
     with tempfile.TemporaryDirectory() as tmp:
         # 1) as written -- does the engine load it at all?
@@ -745,6 +890,10 @@ def main():
         arows, arc, aerr = array_fn_matrix(
             substr_body, chars_body, index_body, split_body, pop_body,
             tmp, args.interp)
+
+        # 3b3) ord/keys/has: helper vs C builtin, same VM
+        mrows, mrc, merr = misc_fn_matrix(
+            ord_body, keys_body, has_body, tmp, args.interp)
 
         # 3c) entity_get/entity_set dict path: helper vs C builtin, same VM
         erows, erc, eerr = entity_matrix(
@@ -830,6 +979,18 @@ def main():
             print("    %-12s C=%r S=%r" % (k, cells[k][0], cells[k][1]))
     if aerr:
         print("    array-fn probe errors: %s" % aerr[0])
+    mverdicts = {}
+    for kind in ("ORD", "KEYS", "HAS"):
+        cells = mrows.get(kind) or {}
+        differ = [k for k, v in cells.items() if v[2] != "EQ"]
+        eq = len(cells) - len(differ)
+        mverdicts[kind] = "differs" if differ else ("agrees" if cells else "no-cells")
+        print("helper-vs-C %-4s                  : cases=%d equal=%d differ=%d  %s"
+              % (kind, len(cells), eq, len(differ), mverdicts[kind]))
+        for k in differ:
+            print("    %-12s C=%r S=%r" % (k, cells[k][0], cells[k][1]))
+    if merr:
+        print("    misc-fn probe errors: %s" % merr[0])
     print("selfhost route C vs eval.im            : cases=%d  %s"
           % (len(ROUTE_EXPECTED), "agrees" if route_ok else "differs"))
     if not route_ok:
@@ -863,6 +1024,7 @@ def main():
     print("  dec-paired: ref=%s loadable=%s str=%s bool=%s trim=%s upper=%s lower=%s "
           "startswith=%s endswith=%s index=%s replace=%s "
           "substr=%s chars=%s split=%s pop=%s route=%s "
+          "ord=%s keys=%s has=%s "
           "entity_dict_get=%s entity_dict_set=%s entity_route=%s entity_native=%s"
           % (args.ref, "yes" if loadable else "no", verdicts.get("STR"), verdicts.get("BOOL"),
              sverdicts.get("TRIM"), sverdicts.get("UPPER"), sverdicts.get("LOWER"),
@@ -871,6 +1033,7 @@ def main():
              aoverdicts.get("SUBSTR"), aoverdicts.get("CHARS"),
              aoverdicts.get("SPLIT"), aoverdicts.get("POP"),
              "agrees" if route_ok else "differs",
+             mverdicts.get("ORD"), mverdicts.get("KEYS"), mverdicts.get("HAS"),
              everdicts.get("EGET"), everdicts.get("ESET"),
              "agrees" if ent_route_ok else "differs",
              "agrees" if ent_native_ok else "differs"))
@@ -879,9 +1042,9 @@ def main():
     print("  only on hand-picked dicts; the native rows show forwarding to C, not an")
     print("  independent implementation, and the selfhost target route cannot spawn")
     print("  native handles (native coverage uses call_builtin in a host program).")
-    print("  substr/chars/split/pop helper rows exclude calls with fewer arguments than")
-    print("  the C builtin requires: C then returns without pushing and reads leftover")
-    print("  stack/register state, so those calls have no pinned contract.")
+    print("  substr/chars/split/pop/ord/keys/has helper rows exclude calls with fewer")
+    print("  arguments than the C builtin requires: C then returns without pushing and")
+    print("  reads leftover stack/register state, so those calls have no pinned contract.")
     return 0
 
 
