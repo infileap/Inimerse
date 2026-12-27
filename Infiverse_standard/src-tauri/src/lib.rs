@@ -1,7 +1,7 @@
 use serde::Serialize;
 use std::fs;
 use std::net::UdpSocket;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::sync::atomic::{AtomicBool, Ordering};
 static OAUTH_RESULT: std::sync::OnceLock<Arc<Mutex<String>>> = std::sync::OnceLock::new();
@@ -12,6 +12,18 @@ fn oauth_verifier() -> Arc<Mutex<String>> { OAUTH_VERIFIER.get_or_init(|| Arc::n
 static WORKBENCH_PID: std::sync::OnceLock<Arc<Mutex<Option<u32>>>> = std::sync::OnceLock::new();
 static WORKBENCH_STOPPED: AtomicBool = AtomicBool::new(false);
 fn workbench_pid() -> Arc<Mutex<Option<u32>>> { WORKBENCH_PID.get_or_init(|| Arc::new(Mutex::new(None))).clone() }
+/* Files explicitly handed to the workbench from outside the workspace (the
+ * startup argument / second-instance hand-off).  Only these external paths may
+ * be read, saved or run; everything else still has to live under app_root(). */
+static OPEN_FILES: std::sync::OnceLock<Arc<Mutex<std::collections::HashSet<PathBuf>>>> = std::sync::OnceLock::new();
+fn open_files() -> Arc<Mutex<std::collections::HashSet<PathBuf>>> {
+    OPEN_FILES.get_or_init(|| Arc::new(Mutex::new(std::collections::HashSet::new()))).clone()
+}
+static OPEN_QUEUE: std::sync::OnceLock<Arc<Mutex<Vec<String>>>> = std::sync::OnceLock::new();
+fn open_queue() -> Arc<Mutex<Vec<String>>> {
+    OPEN_QUEUE.get_or_init(|| Arc::new(Mutex::new(Vec::new()))).clone()
+}
+static INITIAL_ARGS_READ: AtomicBool = AtomicBool::new(false);
 
 fn app_root() -> PathBuf {
     let exe = std::env::current_exe().unwrap_or_default();
@@ -885,6 +897,65 @@ fn parse_declares(src: &str) -> Vec<serde_json::Value> {
     out
 }
 
+/// First positional `.im` file passed on the command line (argv[0] is the
+/// executable).  Relative paths are resolved against the process cwd.
+fn first_im_arg(args: &[String], cwd: &str) -> Option<String> {
+    for arg in args.iter().skip(1) {
+        if arg.is_empty() || arg.starts_with('-') { continue; }
+        let path = Path::new(arg);
+        let is_im = path.extension().and_then(|s| s.to_str())
+            .map(|s| s.eq_ignore_ascii_case("im")).unwrap_or(false);
+        if !is_im { continue; }
+        let absolute = if path.is_absolute() { path.to_path_buf() } else { Path::new(cwd).join(path) };
+        if absolute.is_file() {
+            return Some(fs::canonicalize(&absolute).unwrap_or(absolute).to_string_lossy().into_owned());
+        }
+    }
+    None
+}
+
+/// Record a file the workbench was asked to open (startup argv or a second
+/// launch) and queue it for the frontend.  Returns the canonical path.
+fn register_open_file(path: String) -> String {
+    let raw = PathBuf::from(&path);
+    let resolved = fs::canonicalize(&raw).unwrap_or(raw);
+    if let Ok(mut set) = open_files().lock() { set.insert(resolved.clone()); }
+    let canonical = resolved.to_string_lossy().into_owned();
+    if let Ok(mut queue) = open_queue().lock() {
+        if !queue.iter().any(|p| p == &canonical) { queue.push(canonical.clone()); }
+    }
+    canonical
+}
+
+/// Consume the first launch's command line once (idempotent).
+fn queue_initial_open() {
+    if INITIAL_ARGS_READ.swap(true, Ordering::SeqCst) { return; }
+    let args: Vec<String> = std::env::args().collect();
+    let cwd = std::env::current_dir().unwrap_or_default();
+    if let Some(file) = first_im_arg(&args, &cwd.to_string_lossy()) {
+        register_open_file(file);
+    }
+}
+
+fn focus_main_window(app: &tauri::AppHandle) {
+    use tauri::Manager;
+    if let Some(window) = app.get_webview_window("main") {
+        let _ = window.unminimize();
+        let _ = window.show();
+        let _ = window.set_focus();
+    }
+}
+
+#[tauri::command]
+fn workbench_take_open_files() -> Vec<String> {
+    queue_initial_open();
+    let mut queue = open_queue();
+    match queue.lock() {
+        Ok(mut pending) => pending.drain(..).collect(),
+        Err(_) => Vec::new(),
+    }
+}
+
 #[tauri::command]
 fn workbench_load() -> serde_json::Value {
     let mut files: Vec<serde_json::Value> = Vec::new();
@@ -930,6 +1001,97 @@ fn workbench_create_project(name: String) -> serde_json::Value {
         Ok(()) => serde_json::json!({ "ok": true, "file": file.to_string_lossy() }),
         Err(e) => serde_json::json!({ "ok": false, "error": e.to_string() }),
     }
+}
+
+fn collect_workbench_tree(dir: &Path, depth: usize, out: &mut Vec<serde_json::Value>) {
+    if depth > 8 { return; }
+    let Ok(read) = fs::read_dir(dir) else { return; };
+    let mut entries: Vec<fs::DirEntry> = read.flatten().collect();
+    entries.sort_by_key(|e| {
+        let is_file = e.file_type().map(|t| t.is_file()).unwrap_or(true);
+        (is_file, e.file_name().to_string_lossy().to_ascii_lowercase())
+    });
+    for entry in entries {
+        let name = entry.file_name().to_string_lossy().into_owned();
+        if name.starts_with('.') || name == "target" || name == "node_modules" { continue; }
+        let Ok(file_type) = entry.file_type() else { continue; };
+        let path = entry.path();
+        let path_text = path.to_string_lossy().into_owned();
+        if file_type.is_dir() {
+            let mut children = Vec::new();
+            collect_workbench_tree(&path, depth + 1, &mut children);
+            out.push(serde_json::json!({
+                "name": name, "path": path_text, "kind": "dir", "children": children
+            }));
+        } else if file_type.is_file() {
+            let ext = path.extension().and_then(|s| s.to_str())
+                .map(|s| s.to_ascii_lowercase()).unwrap_or_default();
+            let declares = if ext == "im" {
+                fs::read_to_string(&path).map(|src| parse_declares(&src)).unwrap_or_default()
+            } else { Vec::new() };
+            out.push(serde_json::json!({
+                "name": name, "path": path_text, "kind": "file", "ext": ext, "declares": declares
+            }));
+        }
+    }
+}
+
+/// Recursive explorer listing for `projects/` and `plugins/`.  `workbench_load`
+/// remains the flat, declare-oriented API; this one is the tree the file
+/// explorer renders.  Hidden directories, `target/` and `node_modules/` are
+/// skipped; depth is capped at 8.
+#[tauri::command]
+fn workbench_tree() -> serde_json::Value {
+    let root = app_root();
+    let mut groups: Vec<serde_json::Value> = Vec::new();
+    for group in ["projects", "plugins"] {
+        let dir = root.join(group);
+        if !dir.is_dir() { continue; }
+        let mut children = Vec::new();
+        collect_workbench_tree(&dir, 0, &mut children);
+        groups.push(serde_json::json!({
+            "name": group,
+            "path": dir.to_string_lossy(),
+            "kind": "dir",
+            "children": children
+        }));
+    }
+    serde_json::json!({ "ok": true, "root": root.to_string_lossy(), "tree": groups })
+}
+
+fn valid_icon_name(name: &str) -> bool {
+    !name.is_empty() && name.len() <= 40 && !name.starts_with('.')
+        && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
+}
+
+/// Serve one SVG icon from the single icon source (`assets/icons/`).  The UI
+/// runs on the tauri:// origin and cannot read repository files directly, so
+/// the shell resolves the search path (env override, app dir, repo checkout)
+/// and returns the SVG text.  The frontend turns it into a data: URL.
+#[tauri::command]
+fn workbench_icon(name: String) -> serde_json::Value {
+    if !valid_icon_name(&name) {
+        return serde_json::json!({ "ok": false, "name": name, "error": "invalid icon name" });
+    }
+    let file = format!("{}.svg", name);
+    let mut candidates: Vec<PathBuf> = Vec::new();
+    if let Ok(dir) = std::env::var("INIMERSE_ICONS") {
+        if !dir.trim().is_empty() { candidates.push(PathBuf::from(dir)); }
+    }
+    let root = app_root();
+    candidates.push(root.join("assets").join("icons"));
+    if let Some(parent) = root.parent() {
+        candidates.push(parent.join("assets").join("icons"));
+        candidates.push(parent.join("website").join("assets").join("icons"));
+    }
+    candidates.push(engine_root().join("assets").join("icons"));
+    candidates.push(PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("..").join("..").join("assets").join("icons"));
+    for dir in candidates {
+        if let Ok(svg) = fs::read_to_string(dir.join(&file)) {
+            return serde_json::json!({ "ok": true, "name": name, "svg": svg });
+        }
+    }
+    serde_json::json!({ "ok": false, "name": name })
 }
 
 #[tauri::command]
@@ -1437,15 +1599,46 @@ async fn oauth_device_poll(provider: String, client_id: String, device_code: Str
 }
 
 
+fn workspace_path(file: &str) -> Option<PathBuf> {
+    let root = app_root().canonicalize().ok()?;
+    let path = Path::new(file).canonicalize().ok()?;
+    if path.starts_with(&root) { Some(path) } else { None }
+}
+
 fn is_workspace_file(file: &str) -> bool {
-    let Ok(root) = app_root().canonicalize() else { return false; };
-    let Ok(path) = std::path::Path::new(file).canonicalize() else { return false; };
-    path.starts_with(root) && path.extension().and_then(|s| s.to_str()) == Some("im")
+    workspace_path(file)
+        .and_then(|p| p.extension().and_then(|s| s.to_str()).map(|s| s == "im"))
+        .unwrap_or(false)
+}
+
+/// Text files the explorer may open and save inside the workspace.  `.im` is
+/// the executable source; the rest are project data/assets that ship beside it.
+fn is_editable_extension(path: &Path) -> bool {
+    let ext = path.extension().and_then(|s| s.to_str())
+        .map(|s| s.to_ascii_lowercase()).unwrap_or_default();
+    matches!(ext.as_str(),
+        "im" | "inim" | "imbuild" | "imt" | "params" | "st" | "vverse"
+        | "json" | "md" | "txt" | "cfg" | "toml" | "yaml" | "yml" | "csv" | "xml" | "ini")
+}
+
+fn is_editable_workspace_file(file: &str) -> bool {
+    workspace_path(file).map(|p| is_editable_extension(&p)).unwrap_or(false)
+}
+
+/// A file explicitly handed to the workbench from outside the workspace (the
+/// startup `.im` argument or a second-instance open request).
+fn is_opened_file(file: &str) -> bool {
+    let Ok(path) = Path::new(file).canonicalize() else { return false; };
+    open_files().lock().map(|set| set.contains(&path)).unwrap_or(false)
+}
+
+fn is_workbench_file(file: &str) -> bool {
+    is_workspace_file(file) || is_opened_file(file)
 }
 
 #[tauri::command]
 fn workbench_read(file: String) -> serde_json::Value {
-    if !is_workspace_file(&file) { return serde_json::json!({ "ok": false, "error": "File is outside the workspace" }); }
+    if !(is_editable_workspace_file(&file) || is_opened_file(&file)) { return serde_json::json!({ "ok": false, "error": "File is outside the workspace" }); }
     match fs::read_to_string(&file) {
         Ok(content) => serde_json::json!({ "ok": true, "content": content }),
         Err(e) => serde_json::json!({ "ok": false, "error": e.to_string() }),
@@ -1454,7 +1647,7 @@ fn workbench_read(file: String) -> serde_json::Value {
 
 #[tauri::command]
 fn workbench_save(file: String, content: String) -> serde_json::Value {
-    if !is_workspace_file(&file) { return serde_json::json!({ "ok": false, "error": "File is outside the workspace" }); }
+    if !(is_editable_workspace_file(&file) || is_opened_file(&file)) { return serde_json::json!({ "ok": false, "error": "File is outside the workspace" }); }
     match fs::write(&file, content) {
         Ok(()) => serde_json::json!({ "ok": true }),
         Err(e) => serde_json::json!({ "ok": false, "error": e.to_string() }),
@@ -1507,7 +1700,8 @@ fn workbench_diagnostics(file: &str, stderr: &str) -> Vec<serde_json::Value> {
 
 #[cfg(test)]
 mod workbench_tests {
-    use super::workbench_diagnostics;
+    use super::{workbench_diagnostics, first_im_arg, register_open_file, is_opened_file, valid_icon_name, is_editable_extension};
+    use std::fs;
 
     #[test]
     fn parses_toolchain_location_and_column() {
@@ -1516,11 +1710,49 @@ mod workbench_tests {
         assert_eq!(d[0]["line"], 12);
         assert_eq!(d[0]["column"], 7);
     }
+
+    #[test]
+    fn picks_im_file_from_startup_arguments() {
+        let dir = std::env::temp_dir().join(format!("infiverse-wb-arg-test-{}", std::process::id()));
+        let _ = fs::create_dir_all(&dir);
+        let file = dir.join("sample.im");
+        fs::write(&file, "say 1\n").unwrap();
+        let args: Vec<String> = vec!["Infiverse".into(), "--flag".into(), "sample.im".into()];
+        let got = first_im_arg(&args, &dir.to_string_lossy()).expect("relative .im arg must resolve");
+        assert_eq!(std::path::PathBuf::from(got), fs::canonicalize(&file).unwrap());
+        let ignored: Vec<String> = vec!["Infiverse".into(), "notes.txt".into(), "missing.im".into()];
+        assert!(first_im_arg(&ignored, &dir.to_string_lossy()).is_none());
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn external_open_file_is_registered_for_access() {
+        let dir = std::env::temp_dir().join(format!("infiverse-wb-open-test-{}", std::process::id()));
+        let _ = fs::create_dir_all(&dir);
+        let file = dir.join("external.im");
+        fs::write(&file, "say 1\n").unwrap();
+        let text = file.to_string_lossy().into_owned();
+        assert!(!is_opened_file(&text), "an unopened external file must be denied");
+        register_open_file(text.clone());
+        assert!(is_opened_file(&text), "an explicitly opened external file must be allowed");
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn icon_names_and_editable_extensions_are_whitelisted() {
+        assert!(valid_icon_name("file-im"));
+        assert!(valid_icon_name("folder"));
+        assert!(!valid_icon_name("../file-im"));
+        assert!(!valid_icon_name("file-im.svg"));
+        assert!(is_editable_extension(std::path::Path::new("a/main.im")));
+        assert!(is_editable_extension(std::path::Path::new("a/data.json")));
+        assert!(!is_editable_extension(std::path::Path::new("a/run.exe")));
+    }
 }
 
 #[tauri::command]
 fn workbench_run(file: String) -> serde_json::Value {
-    if !is_workspace_file(&file) { return serde_json::json!({ "ok": false, "error": "File is outside the workspace" }); }
+    if !is_workbench_file(&file) { return serde_json::json!({ "ok": false, "error": "File is outside the workspace" }); }
     if workbench_pid().lock().ok().and_then(|g| *g).is_some() {
         return serde_json::json!({ "ok": false, "error": "A workbench task is already running" });
     }
@@ -1549,7 +1781,7 @@ fn workbench_run(file: String) -> serde_json::Value {
 
 #[tauri::command]
 fn workbench_check(file: String, content: String) -> serde_json::Value {
-    if !is_workspace_file(&file) { return serde_json::json!({"ok": false, "error": "File is outside the workspace"}); }
+    if !is_workbench_file(&file) { return serde_json::json!({"ok": false, "error": "File is outside the workspace"}); }
     let temp = user_data(".workbench_check.im");
     if let Some(parent) = temp.parent() { let _ = fs::create_dir_all(parent); }
     if fs::write(&temp, content).is_err() { return serde_json::json!({"ok": false, "error": "cannot create check file"}); }
@@ -1579,7 +1811,7 @@ fn workbench_stop() -> serde_json::Value {
 fn workbench_apply(file: String, items: serde_json::Value) -> serde_json::Value {
     let mut ok = false;
     let mut msg = String::new();
-    if !is_workspace_file(&file) {
+    if !is_workbench_file(&file) {
         return serde_json::json!({ "ok": false, "msg": "File is outside the workspace" });
     }
     if let Ok(mut src) = std::fs::read_to_string(&file) {
@@ -1693,7 +1925,18 @@ fn verse_send(addr: String, text: String) -> serde_json::Value {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    tauri::Builder::default()
+    let builder = tauri::Builder::default();
+    #[cfg(any(target_os = "macos", windows, target_os = "linux"))]
+    let builder = builder.plugin(tauri_plugin_single_instance::init(|app, argv, cwd| {
+        if let Some(file) = first_im_arg(&argv, &cwd) {
+            let event_file = file.clone();
+            register_open_file(file);
+            use tauri::Emitter;
+            let _ = app.emit("workbench-open-file", event_file);
+        }
+        focus_main_window(app);
+    }));
+    builder
         .invoke_handler(tauri::generate_handler![
             get_identity,
             update_identity,
@@ -1715,6 +1958,9 @@ pub fn run() {
             verse_ping,
             get_public_ip,
             workbench_load,
+            workbench_tree,
+            workbench_icon,
+            workbench_take_open_files,
             workbench_root,
             workbench_create_project,
             oauth_status,
@@ -1765,6 +2011,7 @@ pub fn run() {
             ,userdata_cache_stats
         ])
         .setup(|app| {
+            queue_initial_open();
             if cfg!(debug_assertions) {
                 app.handle().plugin(
                     tauri_plugin_log::Builder::default()

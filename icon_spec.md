@@ -28,9 +28,6 @@ soft neon glow, modern flat design, crisp edges, high contrast, no text, 512x512
 ```
 
 ## 输出规格
-1. 512×512 PNG（用于生成 .ico 的源图）
-2. 需要转成多尺寸 ICO：16/24/32/48/64/128/256
-   - 转换工具：ImageMagick（`magick icon.png -define icon:auto-resize=256,128,64,48,32,16 icon.ico`）
-   - 或在线转换后放入 `D:\inimerse_stable\icon.ico`
-3. 生成后请将 `icon.ico` 放到 `D:\inimerse_stable\icon.ico`，重新编译安装包即可带上图标
-   - inimerse.exe / hl_bridge.exe 的资源图标可用 `windres` 或 Resource Hacker 替换
+1. **实现位置**：图标母版、文件类型图标、PNG/ICO 导出与预览均在 `assets/icons/`，详见 `assets/icons/README.md`。
+2. 512×512 PNG 源图与多尺寸 ICO（16/24/32/48/64/128/256）由 `python3 assets/icons/export_icons.py` 生成；校验用 `--check`。
+3. 仓库根 `icon.ico` 已替换为 `assets/icons/inimerse.ico`；Windows 版 `inimerse.exe` 通过 `assets/icons/inimerse.rc.in` 嵌入图标；安装器使用 `assets/icons/inimerse.ico`。

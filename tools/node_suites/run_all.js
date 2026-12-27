@@ -38,6 +38,10 @@ const SUITES = [
   // (BOARD row forge-panels).  Self-skips when jsdom is absent -- see the
   // note at the top of that file; a skip prints a line and is never silent.
   'infiverse_panels.test.js',
+  // Infiverse workbench upgrade: recursive explorer, vendored CodeMirror,
+  // save/run, startup argv open and the second-instance event.  Also self-skips
+  // when jsdom is absent.
+  'infiverse_workbench.test.js',
   // NOT listed on purpose -- crp_session_flow.test.js needs a live hub URL as
   // argv[2]; tools/crp_session.test.py starts the engine and drives it, and
   // that pair already runs in CTest as crp_session_flow_regression.

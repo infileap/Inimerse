@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Inimerse Build
+Name[zh_CN]=Inimerse 构建
+Comment=Build an Inimerse project
+Exec=inimerse build %f
+Icon=inimerse
+Terminal=true
+Categories=Development;Building;
+MimeType=application/x-inimerse-imbuild;
+StartupNotify=false

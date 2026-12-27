@@ -25,11 +25,33 @@
     "active": true,
     "targets": "all",
     "icon": [
-      "icons/32x32.png",
-      "icons/128x128.png",
-      "icons/128x128@2x.png",
-      "icons/icon.icns",
-      "icons/icon.ico"
+      "../../assets/icons/png/inimerse-32.png",
+      "../../assets/icons/png/inimerse-128.png",
+      "../../assets/icons/png/inimerse-256.png",
+      "../../assets/icons/inimerse.ico"
+    ],
+    "fileAssociations": [
+      {
+        "ext": ["im"],
+        "name": "Inimerse Source",
+        "description": "Inimerse source file",
+        "role": "Editor",
+        "mimeType": "text/x-inimerse-source"
+      },
+      {
+        "ext": ["vverse"],
+        "name": "Infiverse Verse",
+        "description": "Infiverse verse package",
+        "role": "Editor",
+        "mimeType": "application/x-inimerse-vverse"
+      },
+      {
+        "ext": ["st"],
+        "name": "Inimerse Module",
+        "description": "Inimerse module descriptor",
+        "role": "Editor",
+        "mimeType": "application/x-inimerse-mod"
+      }
     ],
     "android": {
       "debugApplicationIdSuffix": ".debug"

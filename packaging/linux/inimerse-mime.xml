@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mime-info xmlns="http://www.freedesktop.org/standards/shared-mime-info">
+  <mime-type type="text/x-inimerse-source">
+    <comment>Inimerse source file</comment>
+    <sub-class-of type="text/plain"/>
+    <icon name="file-im"/>
+    <glob pattern="*.im" weight="80"/>
+  </mime-type>
+  <mime-type type="application/x-inimerse-inim">
+    <comment>Inimerse bytecode or package</comment>
+    <icon name="file-inim"/>
+    <glob pattern="*.inim" weight="80"/>
+  </mime-type>
+  <mime-type type="application/x-inimerse-imbuild">
+    <comment>Inimerse build project</comment>
+    <icon name="file-imbuild"/>
+    <glob pattern="*.imbuild" weight="80"/>
+  </mime-type>
+  <mime-type type="application/x-inimerse-vverse">
+    <comment>Infiverse verse package</comment>
+    <icon name="file-vverse"/>
+    <glob pattern="*.vverse" weight="80"/>
+  </mime-type>
+  <mime-type type="application/x-inimerse-mod">
+    <comment>Inimerse module descriptor</comment>
+    <icon name="file-st"/>
+    <glob pattern="*.st" weight="80"/>
+  </mime-type>
+</mime-info>

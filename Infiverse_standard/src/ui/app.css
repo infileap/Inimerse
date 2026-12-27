@@ -111,3 +111,36 @@ input:focus, select:focus, textarea:focus { border-color:var(--accent); box-shad
 .radio { margin-right:14px; cursor:pointer; }
 .wb-find { gap:6px; margin-bottom:8px; flex-wrap:wrap; }
 .wb-find input { flex:1 1 120px; min-width:100px; padding:7px 9px; }
+
+/* ---- Workbench upgrade: recursive explorer + CodeMirror 6 host ---- */
+:root {
+  --cm-comment:#6a737d; --cm-string:#a31515; --cm-number:#098658; --cm-keyword:#0000c0; --cm-builtin:#795e26;
+  --cm-function:#795e26; --cm-variable:#001080; --cm-operator:#333333; --cm-punctuation:#555555;
+}
+[data-theme="dark"] {
+  --cm-comment:#6a9955; --cm-string:#ce9178; --cm-number:#b5cea8; --cm-keyword:#569cd6; --cm-builtin:#dcdcaa;
+  --cm-function:#dcdcaa; --cm-variable:#d4d4d4; --cm-operator:#d4d4d4; --cm-punctuation:#d4d4d4;
+}
+#wb-code.wb-code-host {
+  padding:0; display:flex; overflow:hidden; border:1px solid var(--border); border-radius:6px;
+  background:var(--code-bg); resize:none; min-height:360px;
+}
+#wb-code .cm-editor { flex:1; width:100%; height:420px; }
+#wb-code .cm-scroller { font:13px/1.6 ui-monospace,Consolas,monospace; }
+#wb-code .wb-placeholder { padding:14px; color:var(--muted); font:13px/1.6 ui-monospace,Consolas,monospace; }
+textarea.wb-code-fallback {
+  width:100%; flex:1; min-height:380px; resize:vertical; padding:14px; border:0; outline:none;
+  font:13px/1.6 ui-monospace,Consolas,monospace; tab-size:4; background:var(--code-bg); color:var(--fg);
+}
+.wb-tree-row {
+  display:flex; align-items:center; gap:5px; padding:4px 6px; border-radius:5px; cursor:pointer;
+  font-size:13px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
+}
+.wb-tree-row:hover { background:var(--hover); }
+.wb-tree-row.active { background:var(--accent-soft); color:var(--accent); }
+.wb-tree-children.hidden { display:none; }
+.wb-icon { width:16px; height:16px; flex:none; }
+.wb-caret { width:12px; text-align:center; color:var(--muted); flex:none; }
+.wb-open-external { margin-bottom:6px; padding-bottom:6px; border-bottom:1px dashed var(--border); }
+.wb-open-external:empty { display:none; }
+.wb-diagnostics { margin:8px 0 0; max-height:150px; overflow:auto; white-space:pre-wrap; color:var(--danger); }

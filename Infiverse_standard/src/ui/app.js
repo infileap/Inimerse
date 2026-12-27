@@ -74,18 +74,23 @@ async function loadHomeData() {
     invoke('get_identity'), invoke('get_local_ip'), invoke('get_engine_info'),
   ]);
   if (id) {
-    $('#hp-avatar').textContent = (id.name || 'I').slice(0, 1);
-    $('#hp-name').textContent = id.name || PROFILE.name;
-    $('#hp-uid').textContent = (id.id || PROFILE.uid) + ' · 信用 ' + PROFILE.credit;
-    $('#hp-verse').textContent = id.verse || PROFILE.verse;
-    if (id.bio) $('#hp-uid').textContent += ' — ' + id.bio;
+    // 主页可能在异步 IPC 返回前被切走（例如启动参数直接打开工作台），此时
+    // 这些节点已不在文档里，不能假设它们存在。
+    const avatar = $('#hp-avatar'), name = $('#hp-name'), uid = $('#hp-uid'), verse = $('#hp-verse');
+    if (avatar) avatar.textContent = (id.name || 'I').slice(0, 1);
+    if (name) name.textContent = id.name || PROFILE.name;
+    if (uid) uid.textContent = (id.id || PROFILE.uid) + ' · 信用 ' + PROFILE.credit;
+    if (verse) verse.textContent = id.verse || PROFILE.verse;
+    if (id.bio && uid) uid.textContent += ' — ' + id.bio;
   }
-  if (ips && ips.length) $('#hp-ip').textContent = '本机 IP：' + ips.join(', ');
+  const ipBox = $('#hp-ip');
+  if (ips && ips.length && ipBox) ipBox.textContent = '本机 IP：' + ips.join(', ');
   const pub = await invoke('get_public_ip');
-  if (pub) $('#hp-ip').textContent += ' · 公网 IP：' + pub;
+  if (pub && ipBox) ipBox.textContent += ' · 公网 IP：' + pub;
   if (eng && eng.path) {
     const mb = eng.size ? (eng.size / 1048576).toFixed(1) : '?';
-    $('#hp-engine').textContent = '引擎：' + eng.path + ' (' + mb + ' MB)';
+    const engBox = $('#hp-engine');
+    if (engBox) engBox.textContent = '引擎：' + eng.path + ' (' + mb + ' MB)';
     ENGINE.path = eng.path;
   }
   const qr = await invoke('get_qr_svg', { text: (id && id.verse) || PROFILE.verse });
@@ -189,66 +194,335 @@ async function bindWorkbench() {
 }
 
 
+const WB_FILE_ICON_BY_EXT = {
+  im: 'file-im', inim: 'file-inim', imbuild: 'file-imbuild', imt: 'file-imt',
+  params: 'file-params', st: 'file-st', vverse: 'file-vverse',
+  json: 'file-data', csv: 'file-data', tsv: 'file-data', data: 'file-data',
+};
+const WB_ICON_NAMES = ['folder', 'file-im', 'file-inim', 'file-imbuild', 'file-imt', 'file-params', 'file-st', 'file-vverse', 'file-data', 'file-generic'];
+const WB_ICON_FALLBACK_SVG = {
+  folder: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><path fill="#d9a441" d="M1 3.5h4.6l1.5 1.5H15v8H1z"/></svg>',
+  file: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><path fill="#aeb9c6" d="M3 1h7l3 3v11H3z"/><path fill="#eef2f7" d="M10 1v3h3z"/></svg>',
+};
+const wbIconUrls = {};
+let wbPendingOpen = null;
+let wbOpenExternalHandler = null;
+
+function escapeAttr(value) {
+  return escapeHtml(value).replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+}
+
+function wbFallbackIconUrl(kind) {
+  const svg = kind === 'folder' ? WB_ICON_FALLBACK_SVG.folder : WB_ICON_FALLBACK_SVG.file;
+  return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
+}
+
+async function loadWbIcon(name) {
+  if (Object.prototype.hasOwnProperty.call(wbIconUrls, name)) return wbIconUrls[name];
+  let result = null;
+  try { result = await invoke('workbench_icon', { name }); } catch (e) { result = null; }
+  wbIconUrls[name] = (result && result.ok && result.svg)
+    ? ('data:image/svg+xml;charset=utf-8,' + encodeURIComponent(result.svg))
+    : null;
+  return wbIconUrls[name];
+}
+
+function wbIconNameFor(node) {
+  if (node && node.kind === 'dir') return 'folder';
+  const ext = String((node && node.ext) || '').toLowerCase();
+  return WB_FILE_ICON_BY_EXT[ext] || 'file-generic';
+}
+
+function wbIconSrc(name, kind) {
+  return wbIconUrls[name] || wbFallbackIconUrl(kind);
+}
+
+function wbRenderTreeNodes(nodes, depth) {
+  if (!Array.isArray(nodes) || !nodes.length) return '';
+  return nodes.map((node) => {
+    const indent = 6 + Math.max(0, depth || 0) * 14;
+    const name = node.name || String(node.path || node.file || '').replace(/.*[\\/]/, '');
+    const path = node.path || node.file || '';
+    const icon = wbIconSrc(wbIconNameFor(node), node.kind === 'dir' ? 'folder' : 'file');
+    if (node.kind === 'dir') {
+      return `<div class="wb-tree-dir"><div class="wb-tree-row wb-dir-row" data-wb-dir="${escapeAttr(path)}" title="${escapeAttr(path)}" style="padding-left:${indent}px"><span class="wb-caret">▾</span><img class="wb-icon" src="${icon}" alt="">${escapeHtml(name)}</div><div class="wb-tree-children" data-wb-children="${escapeAttr(path)}">${wbRenderTreeNodes(node.children || [], (depth || 0) + 1)}</div></div>`;
+    }
+    return `<div class="wb-tree-row wb-file-row" data-wb-file="${escapeAttr(path)}" title="${escapeAttr(path)}" style="padding-left:${indent}px"><span class="wb-caret"></span><img class="wb-icon" src="${icon}" alt="">${escapeHtml(name)}</div>`;
+  }).join('');
+}
+
+function wbRequestOpen(file) {
+  if (!file || typeof file !== 'string') return;
+  wbPendingOpen = file;
+  if (current !== 'workbench') { switchModule('workbench'); return; }
+  if (wbOpenExternalHandler) wbOpenExternalHandler(file);
+}
+
 function renderWorkbenchIDE() {
   return `<div class="workbench-layout">
-    <aside class="card wb-files"><h3>📁 项目文件</h3><div class="row" style="margin-bottom:10px"><input id="wb-new-name" placeholder="new_project" style="width:100%;padding:7px"><button class="btn" id="wb-new">新建</button></div><div id="wb-ide-files"><div class="muted">加载中…</div></div></aside>
-    <section class="card wb-editor"><div class="wb-toolbar"><div><h3 id="wb-file-title">未选择文件</h3><span id="wb-state" class="muted">选择一个 .im 文件开始编辑</span></div><div class="row"><button class="btn" id="wb-save" disabled>保存</button><button class="btn primary" id="wb-run" disabled>运行</button><button class="btn danger" id="wb-stop" disabled>停止</button></div></div><div class="row wb-find"><input id="wb-find" class="code" placeholder="查找" disabled><input id="wb-replace" class="code" placeholder="替换为" disabled><button class="btn" id="wb-find-next" disabled>查找下一个</button><button class="btn" id="wb-replace-all" disabled>全部替换</button></div><textarea id="wb-code" spellcheck="false" placeholder="选择左侧文件开始编辑…" disabled></textarea><pre id="wb-output" class="code hidden"></pre></section>
+    <aside class="card wb-files"><h3>📁 项目文件</h3><div class="row" style="margin-bottom:10px"><input id="wb-new-name" placeholder="new_project" style="width:100%;padding:7px"><button class="btn" id="wb-new">新建</button></div><div id="wb-open-external"></div><div id="wb-ide-files"><div class="muted">加载中…</div></div></aside>
+    <section class="card wb-editor"><div class="wb-toolbar"><div><h3 id="wb-file-title">未选择文件</h3><span id="wb-state" class="muted">选择一个 .im 文件开始编辑</span></div><div class="row"><button class="btn" id="wb-save" disabled>保存</button><button class="btn primary" id="wb-run" disabled>运行</button><button class="btn danger" id="wb-stop" disabled>停止</button></div></div><div class="row wb-find"><input id="wb-find" class="code" placeholder="查找" disabled><input id="wb-replace" class="code" placeholder="替换为" disabled><button class="btn" id="wb-find-next" disabled>查找下一个</button><button class="btn" id="wb-replace-all" disabled>全部替换</button></div><div id="wb-code" class="wb-code-host"><div class="wb-placeholder">选择左侧文件开始编辑…</div></div><pre id="wb-output" class="code hidden"></pre></section>
     <aside class="card wb-params"><h3>🧮 declare 参数</h3><div id="wb-ide-panel"><div class="muted">选择文件后显示可变参数</div></div><hr class="wb-rule"><h3>✦ AI 编程</h3><textarea id="wb-ai-prompt" rows="4" placeholder="描述要生成或修复的代码…"></textarea><button class="btn primary" id="wb-ai">生成建议</button><button class="btn" id="wb-ai-apply" disabled>应用到编辑器</button><pre id="wb-ai-out" class="code hidden"></pre></aside>
   </div>`;
 }
 async function bindWorkbenchIDE() {
-  const files = await invoke('workbench_load');
-  const list = $('#wb-ide-files'), panel = $('#wb-ide-panel'), code = $('#wb-code'), save = $('#wb-save'), run = $('#wb-run'), stop = $('#wb-stop'), state = $('#wb-state'), output = $('#wb-output');
+  const list = $('#wb-ide-files'), panel = $('#wb-ide-panel'), host = $('#wb-code'), save = $('#wb-save'), run = $('#wb-run'), stop = $('#wb-stop'), state = $('#wb-state'), output = $('#wb-output');
   const find = $('#wb-find'), replace = $('#wb-replace'), findNext = $('#wb-find-next'), replaceAll = $('#wb-replace-all');
-  const lineInfo = document.createElement('div'); lineInfo.className = 'wb-line-info'; lineInfo.textContent = '行 1'; if (code && code.parentElement) code.parentElement.insertBefore(lineInfo, code);
-  const updateLineInfo = () => { if (!lineInfo || !code) return; const line = code.value.slice(0, code.selectionStart || 0).split('\n').length; lineInfo.textContent = '行 ' + line; };
-  code.addEventListener('click', updateLineInfo); code.addEventListener('keyup', updateLineInfo); code.addEventListener('input', updateLineInfo);
-  if (!list || !panel || !code || !save || !run) return;
-  if (!files || !files.length) { const root = await invoke('workbench_root'); list.innerHTML = '<div class="muted">未找到 .im 文件<br><br>扫描目录：<br>' + escapeHtml(root || 'unknown') + '/plugins<br>' + escapeHtml(root || 'unknown') + '/projects</div>'; return; }
-  list.innerHTML = files.map((f, i) => `<div class="sb-item" data-wb-ide="${i}">${escapeHtml(f.file.replace(/.*[\\/]/, ''))}<span class="muted"> (${(f.declares || []).length})</span></div>`).join('');
-  let currentFile = null, dirty = false;
+  const externalBox = $('#wb-open-external');
+  if (!list || !panel || !host || !save || !run) return;
+
+  const rootResp = await invoke('workbench_root');
+  const root = (typeof rootResp === 'string' && rootResp) ? rootResp : 'unknown';
+  const treeResp = await invoke('workbench_tree');
+  const hasTree = treeResp && Array.isArray(treeResp.tree);
+  let tree = hasTree ? treeResp.tree : [];
+  let flat = null;
+  if (!hasTree) {
+    flat = await invoke('workbench_load');
+    tree = Array.isArray(flat) ? flat.map((f) => {
+      const ext = String(f.file || '').split('.').pop().toLowerCase();
+      return { kind: 'file', name: String(f.file || '').replace(/.*[\\/]/, ''), path: f.file, file: f.file, ext, declares: f.declares || [] };
+    }) : [];
+  }
+  await Promise.all(WB_ICON_NAMES.map((name) => loadWbIcon(name)));
+
+  const fileNodes = new Map();
+  const collectNodes = (nodes) => {
+    for (const node of (nodes || [])) {
+      if (node.kind === 'dir') collectNodes(node.children || []);
+      else if (node.path) fileNodes.set(node.path, node);
+    }
+  };
+  collectNodes(tree);
+
+  if (tree.length) {
+    list.innerHTML = wbRenderTreeNodes(tree, 0);
+  } else {
+    list.innerHTML = '<div class="muted">未找到可编辑文件<br><br>扫描目录：<br>' + escapeHtml(root) + '/plugins<br>' + escapeHtml(root) + '/projects</div>';
+  }
+  const fileRows = new Map();
+  list.querySelectorAll('[data-wb-file]').forEach((el) => fileRows.set(el.dataset.wbFile, el));
+  const externalRows = new Map();
+
+  const lineInfo = document.createElement('div');
+  lineInfo.className = 'wb-line-info';
+  lineInfo.textContent = '行 1';
+  if (host.parentElement) host.parentElement.insertBefore(lineInfo, host);
+
+  let currentFile = null, dirty = false, editor = null, suppressChange = false, checkTimer = null;
   const setState = (text) => { if (state) state.textContent = text; };
+  const updateLineInfo = (line, col) => {
+    if (!lineInfo) return;
+    const lineNo = line || (editor && editor.getCursorLine ? editor.getCursorLine() : 1);
+    lineInfo.textContent = '行 ' + lineNo + (col ? '，列 ' + col : '');
+  };
   const setDirty = (value) => { dirty = value; setState(value ? '未保存的更改' : (currentFile ? '已保存' : '选择一个 .im 文件开始编辑')); };
+  const scheduleCheck = () => {
+    if (checkTimer) clearTimeout(checkTimer);
+    checkTimer = setTimeout(async () => {
+      if (!currentFile || !editor || !/\.im$/i.test(currentFile.file)) return;
+      const r = await invoke('workbench_check', { file: currentFile.file, content: editor.getValue() });
+      const old = document.querySelector('[data-wb-diagnostics]'); if (old) old.remove();
+      if (r && Array.isArray(r.diagnostics) && r.diagnostics.length) {
+        const box = document.createElement('pre'); box.dataset.wbDiagnostics = '1'; box.className = 'code wb-diagnostics';
+        box.textContent = r.diagnostics.map(d => `${d.file || ''}:${d.line || 1}:${d.column || 1} ${d.message || ''}`).join('\n');
+        if (output && output.parentElement) output.parentElement.appendChild(box);
+      }
+    }, 450);
+  };
+  const doSave = async () => {
+    if (!currentFile || !editor) return false;
+    const r = await invoke('workbench_save', { file: currentFile.file, content: editor.getValue() });
+    if (r && r.ok) { setDirty(false); setState('已保存'); return true; }
+    setState('保存失败：' + ((r && r.error) || 'unknown'));
+    return false;
+  };
+  const ensureEditor = () => {
+    if (editor) return editor;
+    host.innerHTML = '';
+    if (window.InfiverseEditor && typeof window.InfiverseEditor.create === 'function') {
+      editor = window.InfiverseEditor.create(host, {
+        doc: '',
+        readOnly: true,
+        onDocChange: () => { if (suppressChange) return; setDirty(true); scheduleCheck(); },
+        onSave: () => { doSave(); },
+        onFind: () => { if (find) { find.focus(); if (find.select) find.select(); } },
+        onCursor: (line, col) => updateLineInfo(line, col),
+      });
+    } else {
+      const ta = document.createElement('textarea');
+      ta.className = 'wb-code-fallback'; ta.spellcheck = false; ta.placeholder = '选择左侧文件开始编辑…'; ta.disabled = true;
+      host.appendChild(ta);
+      const onInput = () => { if (suppressChange) return; setDirty(true); scheduleCheck(); updateLineInfo(); };
+      ta.addEventListener('input', onInput);
+      ta.addEventListener('click', () => updateLineInfo());
+      ta.addEventListener('keyup', () => updateLineInfo());
+      ta.addEventListener('keydown', (e) => {
+        if (e.key === 'Tab') {
+          e.preventDefault();
+          const a = ta.selectionStart, b = ta.selectionEnd;
+          if (typeof ta.setRangeText === 'function') ta.setRangeText('    ', a, b, 'end');
+          else ta.value = ta.value.slice(0, a) + '    ' + ta.value.slice(b);
+          onInput();
+        }
+        if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') { e.preventDefault(); doSave(); }
+        if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'f') { e.preventDefault(); if (find) { find.focus(); if (find.select) find.select(); } }
+      });
+      editor = {
+        isCodeMirror: false,
+        getValue: () => ta.value,
+        setValue(text) { suppressChange = true; ta.value = text; suppressChange = false; },
+        focus: () => ta.focus(),
+        setReadOnly(value) { ta.disabled = !!value; },
+        selectLine(lineNumber) {
+          const lines = ta.value.split('\n');
+          let pos = 0;
+          for (let i = 0; i < lineNumber - 1 && i < lines.length; i++) pos += lines[i].length + 1;
+          if (lineNumber >= 1 && lineNumber <= lines.length) { ta.focus(); ta.setSelectionRange(pos, pos + lines[lineNumber - 1].length); }
+          updateLineInfo(lineNumber, 1);
+        },
+        findNext(query, from) {
+          if (!query) return -1;
+          const src = ta.value;
+          let i = src.indexOf(query, Math.max(0, from || 0));
+          if (i < 0) i = src.indexOf(query);
+          if (i >= 0) { ta.focus(); ta.setSelectionRange(i, i + query.length); updateLineInfo(); }
+          return i;
+        },
+        replaceAll(query, replacement) {
+          if (!query) return 0;
+          const src = ta.value;
+          const count = src.split(query).length - 1;
+          if (!count) return 0;
+          ta.value = src.split(query).join(replacement || '');
+          onInput();
+          return count;
+        },
+        getSelection() { return { from: ta.selectionStart || 0, to: ta.selectionEnd || 0 }; },
+        getCursorLine() { return ta.value.slice(0, ta.selectionStart || 0).split('\n').length; },
+        destroy() { if (ta.parentElement) ta.parentElement.removeChild(ta); },
+      };
+    }
+    return editor;
+  };
   const renderParams = (f) => {
     const ds = f.declares || [];
     panel.innerHTML = ds.length ? ds.map(d => `<div class="step"><span style="width:78px">${escapeHtml(d.key)}</span><span class="code" style="padding:4px 7px">${d.val}${escapeHtml(d.unit || '')}</span></div>`).join('') : '<div class="muted">此文件没有 declare 参数</div>';
   };
   const openFile = async (f, el) => {
-    const r = await invoke('workbench_read', { file: f.file });
+    const filePath = f.file || f.path || '';
+    if (!filePath) return;
+    const r = await invoke('workbench_read', { file: filePath });
     if (!r || !r.ok) { setState('读取失败：' + ((r && r.error) || 'unknown')); return; }
-    currentFile = f; code.value = r.content || ''; code.disabled = false; save.disabled = false; run.disabled = false; if (stop) stop.disabled = true; [find, replace, findNext, replaceAll].forEach(x => { if (x) x.disabled = false; });
-    $('#wb-file-title').textContent = f.file.replace(/.*[\\/]/, '');
-    list.querySelectorAll('[data-wb-ide]').forEach(x => x.classList.remove('active')); el.classList.add('active'); setDirty(false); renderParams(f);
+    currentFile = { file: filePath, name: f.name || filePath.replace(/.*[\\/]/, ''), ext: String(f.ext || filePath.split('.').pop() || '').toLowerCase(), declares: f.declares || [] };
+    const ed = ensureEditor();
+    suppressChange = true;
+    ed.setValue(r.content || '');
+    suppressChange = false;
+    ed.setReadOnly(false);
+    ed.focus();
+    save.disabled = false;
+    run.disabled = !/\.im$/i.test(filePath);
+    if (stop) stop.disabled = true;
+    [find, replace, findNext, replaceAll].forEach(x => { if (x) x.disabled = false; });
+    const title = $('#wb-file-title');
+    if (title) { title.textContent = currentFile.name; title.title = filePath; }
+    list.querySelectorAll('[data-wb-file]').forEach(x => x.classList.remove('active'));
+    if (el && el.classList) el.classList.add('active');
+    setDirty(false);
+    renderParams(currentFile);
+    updateLineInfo(1, 1);
+    const oldDiag = document.querySelector('[data-wb-diagnostics]'); if (oldDiag) oldDiag.remove();
   };
-  list.querySelectorAll('[data-wb-ide]').forEach(el => el.addEventListener('click', () => openFile(files[parseInt(el.dataset.wbIde)], el)));
-  let checkTimer = null;
-  code.addEventListener('input', () => {
-    setDirty(true); if (checkTimer) clearTimeout(checkTimer);
-    checkTimer = setTimeout(async () => {
-      if (!currentFile) return;
-      const r = await invoke('workbench_check', { file: currentFile.file, content: code.value });
-      const old = document.querySelector('[data-wb-diagnostics]'); if (old) old.remove();
-      if (r && Array.isArray(r.diagnostics) && r.diagnostics.length) {
-        const box = document.createElement('pre'); box.dataset.wbDiagnostics = '1'; box.className = 'code wb-diagnostics';
-        box.textContent = r.diagnostics.map(d => `${d.file || ''}:${d.line || 1}:${d.column || 1} ${d.message || ''}`).join('\n');
-        output.parentElement.appendChild(box);
+  list.addEventListener('click', (e) => {
+    const dirRow = e.target.closest ? e.target.closest('[data-wb-dir]') : null;
+    if (dirRow) {
+      const path = dirRow.dataset.wbDir;
+      const children = Array.from(list.querySelectorAll('[data-wb-children]')).find(x => x.dataset.wbChildren === path);
+      if (children) {
+        children.classList.toggle('hidden');
+        const caret = dirRow.querySelector('.wb-caret');
+        if (caret) caret.textContent = children.classList.contains('hidden') ? '▸' : '▾';
       }
-    }, 450);
+      return;
+    }
+    const fileRow = e.target.closest ? e.target.closest('[data-wb-file]') : null;
+    if (fileRow) {
+      const node = fileNodes.get(fileRow.dataset.wbFile);
+      if (node) openFile(node, fileRow);
+    }
   });
-  if (findNext) findNext.addEventListener('click', () => { const q = find.value; if (!q) return; const i = code.value.indexOf(q, code.selectionEnd || 0); const j = i < 0 ? code.value.indexOf(q) : i; if (j >= 0) { code.focus(); code.setSelectionRange(j, j + q.length); } });
-  if (replaceAll) replaceAll.addEventListener('click', () => { const q = find.value; if (!q) return; const before = code.value; code.value = before.split(q).join(replace.value || ''); if (code.value !== before) setDirty(true); });
-  code.addEventListener('keydown', e => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'f' && find) { e.preventDefault(); find.focus(); find.select(); } });
-  code.addEventListener('keydown', e => { if (e.key === 'Tab') { e.preventDefault(); const a=code.selectionStart,b=code.selectionEnd; code.setRangeText('    ',a,b,'end'); setDirty(true); } if ((e.ctrlKey || e.metaKey) && e.key === 's') { e.preventDefault(); save.click(); } });
-  save.addEventListener('click', async () => { if (!currentFile) return; const r = await invoke('workbench_save', { file: currentFile.file, content: code.value }); if (r && r.ok) setDirty(false); else setState('保存失败：' + ((r && r.error) || 'unknown')); });
-  run.addEventListener('click', async () => { if (!currentFile || run.disabled) return; if (dirty) await save.click(); run.disabled = true; save.disabled = true; output.classList.remove('hidden'); output.textContent = '运行中…'; const r = await invoke('workbench_run', { file: currentFile.file }); const text = r ? ((r.stdout || '') + (r.stderr ? '\n' + r.stderr : '')) : ''; output.textContent = text || (r && r.error) || '无输出'; setState(r && r.ok ? '运行完成' : '运行失败（查看输出）'); run.disabled = false; save.disabled = false; if (r && !r.ok) { const m = text.match(/(?:line|行)\s*[:#]?\s*(\d+)/i); if (m) { const line = Number(m[1]); const lines = code.value.split('\n'); let pos = 0; for (let i = 0; i < line - 1 && i < lines.length; i++) pos += lines[i].length + 1; code.focus(); code.setSelectionRange(pos, pos + (lines[line - 1] || '').length); } } });
+  const openExternal = async (filePath) => {
+    if (!host.isConnected) return false;
+    if (wbPendingOpen === filePath) wbPendingOpen = null;
+    let row = fileRows.get(filePath);
+    let node = fileNodes.get(filePath);
+    if (!node) {
+      const ext = String(filePath.split('.').pop() || '').toLowerCase();
+      node = { kind: 'file', name: filePath.replace(/.*[\\/]/, ''), path: filePath, file: filePath, ext, declares: [] };
+      fileNodes.set(filePath, node);
+    }
+    if (!row) {
+      row = externalRows.get(filePath);
+      if (!row) {
+        row = document.createElement('div');
+        row.className = 'wb-tree-row wb-file-row';
+        row.dataset.wbFile = filePath;
+        row.title = filePath;
+        const icon = wbIconSrc(wbIconNameFor(node), 'file');
+        row.innerHTML = `<span class="wb-caret"></span><img class="wb-icon" src="${icon}" alt="">${escapeHtml(node.name)}`;
+        if (externalBox) externalBox.appendChild(row);
+        externalRows.set(filePath, row);
+      }
+      fileRows.set(filePath, row);
+    }
+    await openFile(node, row);
+    return true;
+  };
+  if (findNext) findNext.addEventListener('click', () => { if (!editor || !find) return; const q = find.value; if (!q) return; const sel = editor.getSelection ? editor.getSelection() : { to: 0 }; editor.findNext(q, sel.to || 0); });
+  if (replaceAll) replaceAll.addEventListener('click', () => { if (!editor || !find) return; const q = find.value; if (!q) return; const count = editor.replaceAll(q, replace.value || ''); if (count > 0) { setDirty(true); scheduleCheck(); } });
+  save.addEventListener('click', () => { doSave(); });
+  run.addEventListener('click', async () => {
+    if (!currentFile || run.disabled || !editor) return;
+    if (dirty) { const ok = await doSave(); if (!ok) return; }
+    run.disabled = true; save.disabled = true;
+    if (output) { output.classList.remove('hidden'); output.textContent = '运行中…'; }
+    const r = await invoke('workbench_run', { file: currentFile.file });
+    const text = r ? ((r.stdout || '') + (r.stderr ? '\n' + r.stderr : '')) : '';
+    if (output) output.textContent = text || (r && r.error) || '无输出';
+    setState(r && r.ok ? '运行完成' : '运行失败（查看输出）');
+    const canRun = /\.im$/i.test(currentFile.file);
+    run.disabled = !canRun; save.disabled = false;
+    if (r && !r.ok) {
+      let lineNo = null;
+      const m = text.match(/(?:line|行)\s*[:#]?\s*(\d+)/i);
+      if (m) lineNo = Number(m[1]);
+      else if (Array.isArray(r.diagnostics) && r.diagnostics[0] && r.diagnostics[0].line) lineNo = Number(r.diagnostics[0].line);
+      if (lineNo && editor) editor.selectLine(lineNo);
+    }
+  });
   run.addEventListener('click', () => { const b = $('#wb-stop'); if (b) b.disabled = false; });
   const stopButton = $('#wb-stop');
   if (stopButton) stopButton.addEventListener('click', async () => { stopButton.disabled = true; const r = await invoke('workbench_stop'); setState(r && r.ok ? '正在停止…' : ((r && r.error) || '停止失败')); });
   const create = $('#wb-new');
   if (create) create.addEventListener('click', async () => { const name = ($('#wb-new-name').value || '').trim(); const r = await invoke('workbench_create_project', { name }); if (r && r.ok) switchModule('workbench'); else setState('创建失败：' + ((r && r.error) || 'unknown')); });
   const ai = $('#wb-ai'), aiOut = $('#wb-ai-out'), aiApply = $('#wb-ai-apply');
-  if (ai) ai.addEventListener('click', async () => { const prompt = ($('#wb-ai-prompt').value || '').trim(); if (!prompt) return; ai.disabled = true; aiOut.classList.remove('hidden'); aiOut.textContent = '生成中…'; const context = currentFile ? '\n\nCurrent code:\n' + code.value.slice(0, 6000) : ''; const answer = await invoke('ai_chat', { text: prompt + context }); aiOut.textContent = answer || 'AI 服务未返回内容'; ai.disabled = false; aiApply.disabled = !answer; });
-  if (aiApply) aiApply.addEventListener('click', () => { if (!aiOut.textContent || aiOut.textContent === '生成中…') return; code.value = aiOut.textContent.replace(/^```(?:im)?\s*/i, '').replace(/\s*```$/, ''); setDirty(true); });
+  if (ai) ai.addEventListener('click', async () => {
+    const prompt = ($('#wb-ai-prompt').value || '').trim(); if (!prompt) return;
+    ai.disabled = true; aiOut.classList.remove('hidden'); aiOut.textContent = '生成中…';
+    const context = currentFile && editor ? '\n\nCurrent code:\n' + editor.getValue().slice(0, 6000) : '';
+    const answer = await invoke('ai_chat', { text: prompt + context });
+    aiOut.textContent = answer || 'AI 服务未返回内容'; ai.disabled = false; aiApply.disabled = !answer;
+  });
+  if (aiApply) aiApply.addEventListener('click', () => {
+    if (!editor || !aiOut.textContent || aiOut.textContent === '生成中…') return;
+    const value = aiOut.textContent.replace(/^```(?:im)?\s*/i, '').replace(/\s*```$/, '');
+    suppressChange = true; editor.setValue(value); suppressChange = false;
+    setDirty(true); scheduleCheck();
+  });
+  const openExternalHandler = (filePath) => { openExternal(filePath); };
+  wbOpenExternalHandler = openExternalHandler;
+  if (wbPendingOpen) openExternal(wbPendingOpen);
 }
 
 let chatMsgs = {};
@@ -1030,5 +1304,23 @@ function bindSettings() {
   });
 }
 
+async function initWorkbenchFileOpen() {
+  const tauri = window.__TAURI__;
+  if (!tauri) return;
+  try {
+    if (tauri.event && typeof tauri.event.listen === 'function') {
+      await tauri.event.listen('workbench-open-file', (event) => {
+        const file = event && event.payload;
+        if (typeof file === 'string') wbRequestOpen(file);
+      });
+    }
+  } catch (e) {}
+  try {
+    const files = await invoke('workbench_take_open_files');
+    if (Array.isArray(files)) files.forEach((file) => wbRequestOpen(file));
+  } catch (e) {}
+}
+
 const fromHash = location.hash.replace('#', '');
 switchModule(MODULES[fromHash] ? fromHash : 'home');
+initWorkbenchFileOpen();

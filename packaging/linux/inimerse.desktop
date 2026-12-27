@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Inimerse
+Name[zh_CN]=Inimerse 引擎
+Comment=Run Inimerse bytecode or packages
+Exec=inimerse run %f
+Icon=inimerse
+Terminal=true
+Categories=Development;Interpreter;
+MimeType=application/x-inimerse-inim;
+StartupNotify=false

@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-labelledby="t d">
+  <title id="t">Inimerse (small)</title>
+  <desc id="d">Simplified Inimerse cube station and three network nodes for 16 to 32 pixel use.</desc>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#0d1130"/>
+      <stop offset="1" stop-color="#1a1d3f"/>
+    </linearGradient>
+    <linearGradient id="top" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#c5f9ff"/>
+      <stop offset="1" stop-color="#4dd0e1"/>
+    </linearGradient>
+    <linearGradient id="left" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#3cc6da"/>
+      <stop offset="1" stop-color="#147a91"/>
+    </linearGradient>
+    <linearGradient id="right" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#1f8fa7"/>
+      <stop offset="1" stop-color="#0b4d61"/>
+    </linearGradient>
+    <linearGradient id="gold" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#fff1b8"/>
+      <stop offset="0.5" stop-color="#ffd75e"/>
+      <stop offset="1" stop-color="#d99a23"/>
+    </linearGradient>
+  </defs>
+  <rect width="64" height="64" rx="14" fill="url(#bg)"/>
+  <rect x="1.5" y="1.5" width="61" height="61" rx="12.5" fill="none" stroke="#7dd3fc" stroke-opacity="0.25" stroke-width="1.2"/>
+  <path d="M10 14L17 23M54 14L47 23M54 51L47 44" fill="none" stroke="#78dcff" stroke-opacity="0.55" stroke-width="1.9" stroke-linecap="round"/>
+  <g stroke-linejoin="round">
+    <path d="M32 15L47 23L32 31L17 23Z" fill="url(#top)" stroke="#c4f8ff" stroke-width="1.6"/>
+    <path d="M17 23L32 31V50L17 42Z" fill="url(#left)" stroke="#a8f3ff" stroke-width="1.6"/>
+    <path d="M47 23L32 31V50L47 42Z" fill="url(#right)" stroke="#8fe9fa" stroke-width="1.6"/>
+  </g>
+  <circle cx="10" cy="14" r="3.4" fill="url(#gold)"/>
+  <circle cx="54" cy="14" r="3.8" fill="url(#gold)"/>
+  <circle cx="54" cy="51" r="2.9" fill="url(#gold)"/>
+</svg>

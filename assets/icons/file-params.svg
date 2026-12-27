@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-labelledby="t d">
+  <title id="t">Inimerse .params configuration file</title>
+  <desc id="d">Green document icon with sliders for .params configuration files.</desc>
+  <defs>
+    <linearGradient id="page" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#0b261d"/>
+      <stop offset="1" stop-color="#071510"/>
+    </linearGradient>
+    <linearGradient id="accent" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#a7f3d0"/>
+      <stop offset="1" stop-color="#34d399"/>
+    </linearGradient>
+  </defs>
+  <path d="M17 4H40L55 19V55Q55 60 50 60H14Q9 60 9 55V9Q9 4 14 4Z" fill="url(#page)" stroke="#34d399" stroke-width="2"/>
+  <path d="M40 4V16Q40 19 43 19H55Z" fill="#6ee7b7"/>
+  <path d="M40 4L55 19" fill="none" stroke="#34d399" stroke-width="2" stroke-linecap="round"/>
+  <path d="M40 4V16Q40 19 43 19H55" fill="none" stroke="#34d399" stroke-width="1.6" opacity="0.55"/>
+  <rect x="14" y="10" width="19" height="3" rx="1.5" fill="#34d399" opacity="0.55"/>
+  <g fill="none" stroke="url(#accent)" stroke-width="3" stroke-linecap="round">
+    <path d="M17 29H47"/>
+    <path d="M17 37H47"/>
+    <path d="M17 45H47"/>
+  </g>
+  <g fill="#071510" stroke="url(#accent)" stroke-width="3">
+    <circle cx="25" cy="29" r="3.6"/>
+    <circle cx="40" cy="37" r="3.6"/>
+    <circle cx="31" cy="45" r="3.6"/>
+  </g>
+  <path d="M15 55.5H36" stroke="#34d399" stroke-width="2" stroke-linecap="round" opacity="0.35"/>
+  <circle cx="42" cy="55.5" r="2.2" fill="#34d399"/>
+  <circle cx="48.5" cy="55.5" r="1.4" fill="#34d399" opacity="0.6"/>
+</svg>

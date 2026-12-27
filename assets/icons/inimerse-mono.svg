@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-labelledby="t d">
+  <title id="t">Inimerse (monochrome)</title>
+  <desc id="d">Single-colour Inimerse cube and network nodes; uses currentColor for inline use.</desc>
+  <g fill="none" stroke="currentColor" stroke-width="3.4" stroke-linejoin="round" stroke-linecap="round">
+    <path d="M32 8L55 20V44L32 56L9 44V20Z"/>
+    <path d="M32 32V56"/>
+    <path d="M32 32L55 20"/>
+    <path d="M32 32L9 20"/>
+  </g>
+  <g fill="currentColor">
+    <circle cx="10" cy="11" r="4"/>
+    <circle cx="55" cy="10" r="3.4"/>
+    <circle cx="54" cy="53" r="3"/>
+  </g>
+  <g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" opacity="0.55">
+    <path d="M13 14L22 20"/>
+    <path d="M52 13L45 18"/>
+    <path d="M51 49L45 46"/>
+  </g>
+</svg>

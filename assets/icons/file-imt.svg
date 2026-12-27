@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-labelledby="t d">
+  <title id="t">Inimerse .imt test fixture file</title>
+  <desc id="d">Blue document icon with a flask for .imt test fixtures.</desc>
+  <defs>
+    <linearGradient id="page" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#0d1e33"/>
+      <stop offset="1" stop-color="#07111e"/>
+    </linearGradient>
+    <linearGradient id="accent" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#bfdbfe"/>
+      <stop offset="1" stop-color="#60a5fa"/>
+    </linearGradient>
+  </defs>
+  <path d="M17 4H40L55 19V55Q55 60 50 60H14Q9 60 9 55V9Q9 4 14 4Z" fill="url(#page)" stroke="#60a5fa" stroke-width="2"/>
+  <path d="M40 4V16Q40 19 43 19H55Z" fill="#93c5fd"/>
+  <path d="M40 4L55 19" fill="none" stroke="#60a5fa" stroke-width="2" stroke-linecap="round"/>
+  <path d="M40 4V16Q40 19 43 19H55" fill="none" stroke="#60a5fa" stroke-width="1.6" opacity="0.55"/>
+  <rect x="14" y="10" width="19" height="3" rx="1.5" fill="#60a5fa" opacity="0.55"/>
+  <path d="M27 24H37M29 24V32L20.5 45.5Q18.5 49 22.5 49H41.5Q45.5 49 43.5 45.5L35 32V24" fill="#60a5fa" fill-opacity="0.12" stroke="url(#accent)" stroke-width="2.8" stroke-linejoin="round" stroke-linecap="round"/>
+  <path d="M25 42H39" stroke="url(#accent)" stroke-width="2.4" stroke-linecap="round" opacity="0.9"/>
+  <circle cx="29" cy="36" r="1.7" fill="url(#accent)"/>
+  <circle cx="34" cy="40" r="1.2" fill="url(#accent)" opacity="0.8"/>
+  <path d="M15 55.5H36" stroke="#60a5fa" stroke-width="2" stroke-linecap="round" opacity="0.35"/>
+  <circle cx="42" cy="55.5" r="2.2" fill="#60a5fa"/>
+  <circle cx="48.5" cy="55.5" r="1.4" fill="#60a5fa" opacity="0.6"/>
+</svg>

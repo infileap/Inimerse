@@ -1,0 +1,378 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Inimerse Icon Set · 预览</title>
+<style>
+  :root {
+    --bg: #080b14;
+    --panel: #0e1424;
+    --panel-2: #111a2d;
+    --line: rgba(125, 211, 252, 0.16);
+    --text: #e8eef8;
+    --muted: #93a4bd;
+    --cyan: #4dd0e1;
+    --gold: #ffd75e;
+    --violet: #a78bfa;
+    --green: #34d399;
+    --orange: #fb923c;
+    --pink: #f472b6;
+    --blue: #60a5fa;
+    --slate: #94a3b8;
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    margin: 0;
+    background:
+      radial-gradient(1000px 600px at 80% -10%, rgba(77, 208, 225, 0.11), transparent 65%),
+      radial-gradient(800px 500px at 0% 20%, rgba(167, 139, 250, 0.08), transparent 60%),
+      var(--bg);
+    color: var(--text);
+    font-family: "Segoe UI", "PingFang SC", "Microsoft YaHei", system-ui, -apple-system, sans-serif;
+    line-height: 1.65;
+  }
+  a { color: var(--cyan); text-decoration: none; }
+  code {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "DejaVu Sans Mono", monospace;
+    font-size: 0.9em;
+    background: rgba(125, 211, 252, 0.09);
+    border: 1px solid rgba(125, 211, 252, 0.15);
+    border-radius: 5px;
+    padding: 1px 6px;
+    color: #bfefff;
+  }
+  .wrap { max-width: 1160px; margin: 0 auto; padding: 0 24px; }
+  header.hero { padding: 56px 0 36px; border-bottom: 1px solid var(--line); }
+  .hero-inner { display: flex; align-items: center; gap: 28px; flex-wrap: wrap; }
+  .hero-art { width: 136px; height: 136px; flex: 0 0 auto; filter: drop-shadow(0 16px 34px rgba(0, 0, 0, 0.45)); }
+  .hero-art img { width: 100%; height: 100%; display: block; }
+  .eyebrow { margin: 0 0 8px; color: var(--cyan); letter-spacing: 0.16em; font-size: 12px; font-weight: 700; text-transform: uppercase; }
+  h1 { margin: 0; font-size: clamp(30px, 4vw, 46px); line-height: 1.15; letter-spacing: -0.02em; }
+  .lead { margin: 12px 0 0; max-width: 680px; color: var(--muted); font-size: 15px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 18px; }
+  .chip { display: inline-flex; align-items: center; gap: 7px; font-size: 12px; color: #c8d6e8; border: 1px solid var(--line); background: rgba(16, 24, 42, 0.8); border-radius: 999px; padding: 5px 11px; }
+  .dot { width: 9px; height: 9px; border-radius: 50%; display: inline-block; }
+  main { padding: 24px 0 72px; }
+  section { margin-top: 44px; }
+  .section-head { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; flex-wrap: wrap; margin-bottom: 18px; }
+  h2 { margin: 0; font-size: 22px; letter-spacing: -0.01em; }
+  .section-head p { margin: 0; color: var(--muted); font-size: 13px; }
+  .grid { display: grid; gap: 16px; }
+  .brand-grid { grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); }
+  .file-grid { grid-template-columns: repeat(auto-fit, minmax(235px, 1fr)); }
+  .card {
+    background: linear-gradient(180deg, rgba(20, 30, 52, 0.88), rgba(12, 18, 32, 0.92));
+    border: 1px solid var(--line);
+    border-radius: 16px;
+    padding: 18px;
+    position: relative;
+    overflow: hidden;
+  }
+  .card::before {
+    content: "";
+    position: absolute;
+    inset: 0 0 auto 0;
+    height: 1px;
+    background: linear-gradient(90deg, transparent, rgba(125, 211, 252, 0.35), transparent);
+  }
+  .card:hover { border-color: rgba(125, 211, 252, 0.32); }
+  .art { display: flex; align-items: center; justify-content: center; height: 132px; border-radius: 12px; background: #080c16; border: 1px solid rgba(125, 211, 252, 0.1); }
+  .art.light { background: #f1f5fb; border-color: rgba(15, 23, 42, 0.08); }
+  .art img.main { width: 76px; height: 76px; display: block; }
+  .art.code img { width: auto; height: 66px; }
+  .art img.big { width: 94px; height: 94px; }
+  .card h3 { margin: 14px 0 2px; font-size: 15px; }
+  .card .file { margin: 0; font-size: 12px; color: var(--cyan); font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+  .card .desc { margin: 8px 0 0; font-size: 13px; color: var(--muted); }
+  .card .row { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 12px; }
+  .size-strip { display: flex; align-items: flex-end; gap: 10px; background: #080c16; border: 1px solid rgba(125, 211, 252, 0.1); border-radius: 12px; padding: 12px 14px; margin-top: 14px; }
+  .size-strip.light { background: #f1f5fb; }
+  .size-strip img { display: block; }
+  .size-strip span { margin-left: auto; font-size: 11px; color: var(--muted); font-family: ui-monospace, monospace; }
+  .rail { display: flex; flex-wrap: wrap; gap: 16px; align-items: center; padding: 18px; border-radius: 16px; background: linear-gradient(180deg, rgba(20, 30, 52, 0.88), rgba(12, 18, 32, 0.92)); border: 1px solid var(--line); }
+  .rail.light { background: #f1f5fb; border-color: rgba(15, 23, 42, 0.08); }
+  .rail .label { font-size: 12px; color: var(--muted); min-width: 64px; }
+  .sizes { display: flex; align-items: flex-end; gap: 14px; flex-wrap: wrap; }
+  .sizes img { display: block; }
+  .sizes .s16 { width: 16px; height: 16px; }
+  .sizes .s24 { width: 24px; height: 24px; }
+  .sizes .s32 { width: 32px; height: 32px; }
+  .sizes .s48 { width: 48px; height: 48px; }
+  .sizes .s64 { width: 64px; height: 64px; }
+  .palette { display: flex; flex-wrap: wrap; gap: 10px; }
+  .swatch { display: flex; align-items: center; gap: 9px; border: 1px solid var(--line); border-radius: 10px; padding: 8px 11px; background: rgba(13, 19, 34, 0.8); font-size: 12px; }
+  .swatch i { width: 22px; height: 22px; border-radius: 6px; display: block; border: 1px solid rgba(255,255,255,0.14); }
+  .swatch code { background: transparent; border: 0; padding: 0; color: #cbd8ea; }
+  .table-wrap { overflow-x: auto; border: 1px solid var(--line); border-radius: 14px; background: rgba(12, 18, 32, 0.7); }
+  table { width: 100%; border-collapse: collapse; min-width: 640px; font-size: 13px; }
+  th, td { text-align: left; padding: 11px 14px; border-bottom: 1px solid rgba(125, 211, 252, 0.09); vertical-align: top; }
+  th { color: #b9c9de; font-weight: 600; font-size: 12px; letter-spacing: 0.03em; background: rgba(20, 30, 52, 0.55); }
+  tr:last-child td { border-bottom: 0; }
+  td code { white-space: nowrap; }
+  .note { margin: 14px 0 0; color: var(--muted); font-size: 13px; }
+  .toolbar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  button.toggle { appearance: none; cursor: pointer; color: #cfe0f2; background: rgba(16, 24, 42, 0.9); border: 1px solid var(--line); border-radius: 9px; padding: 7px 12px; font-size: 12px; }
+  button.toggle:hover { border-color: rgba(125, 211, 252, 0.4); }
+  footer { border-top: 1px solid var(--line); padding: 26px 0 46px; color: var(--muted); font-size: 12px; }
+  .two-col { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px; }
+  .spec { padding: 18px; border: 1px solid var(--line); border-radius: 14px; background: rgba(12, 18, 32, 0.7); }
+  .spec h3 { margin: 0 0 8px; font-size: 14px; }
+  .spec ul { margin: 0; padding-left: 18px; color: var(--muted); font-size: 13px; }
+  .spec li + li { margin-top: 5px; }
+  .mono-strip { display: flex; gap: 12px; align-items: center; }
+  .mono-box { width: 86px; height: 86px; border-radius: 12px; display: flex; align-items: center; justify-content: center; }
+  .mono-box.dark { background: #0b1020; border: 1px solid rgba(125, 211, 252, 0.15); }
+  .mono-box.light { background: #f1f5fb; border: 1px solid rgba(15, 23, 42, 0.08); color: #0d1130; }
+  .mono-box img { width: 58px; height: 58px; }
+  .mono-box.color { color: #4dd0e1; }
+  @media (max-width: 640px) {
+    .wrap { padding: 0 16px; }
+    header.hero { padding-top: 36px; }
+    .hero-art { width: 104px; height: 104px; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="hero">
+    <div class="hero-inner">
+      <div class="hero-art"><img src="./inimerse.svg" alt="Inimerse app icon"></div>
+      <div>
+        <p class="eyebrow">Inimerse · Icon System 01</p>
+        <h1>深空节点，方块引擎。</h1>
+        <p class="lead">一套围绕「深空方块空间站 + 节点网络」构建的图标系统：本体图标用于引擎、安装器与桌面入口，文件类型图标以统一的折角数据卡承载每种格式的身份色与符号。</p>
+        <div class="chips">
+          <span class="chip"><i class="dot" style="background:#4dd0e1"></i> 14 枚 SVG</span>
+          <span class="chip"><i class="dot" style="background:#ffd75e"></i> 512 / 64 网格</span>
+          <span class="chip"><i class="dot" style="background:#a78bfa"></i> 深色界面优先</span>
+          <span class="chip"><i class="dot" style="background:#34d399"></i> 透明背景 · 可缩放</span>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <section id="brand">
+      <div class="section-head">
+        <h2>本体 · 引擎与应用</h2>
+        <p>主图标保持「无文字、强轮廓」，缩小到 16px 仍能读出方块与金色节点。</p>
+      </div>
+      <div class="grid brand-grid">
+        <article class="card">
+          <div class="art code"><img src="./inimerse.svg" alt="Inimerse app icon" class="main"></div>
+          <p class="file">inimerse.svg</p>
+          <h3>应用图标 · 主母版</h3>
+          <p class="desc">512×512 圆角方形，深空渐变、等轴方块空间站、四枚金色节点。用于 exe、安装包、应用入口和商店图标。</p>
+        </article>
+        <article class="card">
+          <div class="art code"><img src="./inimerse-small.svg" alt="Inimerse small icon" class="main"></div>
+          <p class="file">inimerse-small.svg</p>
+          <h3>小尺寸 · 16–32px</h3>
+          <p class="desc">去掉星点与长连线，保留 3 枚节点和高对比方块面。用于任务栏、托盘、favicon 与小图标位。</p>
+        </article>
+        <article class="card">
+          <div class="art code"><img src="./inimerse-cli.svg" alt="Inimerse CLI icon" class="main"></div>
+          <p class="file">inimerse-cli.svg</p>
+          <h3>命令行 · CLI</h3>
+          <p class="desc">终端提示符 + 金色节点的组合，作为 <code>inimerse</code> 命令行、终端快捷方式和开发工具的识别图标。</p>
+        </article>
+        <article class="card">
+          <div class="art light code"><img src="./inimerse-mono.svg" alt="Inimerse monochrome icon" class="main" style="filter:none"></div>
+          <p class="file">inimerse-mono.svg</p>
+          <h3>单色 · currentColor</h3>
+          <p class="desc">透明背景，描边和节点均使用 <code>currentColor</code>。适合内联到网页、按钮、菜单项，或作为系统 mask 图标。</p>
+        </article>
+      </div>
+
+      <div class="rail" style="margin-top:16px">
+        <span class="label">尺寸检查</span>
+        <div class="sizes">
+          <img class="s16" src="./inimerse-small.svg" alt="16px">
+          <img class="s24" src="./inimerse-small.svg" alt="24px">
+          <img class="s32" src="./inimerse-small.svg" alt="32px">
+          <img class="s48" src="./inimerse.svg" alt="48px">
+          <img class="s64" src="./inimerse.svg" alt="64px">
+        </div>
+        <span style="margin-left:auto;font-size:12px;color:var(--muted)">16 · 24 · 32 · 48 · 64</span>
+      </div>
+    </section>
+
+    <section id="files">
+      <div class="section-head">
+        <h2>文件类型 · File Types</h2>
+        <p>统一折角数据卡 + 类型身份色 + 单符号。<code>.im</code> / <code>.inim</code> 使用双字母/二进制符号，其余使用功能图形。</p>
+      </div>
+      <div class="grid file-grid">
+        <article class="card">
+          <div class="art"><img src="./file-im.svg" alt=".im icon" class="main"></div>
+          <p class="file">file-im.svg</p>
+          <h3>.im · 源码</h3>
+          <p class="desc">青色。Inimerse 脚本、模块源码与示例程序。</p>
+        </article>
+        <article class="card">
+          <div class="art"><img src="./file-inim.svg" alt=".inim icon" class="main"></div>
+          <p class="file">file-inim.svg</p>
+          <h3>.inim · 字节码 / 包</h3>
+          <p class="desc">紫色。编译字节码；同名后缀也用于 inim 打包的归档文件。</p>
+        </article>
+        <article class="card">
+          <div class="art"><img src="./file-params.svg" alt=".params icon" class="main"></div>
+          <p class="file">file-params.svg</p>
+          <h3>.params · 配置</h3>
+          <p class="desc">绿色滑杆。项目/引擎参数配置，值由表达式定义。</p>
+        </article>
+        <article class="card">
+          <div class="art"><img src="./file-imbuild.svg" alt=".imbuild icon" class="main"></div>
+          <p class="file">file-imbuild.svg</p>
+          <h3>.imbuild · 构建工程</h3>
+          <p class="desc">橙色锤子。<code>build</code> 子命令的工程输入，用于打包/导出。</p>
+        </article>
+        <article class="card">
+          <div class="art"><img src="./file-vverse.svg" alt=".vverse icon" class="main"></div>
+          <p class="file">file-vverse.svg</p>
+          <h3>.vverse · 宇宙包</h3>
+          <p class="desc">金色叠层菱形。带清单与签名的 vverse 容器。</p>
+        </article>
+        <article class="card">
+          <div class="art"><img src="./file-st.svg" alt=".st icon" class="main"></div>
+          <p class="file">file-st.svg</p>
+          <h3>.st · 模组描述</h3>
+          <p class="desc">粉色芯片。原生模组 <code>mod.st</code> 描述符与扩展清单。</p>
+        </article>
+        <article class="card">
+          <div class="art"><img src="./file-imt.svg" alt=".imt icon" class="main"></div>
+          <p class="file">file-imt.svg</p>
+          <h3>.imt · 测试夹具</h3>
+          <p class="desc">蓝色烧瓶。用于必须编译失败的测试夹具与内部用例。</p>
+        </article>
+        <article class="card">
+          <div class="art"><img src="./file-data.svg" alt="data output icon" class="main"></div>
+          <p class="file">file-data.svg</p>
+          <h3>数据 / 输出</h3>
+          <p class="desc">灰蓝柱状图。<code>.prof</code> 剖析、<code>.symbols</code>、manifest/lock 等项目元数据。</p>
+        </article>
+        <article class="card">
+          <div class="art"><img src="./file-generic.svg" alt="generic file icon" class="main"></div>
+          <p class="file">file-generic.svg</p>
+          <h3>通用文件</h3>
+          <p class="desc">灰蓝立方体。未知扩展名或没有专用图标的项目文件。</p>
+        </article>
+        <article class="card">
+          <div class="art"><img src="./folder.svg" alt="folder icon" class="main"></div>
+          <p class="file">folder.svg</p>
+          <h3>项目目录</h3>
+          <p class="desc">深蓝文件夹 + 品牌方块。Inimerse 项目、包和示例目录。</p>
+        </article>
+      </div>
+
+      <div class="rail light" style="margin-top:16px">
+        <span class="label" style="color:#64748b">文件图标 · 浅色底</span>
+        <div class="sizes">
+          <img src="./file-im.svg" width="48" height="48" alt=".im">
+          <img src="./file-inim.svg" width="48" height="48" alt=".inim">
+          <img src="./file-params.svg" width="48" height="48" alt=".params">
+          <img src="./file-imbuild.svg" width="48" height="48" alt=".imbuild">
+          <img src="./file-vverse.svg" width="48" height="48" alt=".vverse">
+          <img src="./file-st.svg" width="48" height="48" alt=".st">
+          <img src="./file-imt.svg" width="48" height="48" alt=".imt">
+          <img src="./file-data.svg" width="48" height="48" alt="data">
+        </div>
+      </div>
+      <div class="rail" style="margin-top:12px">
+        <span class="label">16px 可读性</span>
+        <div class="sizes">
+          <img src="./file-im.svg" width="16" height="16" alt=".im 16">
+          <img src="./file-inim.svg" width="16" height="16" alt=".inim 16">
+          <img src="./file-params.svg" width="16" height="16" alt=".params 16">
+          <img src="./file-imbuild.svg" width="16" height="16" alt=".imbuild 16">
+          <img src="./file-vverse.svg" width="16" height="16" alt=".vverse 16">
+          <img src="./file-st.svg" width="16" height="16" alt=".st 16">
+          <img src="./file-imt.svg" width="16" height="16" alt=".imt 16">
+          <img src="./file-data.svg" width="16" height="16" alt="data 16">
+          <img src="./folder.svg" width="16" height="16" alt="folder 16">
+        </div>
+        <span style="margin-left:auto;font-size:12px;color:var(--muted)">16px 下优先读轮廓与色相</span>
+      </div>
+    </section>
+
+    <section id="spec">
+      <div class="section-head">
+        <h2>设计规范</h2>
+        <p>可复用的网格、色板与使用边界。</p>
+      </div>
+      <div class="two-col">
+        <div class="spec">
+          <h3>图形规则</h3>
+          <ul>
+            <li><strong>本体</strong>：圆角方形（圆角约 22%），深空渐变 <code>#0d1130 → #1a1d3f</code>，中央等轴方块空间站约占 45%，四枚金色节点用细线连接。</li>
+            <li><strong>文件图标</strong>：64×64 网格，折角数据卡，2px 描边，顶部短条 + 中央符号 + 底部节点/连线，保持同一家族轮廓。</li>
+            <li><strong>无文字</strong>：本体图标内部不含文字；文件图标只用符号与扩展名（<code>im</code> / <code>01</code>）辅助识别。</li>
+            <li><strong>小尺寸</strong>：16–32px 用 <code>inimerse-small.svg</code>，减少细节、加大节点与方块面。</li>
+          </ul>
+        </div>
+        <div class="spec">
+          <h3>使用建议</h3>
+          <ul>
+            <li>应用/安装器/桌面入口用 <code>inimerse.svg</code>；16–32px 图标位优先 <code>inimerse-small.svg</code>。</li>
+            <li>CLI 与开发工具用 <code>inimerse-cli.svg</code>；单色场景用 <code>inimerse-mono.svg</code>（内联时继承 <code>currentColor</code>）。</li>
+            <li>文件图标推荐 16 / 24 / 32 / 48 / 64px 使用；SVG 无位图背景，透明区域直接贴合 IDE 或文件管理器底色。</li>
+            <li>不要随意改变身份色或把本体图标的方块面改成单色；需要单色变体时使用 mono 版本。</li>
+          </ul>
+        </div>
+      </div>
+
+      <div class="palette" style="margin-top:16px">
+        <span class="swatch"><i style="background:#0d1130"></i><code>#0d1130</code> 深空底色</span>
+        <span class="swatch"><i style="background:#1a1d3f"></i><code>#1a1d3f</code> 深空渐变</span>
+        <span class="swatch"><i style="background:#4dd0e1"></i><code>#4dd0e1</code> 引擎青 / .im</span>
+        <span class="swatch"><i style="background:#ffd75e"></i><code>#ffd75e</code> 节点金 / .vverse</span>
+        <span class="swatch"><i style="background:#a78bfa"></i><code>#a78bfa</code> 字节码紫 / .inim</span>
+        <span class="swatch"><i style="background:#34d399"></i><code>#34d399</code> 配置绿 / .params</span>
+        <span class="swatch"><i style="background:#fb923c"></i><code>#fb923c</code> 构建橙 / .imbuild</span>
+        <span class="swatch"><i style="background:#f472b6"></i><code>#f472b6</code> 模组粉 / .st</span>
+        <span class="swatch"><i style="background:#60a5fa"></i><code>#60a5fa</code> 测试蓝 / .imt</span>
+      </div>
+    </section>
+
+    <section id="mapping">
+      <div class="section-head">
+        <h2>映射表</h2>
+        <p>文件扩展名与图标文件的对应关系。</p>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr><th>类型 / 扩展名</th><th>图标文件</th><th>身份色</th><th>说明</th></tr>
+          </thead>
+          <tbody>
+            <tr><td>引擎 / 应用本体</td><td><code>inimerse.svg</code></td><td>深空 + 青/金</td><td>主母版 512×512；exe、安装器、桌面入口</td></tr>
+            <tr><td>小尺寸本体</td><td><code>inimerse-small.svg</code></td><td>深空 + 青/金</td><td>16 / 24 / 32px 优化版本</td></tr>
+            <tr><td>CLI / 终端</td><td><code>inimerse-cli.svg</code></td><td>青 + 金</td><td>命令行工具与终端快捷方式</td></tr>
+            <tr><td>单色</td><td><code>inimerse-mono.svg</code></td><td><code>currentColor</code></td><td>内联、按钮、系统 mask</td></tr>
+            <tr><td><code>.im</code></td><td><code>file-im.svg</code></td><td><code>#4dd0e1</code></td><td>脚本/模块源码</td></tr>
+            <tr><td><code>.inim</code></td><td><code>file-inim.svg</code></td><td><code>#a78bfa</code></td><td>编译字节码；同后缀的 inim 归档包</td></tr>
+            <tr><td><code>.params</code></td><td><code>file-params.svg</code></td><td><code>#34d399</code></td><td>配置参数文件</td></tr>
+            <tr><td><code>.imbuild</code></td><td><code>file-imbuild.svg</code></td><td><code>#fb923c</code></td><td>build 子命令工程输入</td></tr>
+            <tr><td><code>.vverse</code></td><td><code>file-vverse.svg</code></td><td><code>#ffd75e</code></td><td>宇宙包 / 签名容器</td></tr>
+            <tr><td><code>.st</code></td><td><code>file-st.svg</code></td><td><code>#f472b6</code></td><td>模组描述符 <code>mod.st</code></td></tr>
+            <tr><td><code>.imt</code></td><td><code>file-imt.svg</code></td><td><code>#60a5fa</code></td><td>测试夹具（如必须失败的用例）</td></tr>
+            <tr><td><code>.prof</code> / <code>.symbols</code> / manifest / lock</td><td><code>file-data.svg</code></td><td>灰蓝 + 三色</td><td>数据/输出/元数据</td></tr>
+            <tr><td>未知 / 通用</td><td><code>file-generic.svg</code></td><td><code>#94a3b8</code></td><td>无专用图标的项目文件</td></tr>
+            <tr><td>目录</td><td><code>folder.svg</code></td><td>深蓝 + 青/金</td><td>项目、包、示例目录</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="note">说明：当前交付包含 SVG 母版、主母版 PNG 导出与多尺寸 ICO（<a href="./png/inimerse-512.png"><code>png/inimerse-512.png</code></a>、<a href="./inimerse.ico"><code>inimerse.ico</code></a>；尺寸目录 <code>png/</code>）；<code>inimerse-mono.svg</code> 使用 <code>currentColor</code>，作为 <code>&lt;img&gt;</code> 引用时默认显示为黑色，内联 SVG 或作为 CSS mask 时才能继承颜色。</p>
+    </section>
+  </main>
+
+  <footer>
+    <div class="wrap" style="padding:0">
+      Inimerse Icon System · 源文件位于 <code>assets/icons/</code> · 可直接离线打开本页预览。
+    </div>
+  </footer>
+</div>
+</body>
+</html>

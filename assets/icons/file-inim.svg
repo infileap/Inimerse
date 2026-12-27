@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-labelledby="t d">
+  <title id="t">Inimerse .inim bytecode file</title>
+  <desc id="d">Violet document icon for compiled Inimerse bytecode and .inim packages.</desc>
+  <defs>
+    <linearGradient id="page" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#1a1536"/>
+      <stop offset="1" stop-color="#0c0920"/>
+    </linearGradient>
+    <linearGradient id="accent" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ddd6fe"/>
+      <stop offset="1" stop-color="#a78bfa"/>
+    </linearGradient>
+  </defs>
+  <path d="M17 4H40L55 19V55Q55 60 50 60H14Q9 60 9 55V9Q9 4 14 4Z" fill="url(#page)" stroke="#a78bfa" stroke-width="2"/>
+  <path d="M40 4V16Q40 19 43 19H55Z" fill="#9b7bf7"/>
+  <path d="M40 4L55 19" fill="none" stroke="#a78bfa" stroke-width="2" stroke-linecap="round"/>
+  <path d="M40 4V16Q40 19 43 19H55" fill="none" stroke="#a78bfa" stroke-width="1.6" opacity="0.55"/>
+  <rect x="14" y="10" width="19" height="3" rx="1.5" fill="#a78bfa" opacity="0.55"/>
+  <g fill="none" stroke="url(#accent)" stroke-linecap="round" stroke-linejoin="round">
+    <rect x="19" y="26" width="11" height="19" rx="5.5" stroke-width="3.4"/>
+    <path d="M36 31L40 27V45M36.5 45H43.5" stroke-width="3.6"/>
+  </g>
+  <path d="M15 55.5H36" stroke="#a78bfa" stroke-width="2" stroke-linecap="round" opacity="0.35"/>
+  <circle cx="42" cy="55.5" r="2.2" fill="#a78bfa"/>
+  <circle cx="48.5" cy="55.5" r="1.4" fill="#a78bfa" opacity="0.6"/>
+</svg>

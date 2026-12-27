@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-labelledby="t d">
+  <title id="t">Inimerse project folder</title>
+  <desc id="d">Deep-blue folder with a cyan cube and a golden network node.</desc>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#12203e"/>
+      <stop offset="1" stop-color="#0b1428"/>
+    </linearGradient>
+    <linearGradient id="top" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#c5f9ff"/>
+      <stop offset="1" stop-color="#4dd0e1"/>
+    </linearGradient>
+    <linearGradient id="left" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#3cc6da"/>
+      <stop offset="1" stop-color="#147a91"/>
+    </linearGradient>
+    <linearGradient id="right" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#1f8fa7"/>
+      <stop offset="1" stop-color="#0b4d61"/>
+    </linearGradient>
+    <linearGradient id="gold" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#fff1b8"/>
+      <stop offset="0.5" stop-color="#ffd75e"/>
+      <stop offset="1" stop-color="#d99a23"/>
+    </linearGradient>
+  </defs>
+  <path d="M8 15Q8 10 13 10H25L31 16H51Q56 16 56 21V49Q56 54 51 54H13Q8 54 8 49Z" fill="url(#bg)" stroke="#4dd0e1" stroke-width="2.2" stroke-linejoin="round"/>
+  <path d="M8 23H56" stroke="#4dd0e1" stroke-opacity="0.35" stroke-width="1.6"/>
+  <path d="M54 14L47 19" fill="none" stroke="#78dcff" stroke-opacity="0.45" stroke-width="2" stroke-linecap="round"/>
+  <circle cx="54" cy="13" r="3" fill="url(#gold)"/>
+  <g stroke-linejoin="round">
+    <path d="M32 27L43 32.5L32 38L21 32.5Z" fill="url(#top)" stroke="#c4f8ff" stroke-width="1.8"/>
+    <path d="M21 32.5L32 38V49L21 43.5Z" fill="url(#left)" stroke="#a8f3ff" stroke-width="1.8"/>
+    <path d="M43 32.5L32 38V49L43 43.5Z" fill="url(#right)" stroke="#8fe9fa" stroke-width="1.8"/>
+  </g>
+</svg>

@@ -465,12 +465,43 @@ if(INIMERSE_BUILD_ENGINE)
   add_executable(inimerse src/main.c)
   target_link_libraries(inimerse PRIVATE inimerse_engine)
   if(WIN32)
+    set(INIMERSE_ICON_ICO "${CMAKE_SOURCE_DIR}/assets/icons/inimerse.ico")
+    configure_file("${CMAKE_SOURCE_DIR}/assets/icons/inimerse.rc.in"
+      "${CMAKE_BINARY_DIR}/inimerse.rc" @ONLY)
+    target_sources(inimerse PRIVATE "${CMAKE_BINARY_DIR}/inimerse.rc")
     target_link_libraries(inimerse PRIVATE m winhttp crypt32 gdi32 winmm msimg32
       windowscodecs ole32 ws2_32 comdlg32 shell32 shlwapi iphlpapi)
   else()
     target_link_libraries(inimerse PRIVATE m Threads::Threads ${CMAKE_DL_LIBS})
   endif()
   install(TARGETS inimerse RUNTIME DESTINATION bin)
+  if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    install(FILES
+      "${CMAKE_SOURCE_DIR}/packaging/linux/inimerse.desktop"
+      "${CMAKE_SOURCE_DIR}/packaging/linux/inimerse-build.desktop"
+      DESTINATION share/applications)
+    install(FILES "${CMAKE_SOURCE_DIR}/packaging/linux/inimerse-mime.xml"
+      DESTINATION share/mime/packages)
+    install(FILES "${CMAKE_SOURCE_DIR}/assets/icons/inimerse.svg"
+      DESTINATION share/icons/hicolor/scalable/apps)
+    foreach(_inimerse_size 16 24 32 48 64 128 256 512)
+      install(FILES "${CMAKE_SOURCE_DIR}/assets/icons/png/inimerse-${_inimerse_size}.png"
+        DESTINATION "share/icons/hicolor/${_inimerse_size}x${_inimerse_size}/apps"
+        RENAME inimerse.png)
+    endforeach()
+    foreach(_inimerse_file_icon
+        file-im file-inim file-imbuild file-vverse file-st
+        file-imt file-params file-data file-generic)
+      foreach(_inimerse_size 16 24 32 48 64 128 256)
+        install(FILES
+          "${CMAKE_SOURCE_DIR}/assets/icons/png/${_inimerse_file_icon}-${_inimerse_size}.png"
+          DESTINATION "share/icons/hicolor/${_inimerse_size}x${_inimerse_size}/mimetypes"
+          RENAME "${_inimerse_file_icon}.png")
+      endforeach()
+      install(FILES "${CMAKE_SOURCE_DIR}/assets/icons/${_inimerse_file_icon}.svg"
+        DESTINATION share/icons/hicolor/scalable/mimetypes)
+    endforeach()
+  endif()
 
   # ------------------------------------------------------------------------
   # Route-A native backend: `aot-native translate prog.im prog.c`, then a host

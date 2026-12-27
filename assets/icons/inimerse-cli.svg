@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-labelledby="t d">
+  <title id="t">Inimerse CLI</title>
+  <desc id="d">Dark rounded square with a cyan terminal prompt and a golden network node.</desc>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#121a38"/>
+      <stop offset="1" stop-color="#0d1130"/>
+    </linearGradient>
+    <linearGradient id="gold" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#fff1b8"/>
+      <stop offset="0.5" stop-color="#ffd75e"/>
+      <stop offset="1" stop-color="#d99a23"/>
+    </linearGradient>
+  </defs>
+  <rect width="64" height="64" rx="14" fill="url(#bg)"/>
+  <rect x="1.5" y="1.5" width="61" height="61" rx="12.5" fill="none" stroke="#7dd3fc" stroke-opacity="0.22" stroke-width="1.2"/>
+  <rect x="8" y="14" width="48" height="36" rx="7" fill="#0a0f24" stroke="#4dd0e1" stroke-opacity="0.55" stroke-width="1.8"/>
+  <path d="M18 26L27 32L18 38" fill="none" stroke="#4dd0e1" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M32 39H44" fill="none" stroke="#7dd3fc" stroke-width="3.2" stroke-linecap="round"/>
+  <path d="M46 10L52 9" fill="none" stroke="#78dcff" stroke-opacity="0.5" stroke-width="1.8" stroke-linecap="round"/>
+  <circle cx="52" cy="12" r="4.2" fill="url(#gold)"/>
+  <circle cx="50.4" cy="10.4" r="1.2" fill="#fff8d6" opacity="0.75"/>
+</svg>
