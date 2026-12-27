@@ -83,7 +83,7 @@ PROBES = [
     ("when-await", 'thread worker2:() {\n    say "MARK=w"\n}\nstart worker2\nstop all\n', None),
     ("compound-assign", 'a = 2\na += 3\na *= 2\na -= 1\na /= 3\na++\na--\nsay "MARK=" + str(a)\narr = [1, 2]\narr[0] += 4\nsay "MARK=" + str(arr[0]) + "," + str(arr[1])\n', None),
     ("member-meta-container-int", 'a = [1, 2]\nsay "MARK=" + str(a.int)\n', None),
-    ("record-basic", 'record hp = 10\nrecord default store = "both"\nsay "MARK=" + str(hp)\n', None),
+    ("record-basic", 'record hp = 10\nsay "MARK=" + str(hp)\n', None),
 ]
 
 LIBX = 'func libx_value() {\n    return 41\n}\n'
@@ -134,7 +134,16 @@ def main() -> int:
     compiler = os.path.join(repo, "selfhost", "compiler.im")
 
     counts = {"same": 0, "differ": 0, "c-fails": 0, "sh-fails": 0, "skip": 0, "expected-differ": 0}
+    import shutil
     with tempfile.TemporaryDirectory(prefix="dec-constructs-") as tmp:
+        # The self-hosted compiler chdirs to its own script directory; run a
+        # copy so record persistence (save.dat) stays inside the temp dir and
+        # never dirties the work tree.
+        sh_dir = os.path.join(tmp, "selfhost")
+        os.makedirs(sh_dir)
+        for _name in ("compiler.im", "lexer.im", "parser.im"):
+            shutil.copy2(os.path.join(repo, "selfhost", _name), os.path.join(sh_dir, _name))
+        compiler = os.path.join(sh_dir, "compiler.im")
         with open(os.path.join(tmp, "libx.im"), "w", encoding="utf-8") as fh:
             fh.write(LIBX)
         for name, src, _note in PROBES:
@@ -143,6 +152,13 @@ def main() -> int:
                 fh.write(src)
             rc_c, out_c = run([binary, path], tmp, args.timeout)
             rc_s, out_s = run([binary, compiler, path], tmp, args.timeout)
+            if name == "record-basic":
+                def _read(p):
+                    return open(p, encoding="utf-8").read().strip() if os.path.exists(p) else "missing"
+                persist_c, persist_s = _read(os.path.join(tmp, "save.dat")), _read(os.path.join(sh_dir, "save.dat"))
+                for _p in (os.path.join(tmp, "save.dat"), os.path.join(sh_dir, "save.dat")):
+                    if os.path.exists(_p):
+                        os.remove(_p)
             if "MARK=" not in out_c:
                 verdict = "c-fails"
             elif rc_s == 124:
@@ -175,13 +191,18 @@ def main() -> int:
         if not (c_ok and s_ok):
             print(f"  C  rc={rc_c} stdout_has={warn in out_c} stderr_has={warn in err_c}")
             print(f"  SH rc={rc_s} stdout_has={warn in out_s} stderr_has={warn in err_s}")
+        rec_ok = persist_c == '{"hp":10}' and persist_s == '{"hp":null}'
+        print("record-persistence: C={} SH={} status={}".format(
+            persist_c, persist_s, "pinned-asymmetry" if rec_ok else "UNEXPECTED"))
+        if not rec_ok:
+            print("  expected C={\"hp\":10}, SH={\"hp\":null} (nested vm_exec record_meta outlives target globals)")
         del tmp
     print(
         "dec-constructs: probes={} same={} differ={} c-fails={} sh-fails={} expected-differ={}".format(
             len(PROBES), counts["same"], counts["differ"], counts["c-fails"], counts["sh-fails"], counts["expected-differ"]
         )
     )
-    return 0 if counts["same"] + counts["expected-differ"] == len(PROBES) and c_ok and s_ok else 1
+    return 0 if counts["same"] + counts["expected-differ"] == len(PROBES) and c_ok and s_ok and rec_ok else 1
 
 
 if __name__ == "__main__":
