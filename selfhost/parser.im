@@ -279,12 +279,12 @@ func parse_block(p) {
 func parse_elif_chain(p) {
     # 已消费 elif:解析条件+块,尾部可再接 elif/else
     cond = parse_expr(p)
-    a = parse_block(p)
+    a = parse_body(p)
     b = []
     if eat(p, "elif") {
         push(b, parse_elif_chain(p))
     } elif eat(p, "else") {
-        b = parse_block(p)
+        b = parse_body(p)
     }
     return {"t": "if", "c": cond, "a": a, "b": b}
 }
@@ -302,42 +302,42 @@ func parse_stmt(p) {
     if is_kw(t, "unless") {
         adv(p)
         cond = parse_expr(p)
-        a = parse_block(p)
+        a = parse_body(p)
         b = []
         if eat(p, "elif") {
             push(b, parse_elif_chain(p))
         } elif eat(p, "else") {
-            b = parse_block(p)
+            b = parse_body(p)
         }
         return {"t": "if", "c": {"t": "un", "op": "!", "e": cond}, "a": a, "b": b}
     }
     if is_kw(t, "if") {
         adv(p)
         cond = parse_expr(p)
-        a = parse_block(p)
+        a = parse_body(p)
         b = []
         if eat(p, "elif") {
             push(b, parse_elif_chain(p))
         } elif eat(p, "else") {
-            b = parse_block(p)
+            b = parse_body(p)
         }
         return {"t": "if", "c": cond, "a": a, "b": b}
     }
     if is_kw(t, "while") {
         adv(p)
         cond = parse_expr(p)
-        b = parse_block(p)
+        b = parse_body(p)
         return {"t": "while", "c": cond, "b": b}
     }
     if is_kw(t, "repeat") {
         adv(p)
         cnt = parse_expr(p)
-        b = parse_block(p)
+        b = parse_body(p)
         return {"t": "repeat", "n": cnt, "b": b}
     }
     if is_kw(t, "do") {
         adv(p)
-        b = parse_block(p)
+        b = parse_body(p)
         expect(p, "until")
         cond = parse_expr(p)
         return {"t": "dountil", "c": cond, "b": b}
@@ -361,7 +361,7 @@ func parse_stmt(p) {
             st = {"t": "nil"}
             if eat_op(p, ",") { st = parse_expr(p) }
             expect_op(p, ")")
-            b = parse_block(p)
+            b = parse_body(p)
             return {"t": "forrange", "v": var, "s": s, "e": e, "st": st, "b": b}
         }
         e = parse_expr(p)
@@ -369,10 +369,10 @@ func parse_stmt(p) {
             e2 = parse_expr(p)
             st = {"t": "nil"}
             if eat_op(p, "..") { st = parse_expr(p) }
-            b = parse_block(p)
+            b = parse_body(p)
             return {"t": "forrange", "v": var, "s": e, "e": e2, "st": st, "b": b}
         }
-        b = parse_block(p)
+        b = parse_body(p)
         return {"t": "forarr", "v": var, "e": e, "b": b}
     }
     if is_kw(t, "func") or is_kw(t, "fn") {
@@ -777,4 +777,10 @@ func parse_case_stmt(p) {
     }
     expect_op(p, "}")
     return {"t": "case", "s": subj, "b": branches}
+}
+
+func parse_body(p) {
+    # 单语句体：不是 `{` 时只解析一条语句，与 C 前端 parse_body 一致。
+    if pk(p)["k"] == "op" and pk(p)["v"] == "{" { return parse_block(p) }
+    return [parse_stmt(p)]
 }
