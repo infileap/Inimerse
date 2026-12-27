@@ -384,16 +384,16 @@ func call_builtin(name, args) {
     if name == "float" { return float(args[0]) }
     if name == "chr" { return chr(args[0]) }
     if name == "ord" { return ord(args[0]) }
-    if name == "substr" { return substr(args[0], args[1], args[2]) }
+    if name == "substr" { return dec_substr_args(args) }
     if name == "join" {
         if len(args) > 1 {
             return join(args[0], args[1])
         }
         return join(args[0])
     }
-    if name == "split" { return split(args[0], args[1]) }
-    if name == "chars" { return chars(args[0]) }
-    if name == "pop" { return pop(args[0]) }
+    if name == "split" { return dec_split_args(args) }
+    if name == "chars" { return dec_chars_args(args) }
+    if name == "pop" { return dec_pop_args(args) }
     if name == "keys" { return keys(args[0]) }
     if name == "remove" {
         remove(args[0], args[1])
@@ -580,4 +580,92 @@ func dec_entity_get_impl(e, key) {
 func dec_entity_set_impl(e, key, value) {
     e[key] = value
     return value
+}
+
+# ---------- 第②步: substr/chars/split/pop ----------
+# C 侧的 substr/chars/split/pop 只读栈顶所需的实参; substr 的 start/len
+# 只按 int 解释, 非 int 属于未定义(读 union 位), 不在契约内; pop 仅接受
+# 数组。实现只依赖 len/索引/字符串拼接/dec_index_impl 与宿主 push/remove,
+# 不回调同名 C builtin。少于所需实参的调用在 C 侧读出的是遗留栈/寄存器,
+# 不可钉, 以上 dispatch 返回 nil 只为安全。放在文件末尾, 上方行号不漂移。
+func dec_substr_args(args) {
+    n = len(args)
+    if n < 3 { return nil }
+    return dec_substr_impl(args[n - 3], args[n - 2], args[n - 1])
+}
+
+func dec_chars_args(args) {
+    n = len(args)
+    if n < 1 { return nil }
+    return dec_chars_impl(args[n - 1])
+}
+
+func dec_split_args(args) {
+    n = len(args)
+    if n < 2 { return nil }
+    return dec_split_impl(args[n - 2], args[n - 1])
+}
+
+func dec_pop_args(args) {
+    n = len(args)
+    if n < 1 { return nil }
+    return dec_pop_impl(args[n - 1])
+}
+
+func dec_substr_impl(s, pos, ln) {
+    if s.type != "string" { s = "" }
+    n = len(s)
+    if pos < 0 { pos = n + pos }
+    if pos < 0 { pos = 0 }
+    if pos > n { pos = n }
+    if ln < 0 { ln = 0 }
+    if ln > n - pos { ln = n - pos }
+    out = ""
+    i = pos
+    fin = pos + ln
+    while i < fin {
+        out = out + s[i]
+        i = i + 1
+    }
+    return out
+}
+
+func dec_chars_impl(s) {
+    if s.type != "string" { s = "" }
+    n = len(s)
+    out = []
+    i = 0
+    while i < n {
+        push(out, s[i])
+        i = i + 1
+    }
+    return out
+}
+
+func dec_split_impl(s, sep) {
+    if s.type != "string" { s = "" }
+    if sep.type != "string" { sep = "" }
+    if len(sep) == 0 { sep = " " }
+    out = []
+    n = len(s)
+    pos = 0
+    while pos < n {
+        k = dec_index_impl(substr(s, pos, n - pos), sep)
+        if k < 0 {
+            push(out, substr(s, pos, n - pos))
+            return out
+        }
+        push(out, substr(s, pos, k))
+        pos = pos + k + len(sep)
+    }
+    return out
+}
+
+func dec_pop_impl(v) {
+    if v.type != "array" { return nil }
+    n = len(v)
+    if n == 0 { return nil }
+    last = v[n - 1]
+    remove(v, n - 1)
+    return last
 }
