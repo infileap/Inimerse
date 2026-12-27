@@ -379,11 +379,11 @@ func call_builtin(name, args) {
         return nil
     }
     if name == "type" { return args[0].type }
-    if name == "has" { return has(args[0], args[1]) }
+    if name == "has" { return dec_has_args(args) }
     if name == "int" { return int(args[0]) }
     if name == "float" { return float(args[0]) }
     if name == "chr" { return chr(args[0]) }
-    if name == "ord" { return ord(args[0]) }
+    if name == "ord" { return dec_ord_args(args) }
     if name == "substr" { return dec_substr_args(args) }
     if name == "join" {
         if len(args) > 1 {
@@ -394,7 +394,7 @@ func call_builtin(name, args) {
     if name == "split" { return dec_split_args(args) }
     if name == "chars" { return dec_chars_args(args) }
     if name == "pop" { return dec_pop_args(args) }
-    if name == "keys" { return keys(args[0]) }
+    if name == "keys" { return dec_keys_args(args) }
     if name == "remove" {
         remove(args[0], args[1])
         return nil
@@ -668,4 +668,55 @@ func dec_pop_impl(v) {
     last = v[n - 1]
     remove(v, n - 1)
     return last
+}
+
+# ---------- 第②步: ord/keys/has ----------
+# C 侧按栈顶取实参; 少于所需实参时读到的是遗留栈/寄存器, 不可钉,
+# dispatch 返回 nil 只为安全。ord 只用索引与 chr 枚举首字节;
+# keys/has 用 for-in 迭代字典键(键顺序与宿主字典一致), 不回调同名 C builtin。
+func dec_ord_args(args) {
+    n = len(args)
+    if n < 1 { return nil }
+    return dec_ord_impl(args[n - 1])
+}
+
+func dec_keys_args(args) {
+    n = len(args)
+    if n < 1 { return nil }
+    return dec_keys_impl(args[n - 1])
+}
+
+func dec_has_args(args) {
+    n = len(args)
+    if n < 2 { return nil }
+    return dec_has_impl(args[n - 2], args[n - 1])
+}
+
+func dec_ord_impl(v) {
+    if v.type != "string" { return 0 }
+    if len(v) == 0 { return 0 }
+    first = v[0]
+    i = 1
+    while i < 256 {
+        if first == chr(i) { return i }
+        i = i + 1
+    }
+    return 0
+}
+
+func dec_keys_impl(v) {
+    out = []
+    if v.type != "dict" { return out }
+    for k in v {
+        push(out, k)
+    }
+    return out
+}
+
+func dec_has_impl(v, key) {
+    if v.type != "dict" { return false }
+    for k in v {
+        if k == key { return true }
+    }
+    return false
 }
