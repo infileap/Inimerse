@@ -751,6 +751,16 @@ func parse_case_stmt(p) {
                 push(pats, parse_expr(p))
             }
         }
+        alias = ""
+        guard = 0
+        if is_kw(pk(p), "as") {
+            adv(p)
+            alias = expect_ident(p)
+        }
+        if is_op(pk(p), "|") {
+            adv(p)
+            guard = parse_expr(p)
+        }
         expect_op(p, ":")
         body = []
         if is_op(pk(p), "{") {
@@ -758,7 +768,7 @@ func parse_case_stmt(p) {
         } else {
             push(body, parse_stmt(p))
         }
-        push(branches, {"p": pats, "d": isdef, "cmp": cmp, "body": body})
+        push(branches, {"p": pats, "d": isdef, "cmp": cmp, "as": alias, "g": guard, "body": body})
     }
     expect_op(p, "}")
     return {"t": "case", "s": subj, "b": branches}

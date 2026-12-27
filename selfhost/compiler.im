@@ -1326,6 +1326,15 @@ func compile_case(ctx, s) {
             for w in wins {
                 ctx["code"][w][2] = bstart
             }
+            if b["as"] != "" {
+                emit(ctx, OP_STORE_GLOBAL, global_idx(b["as"]), subj, 0)
+            }
+            gskip = 0
+            if b["g"] != 0 {
+                gr = compile_expr(ctx, b["g"])
+                gskip = len(ctx["code"])
+                emit(ctx, OP_JUMP_IF_FALSE, gr, 0, 0)
+            }
             for st in b["body"] {
                 compile_stmt(ctx, st)
             }
@@ -1333,6 +1342,9 @@ func compile_case(ctx, s) {
             emit(ctx, OP_JUMP, 0, 0, 0)
             push(ends, jend)
             ctx["code"][jskip][2] = len(ctx["code"])
+            if gskip != 0 {
+                ctx["code"][gskip][2] = len(ctx["code"])
+            }
         }
     }
     if has_def == 1 {
