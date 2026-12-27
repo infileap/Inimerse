@@ -1294,7 +1294,19 @@ func compile_case(ctx, s) {
             for pe in b["p"] {
                 pv = compile_expr(ctx, pe)
                 eq = alloc_reg(ctx)
-                emit(ctx, OP_EQ, eq, subj, pv)
+                if b["cmp"] == "<" {
+                    emit(ctx, OP_LT, eq, subj, pv)
+                } elif b["cmp"] == ">" {
+                    emit(ctx, OP_GT, eq, subj, pv)
+                } elif b["cmp"] == "<=" {
+                    emit(ctx, OP_LE, eq, subj, pv)
+                } elif b["cmp"] == ">=" {
+                    emit(ctx, OP_GE, eq, subj, pv)
+                } elif b["cmp"] == "!=" {
+                    emit(ctx, OP_NEQ, eq, subj, pv)
+                } else {
+                    emit(ctx, OP_EQ, eq, subj, pv)
+                }
                 jw = len(ctx["code"])
                 emit(ctx, OP_JUMP_IF_TRUE, eq, 0, 0)
                 push(wins, jw)

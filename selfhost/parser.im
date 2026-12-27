@@ -726,9 +726,14 @@ func parse_case_stmt(p) {
         }
         pats = []
         isdef = 0
+        cmp = ""
         if is_kw(pk(p), "else") {
             adv(p)
             isdef = 1
+        } elif is_op(pk(p), "<") or is_op(pk(p), ">") or is_op(pk(p), "<=") or is_op(pk(p), ">=") or is_op(pk(p), "==") or is_op(pk(p), "!=") {
+            cmp = pk(p)["v"]
+            adv(p)
+            push(pats, parse_expr(p))
         } else {
             push(pats, parse_expr(p))
             while eat_op(p, ",") {
@@ -742,7 +747,7 @@ func parse_case_stmt(p) {
         } else {
             push(body, parse_stmt(p))
         }
-        push(branches, {"p": pats, "d": isdef, "body": body})
+        push(branches, {"p": pats, "d": isdef, "cmp": cmp, "body": body})
     }
     expect_op(p, "}")
     return {"t": "case", "s": subj, "b": branches}
