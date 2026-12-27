@@ -46,7 +46,7 @@ all-target rebuild. Other modes:
 .\build.ps1 -All          # every target, needed before ctest / CI
 .\build.ps1 -Target aot-mir -NoDeploy
 .\build.ps1 -Clean        # wipe build-windows-gcc first
-.\build.ps1 -BuildDir build-windows-fast   # isolated build dir; local Windows disk measured 158.3s clean engine vs 234.5s on V:\, 12 parallel
+.\build.ps1 -BuildDir build-windows-fast   # isolated build dir; local Windows disk measured 158.3s clean engine / 171.5s total, 12 parallel
 ```
 
 ## Run and compile scripts
