@@ -110,6 +110,8 @@ PROBES = [
     ("try-finally-return", 'func f() {\n    try {\n        say "try"\n        return 7\n    } finally {\n        say "finally"\n    }\n}\nsay "MARK=" + str(f())\n', None),
     ("try-rethrow-order", 'try {\n    try {\n        throw "inner"\n    } finally {\n        say "inner-finally"\n    }\n} catch (e) {\n    say "caught=" + e\n} finally {\n    say "outer-finally"\n}\ntry {\n    try {\n        throw "a"\n    } catch (e) {\n        say "catch-a"\n        throw "b"\n    } finally {\n        say "not-run"\n    }\n} catch (e) {\n    say "outer2=" + e\n}\nsay "MARK=done"\n', None),
     ("try-bare-swallow", 'try {\n    say "body"\n    throw "x"\n}\nsay "after"\ntry {\n    throw "y"\n} catch {\n    say "caught-no-var"\n}\nsay "MARK=done"\n', None),
+    ("case-try-result", 'r = ok(5)\ne = err("boom")\ncase try r {\n    err(x): say "MARK=bad"\n    ok(v): say "MARK=ok=" + str(v)\n}\ncase try e {\n    ok(v): say "MARK=bad"\n    err("nope"): say "MARK=bad2"\n    err("boom"): say "MARK=err"\n}\ncase try e {\n    err: say "MARK=bare-err"\n}\ncase try r {\n    ok(): say "MARK=empty-ok"\n}\ncase try r {\n    ok(v) | v > 10: say "MARK=bad"\n    else: say "MARK=guard=" + str(v)\n}\ncase try r {\n    ok(_): say "MARK=wild"\n}\n', None),
+    ("case-try-edges", 'r = ok(5)\ncase try r {\n    else: say "MARK=else"\n    ok(v): say "MARK=bad-ok"\n}\ncase try r {\n    _: say "MARK=bad-wild"\n    ok(v): say "MARK=after-underscore"\n}\ncase try r {\n    err("x"): say "MARK=bad-err"\n    ok(v): say "MARK=payload"\n}\ntry {\n    case try r {\n        ok(v): throw "inner"\n    }\n} catch (x) {\n    say "MARK=caught=" + x\n} finally {\n    say "MARK=finally"\n}\nn = 0\nfunc nextres() {\n    global n\n    n = n + 1\n    return ok(n)\n}\ncase try nextres() {\n    ok(v): say "MARK=once=" + str(v) + "," + str(n)\n}\n', None),
 ]
 
 LIBX = 'func libx_value() {\n    return 41\n}\n'
@@ -117,6 +119,8 @@ LIBX = 'func libx_value() {\n    return 41\n}\n'
 EXPECTED_OUTPUT = {
     "case-else-guard": "MARK=big",
     "case-else-guard-fallthrough": "MARK=other\nMARK=big",
+    "case-try-result": "MARK=ok=5\nMARK=err\nMARK=bare-err\nMARK=empty-ok\nMARK=guard=5\nMARK=wild",
+    "case-try-edges": "MARK=else\nMARK=after-underscore\nMARK=payload\nMARK=caught=inner\nMARK=finally\nMARK=once=1,1",
 }
 
 EXPECTED_DIFFER = {
