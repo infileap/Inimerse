@@ -388,10 +388,10 @@ func call_builtin(name, args) {
     if name == "ord" { return dec_ord_args(args) }
     if name == "substr" { return dec_substr_args(args) }
     if name == "join" {
-        if len(args) > 1 {
-            return join(args[0], args[1])
-        }
-        return join(args[0])
+        # C 的 join 内建只读取栈顶实参：末实参为字符串时作分隔符，前一个实参作数组；
+        # 否则末实参就是数组、分隔符为空。正常路径全部交给末尾的纯脚本 helper。
+        # 参数不足/多余的行为不钉；数组元素按 value_to_string 的 256 字节语义格式化。
+        return dec_join_impl(args)
     }
     if name == "split" { return dec_split_args(args) }
     if name == "chars" { return dec_chars_args(args) }
@@ -1021,4 +1021,120 @@ func dec_result_value_args(args) {
     n = len(args)
     if n < 1 { return nil }
     return dec_result_value_impl(args[n - 1])
+}
+
+# ---------- 第②步: 纯逻辑内建(join) ----------
+# C 的 join 内建只读取栈顶实参：末实参为字符串时它作分隔符、前一个实参作
+# 数组；否则末实参就是数组、分隔符为空。数组元素先用 value_to_string 的
+# 256 字节缓冲区格式化（字符串截到 255 字节），再按分隔符连接；结果不再
+# 做 128 字节截断。这里不调用同名 C 内建，set/function 等叶子用不同名
+# 宿主 str 渲染。
+func dec_join_float_impl(v) {
+    if v != v { return "nan" }
+    if v == 0 { return "0" }
+    if v >= -9223372036854775808.0 and v < 9223372036854775808.0 {
+        iv = int(v)
+        if v == iv { return str(iv) }
+    }
+    if v >= 1000000000000000.0 or v <= -1000000000000000.0 { return str(v) }
+    neg = v < 0
+    a = v
+    if neg { a = -v }
+    ip = int(a)
+    frac = int((a - ip) * 1000000.0 + 0.5)
+    if frac == 1000000 { ip = ip + 1 }
+    if frac == 1000000 { frac = 0 }
+    sign = ""
+    if neg { sign = "-" }
+    s = sign + str(ip)
+    if frac == 0 { return s }
+    fs = str(frac)
+    while len(fs) < 6 { fs = "0" + fs }
+    while len(fs) > 0 and substr(fs, len(fs) - 1, 1) == "0" {
+        fs = substr(fs, 0, len(fs) - 1)
+    }
+    if fs == "" { return s }
+    return s + "." + fs
+}
+
+func dec_join_vts_impl(v, bufsz, depth) {
+    tp = v.type
+    if tp == "string" {
+        if len(v) > bufsz - 1 { return substr(v, 0, bufsz - 1) }
+        return v
+    }
+    if tp == "int" { return str(v) }
+    if tp == "float" { return dec_join_float_impl(v) }
+    if tp == "bool" {
+        if v { return "true" }
+        return "false"
+    }
+    if tp == "nil" { return "nil" }
+    if tp == "array" {
+        s = "["
+        if depth < 2 {
+            i = 0
+            while i < len(v) {
+                tmp = dec_join_vts_impl(v[i], 256, depth + 1)
+                need = len(tmp) + 1
+                if i > 0 { need = need + 2 }
+                if len(s) + need < bufsz {
+                    if i > 0 { s = s + ", " }
+                    s = s + tmp
+                } else {
+                    break
+                }
+                i = i + 1
+            }
+        }
+        return s + "]"
+    }
+    if tp == "dict" {
+        s = "{"
+        if depth < 2 {
+            ks = keys(v)
+            i = 0
+            while i < len(ks) {
+                k = ks[i]
+                kk = dec_join_vts_impl(k, 128, depth + 1)
+                vv = dec_join_vts_impl(entity_get(v, k), 256, depth + 1)
+                need = len(kk) + 2 + len(vv) + 1
+                if i > 0 { need = need + 2 }
+                if len(s) + need < bufsz {
+                    if i > 0 { s = s + ", " }
+                    s = s + kk + ": " + vv
+                } else {
+                    break
+                }
+                i = i + 1
+            }
+        }
+        return s + "}"
+    }
+    return str(v)
+}
+
+func dec_join_array_impl(arr, sep) {
+    res = ""
+    i = 0
+    while i < len(arr) {
+        if i > 0 { res = res + sep }
+        res = res + dec_join_vts_impl(arr[i], 256, 0)
+        i = i + 1
+    }
+    return res
+}
+
+func dec_join_impl(args) {
+    n = len(args)
+    if n < 1 { return nil }
+    last = args[n - 1]
+    sep = ""
+    arr = last
+    if last.type == "string" and n >= 2 {
+        sep = last
+        arr = args[n - 2]
+    }
+    if arr.type != "array" { return "" }
+    return dec_join_array_impl(arr, sep)
 }
