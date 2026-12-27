@@ -5945,3 +5945,95 @@ static void vm_reg_type_init(void) {
 }
 
 void vm_reg_type_note_prog(const char *p) { g_reg_type_prog = p; }
+
+/* ---------------------------------------------------------------------------
+ * Low-level capability builtins for script-side `list` / `str` migration.
+ * These are deliberately small: they expose set enumeration and leaf value
+ * formatting without naming any higher-level builtin, so selfhost/eval.im
+ * helpers can call them without becoming same-name forwards to C.
+ * ------------------------------------------------------------------------- */
+static int extra_builtin_set_items(VM *vm) {
+    if (vm_cur_sp(vm) < 0) return 0;
+    Value v = vm_cur_stack(vm)[vm_cur_sp(vm)];
+    int idx = (v.type == VAL_SET) ? vm_set_to_array(vm, v.ival) : -1;
+    pop(vm);
+    if (idx < 0) { push_nil(vm); return 1; }
+    Value out = { .type = VAL_ARRAY, .ival = idx + 1, .sval = NULL };
+    vm_cur_set_sp(vm, vm_cur_sp(vm) + 1);
+    vm_cur_stack(vm)[vm_cur_sp(vm)] = out;
+    return 1;
+}
+
+static int extra_builtin_set_repr(VM *vm) {
+    if (vm_cur_sp(vm) < 0) return 0;
+    Value v = vm_cur_stack(vm)[vm_cur_sp(vm)];
+    if (v.type != VAL_SET) { pop(vm); push_nil(vm); return 1; }
+    char buf[128];
+    value_to_string(vm, &v, buf, sizeof buf, 0);
+    pop(vm);
+    push_string(vm, buf);
+    return 1;
+}
+
+static int extra_builtin_fmt_int(VM *vm) {
+    if (vm_cur_sp(vm) < 0) return 0;
+    Value v = vm_cur_stack(vm)[vm_cur_sp(vm)];
+    if (v.type != VAL_INT) { pop(vm); push_nil(vm); return 1; }
+    char buf[64];
+    snprintf(buf, sizeof buf, "%lld", (long long)v.ival);
+    pop(vm);
+    push_string(vm, buf);
+    return 1;
+}
+
+static int extra_builtin_fmt_float17(VM *vm) {
+    if (vm_cur_sp(vm) < 0) return 0;
+    Value v = vm_cur_stack(vm)[vm_cur_sp(vm)];
+    if (v.type != VAL_FLOAT) { pop(vm); push_nil(vm); return 1; }
+    char buf[64];
+    snprintf(buf, sizeof buf, "%.17g", v.fval);
+    pop(vm);
+    push_string(vm, buf);
+    return 1;
+}
+
+static int extra_builtin_fmt_float6(VM *vm) {
+    if (vm_cur_sp(vm) < 0) return 0;
+    Value v = vm_cur_stack(vm)[vm_cur_sp(vm)];
+    if (v.type != VAL_FLOAT) { pop(vm); push_nil(vm); return 1; }
+    char buf[64];
+    vts_double(buf, sizeof buf, v.fval);
+    pop(vm);
+    push_string(vm, buf);
+    return 1;
+}
+
+static int extra_builtin_value_kind(VM *vm) {
+    if (vm_cur_sp(vm) < 0) return 0;
+    Value v = vm_cur_stack(vm)[vm_cur_sp(vm)];
+    const char *name = "unknown";
+    switch (v.type) {
+        case VAL_NIL: name = "nil"; break;
+        case VAL_INT: name = "int"; break;
+        case VAL_FLOAT: name = "float"; break;
+        case VAL_STRING: name = "string"; break;
+        case VAL_BOOL: name = "bool"; break;
+        case VAL_ARRAY: name = "array"; break;
+        case VAL_DICT: name = "dict"; break;
+        case VAL_SET: name = "set"; break;
+        case VAL_FUNCTION: name = "function"; break;
+        default: name = "unknown"; break;
+    }
+    pop(vm);
+    push_string(vm, name);
+    return 1;
+}
+
+void vm_register_extra_builtins(VM *vm) {
+    vm_register_builtin(vm, "set_items", extra_builtin_set_items);
+    vm_register_builtin(vm, "set_repr", extra_builtin_set_repr);
+    vm_register_builtin(vm, "fmt_int", extra_builtin_fmt_int);
+    vm_register_builtin(vm, "fmt_float17", extra_builtin_fmt_float17);
+    vm_register_builtin(vm, "fmt_float6", extra_builtin_fmt_float6);
+    vm_register_builtin(vm, "value_kind", extra_builtin_value_kind);
+}
