@@ -213,7 +213,7 @@ cd /home/sakiko/inimerse && python3 tools/dec_paired_probe.py
 
 产物是一份确定的文本（`dec-artifact v1`）：`main` 段给 `code=/strings=/floats=` 三个长度，之后是池条目（`main s <i> "<escaped>"`、`main f <i> <repr>`）与指令（`main m <op,r1,r2,r3>`）；`func`/`thread` 各段同构，段序 = 产物里的顺序（不排序）。同一棵树、同一次编译，**两次运行逐字节相同**。
 
-读数（`selfhost/compiler.im` 编译它自己）：9119 行 / 156153 B / `main code=576 strings=99 floats=0`；产物里的 7740 条指令在 `--dump` 输出里**一条不缺**；带浮点字面量的 `prog1.im` 印出 `main f 0 1.5`。
+读数（`selfhost/compiler.im` 编译它自己）：9119 行 / 156153 B / `main code=576 strings=99 floats=0`；产物里的 7739 条指令在 `--dump` 输出里按多重集逐条匹配、缺 0 条（`artifact_instr=7739 dump_instr=7739`）；带浮点字面量的 `prog1.im` 印出 `main f 0 1.5`。
 
 两条语言事实（都是这一节撞出来的，写下来省下一次调试）：①这门语言的字符串字面量**不认反斜杠转义**，池条目里的引号必须用 `chr(34)` 拼，写成字面反斜杠加引号会让整份源码的解析错位（实测报「无法识别的字符 [\]」并连带吃坏后续语句）；②`tag` 是保留字，不能当参数名（`expected 'parameter name', but got 'tag'`）。
 
