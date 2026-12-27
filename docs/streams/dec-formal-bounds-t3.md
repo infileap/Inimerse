@@ -93,3 +93,23 @@ python3 tools/z3bounds/extract_probe_table.py --bin "$PWD/build/inimerse" --dump
 ```
 
 `tools/z3bounds/extract_probe_table.py` 的 `BASELINE` 已从 `30/28/2` 更新到 `30/30/0`，再随 `continue-loops`/`unless-else` 两个新探针更新为 `32/32/0`，再随 `type-decls` 更新为 `33/33/0`，再随 `for-range-sugar` 更新为 `34/34/0`，再随 `range-single-arg` 更新为 `35/35/0`，再随 `throw-uncaught` 更新为 `36/36/0`，再随 `yield-statement` 更新为 `37/37/0`，再随 `yield-in-loop`/`restart-thread` 更新为 `39/39/0`，再随 `member-meta` 更新为 `40/40/0`，再随 `compound-assign` 与 `member-meta-container-int` 更新为 `42/41/1`，再随 `const-decl` 更新为 `43/42/1`，再随 `const-function` 更新为 `44/43/1`，再随 `const-function-undeclared` 与 `global-decl-undeclared` 更新为 `46/43/3`，再随 `record-basic` 更新为 `47/44/3`，再随 `declare-basic` 更新为 `48/45/3`，再随 `include-statement` 更新为 `49/46/3`，再随 `block-basic` 更新为 `50/47/3`，再随 `tag-basic` 更新为 `51/48/3`，再随 `type-basic` 更新为 `52/49/3`，再随 `membership-in` 更新为 `53/49/4`（随后修复 `in` 运算符，现为 `53/50/3`），再随 `in-precedence` 更新为 `56/53/3`，再随 `recorded-basic` 更新为 `57/54/3`，再随 `case-basic` 更新为 `58/55/3`，再随 `case-compare` 更新为 `59/56/3`，再随 `case-in`、`case-match` 更新为 `61/58/3`，再随 `case-wildcard` 更新为 `62/59/3`，再随 `case-guard` 更新为 `63/60/3`，再随 `case-guard-bind` 更新为 `64/61/3`，再随 `case-guard-comma` 更新为 `65/62/3`，再随 `single-body` 更新为 `66/63/3`，再随 `case-else-guard` 更新为 `67/64/3`，再随 `case-else-guard-fallthrough` 更新为 `68/65/3`（`differ=3` 是三个 pinned expected-differ，`WHY` 记录 route-local 池槽边界与全局名解析时机差异，不是 unexplained）；同形差异再次出现成为 unexplained 的判据不变。§4 的两个 `differ` 及其逐字证据保留为树 `13e14f9` 上的历史读数；§5 描述的 pinned baseline 是本次更新前的值。§6 末尾所说「那 2 条 differ 的判定」已随两条语句形态落地，不再是待判项。
+
+## 9. 后续读数：try/catch/finally 已修（2026-12-27）
+
+`selfhost/parser.im` 现在解析 `try { } [catch [(var)] { }] [final|finally { }]`，`selfhost/compiler.im` 按 C 的 `STMT_TRY` 发射 `OP_TRY_START`/`OP_TRY_END` + handler/finally 与 `[start,end,catch,var,ignore]` 异常表，`return` 前按从内到外内联活动 finally；`--emit` 文本与 `--emit-inimbc` 都写出 try 表；`src/runtime/vm_exec_builtin.c` 的 `bc_from_data` 读取自举产物字典的 `tries` 并重建异常表（否则 `vm_exec` 路径会丢掉 try 表）。新增五个探针 `try-catch-trigger`、`try-catch-not-triggered`、`try-finally-return`、`try-rethrow-order`、`try-bare-swallow`。
+
+```
+python3 tools/dec_construct_matrix.py --bin "$PWD/build/inimerse"
+→ dec-constructs: probes=73 same=70 differ=0 c-fails=0 sh-fails=0 expected-differ=3
+```
+
+```
+python3 tools/z3bounds/extract_probe_table.py --bin "$PWD/build/inimerse" --dump /tmp/z3work/probe_scripts
+→ VERDICTS|same=70|differ=3|c-fails=0|sh-fails=0|skip=0
+→ CASES|total=73|same=70|differ=3|from_source=tools/dec_construct_matrix.py:37
+→ EXPECT|total=73|same=70|differ=3|status=match|source=pinned-baseline|note=the baseline is a pinned reading,derived numbers above are measured
+```
+
+`tools/z3bounds/extract_probe_table.py` 的 `BASELINE` 从 `68/65/3` 更新为 `73/70/3`；五个新探针均为 `same`，三个 expected-differ 不变（`WHY` 未改）。自举定点同轮读数为 `stage1=stage1-again=stage2=image-text=3e8b0e20…`（12616 行 / 218824 B），INIMBC 镜像 `ff87b907…`（5303 行 / 190452 B），C 产物 188746 B。
+
+边界：`ignore` 不进入 INIMBC（与 C writer 的 4 字段格式一致，读侧按 0 补；C 端 `bytecode.h` 已注明它是 runtime-only 字段）；`catch`/`finally` 的空块按 C 的语句数（而非子句有无）决定 `ignore` 与重抛尾；`try` 体内 `break`/`continue` 跳过 finally 与 `OP_TRY_END` 是 C 的既有行为，矩阵未覆盖悬挂异常栈；C 在 finally 内联路径对 `break`/`continue` 的编译期错误诊断未在自举侧复制。

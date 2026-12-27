@@ -412,6 +412,29 @@ func parse_stmt(p) {
         adv(p)
         return {"t": "continue"}
     }
+    if is_kw(t, "try") {
+        # try <block> [catch [(var)] <block>] [final|finally <block>]
+        # The two cleanup spellings reach the C lexer as one token (TOK_FINAL).
+        adv(p)
+        body = parse_block(p)
+        has_catch = false
+        var = ""
+        handler = []
+        if eat(p, "catch") {
+            has_catch = true
+            if eat_op(p, "(") {
+                var = expect_ident(p)
+                expect_op(p, ")")
+            }
+            handler = parse_block(p)
+        }
+        fin = []
+        if is_kw(pk(p), "final") or is_kw(pk(p), "finally") {
+            adv(p)
+            fin = parse_block(p)
+        }
+        return {"t": "try", "b": body, "c": has_catch, "v": var, "h": handler, "f": fin}
+    }
     if is_kw(t, "say") or is_kw(t, "throw") {
         adv(p)
         return {"t": t["v"], "v": parse_expr(p)}
