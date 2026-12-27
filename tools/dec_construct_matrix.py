@@ -76,9 +76,15 @@ PROBES = [
     ("unless-else", 'unless false {\n    say "MARK=unless"\n}\nunless true {\n    say "MARK=bad"\n} else {\n    say "MARK=else"\n}\n', None),
     ("type-decls", 'int a = 1\nfloat b = 2.5\nstr s = "x"\nbool t = true\narray arr = [3, 4]\nint z\nsay "MARK=" + str(a) + "," + str(b) + "," + s + "," + str(t) + "," + str(arr[1]) + "," + str(z)\n', None),
     ("when-await", 'thread worker2:() {\n    say "MARK=w"\n}\nstart worker2\nstop all\n', None),
+    ("compound-assign", 'a = 2\na += 3\na *= 2\na -= 1\na /= 3\na++\na--\nsay "MARK=" + str(a)\narr = [1, 2]\narr[0] += 4\nsay "MARK=" + str(arr[0]) + "," + str(arr[1])\n', None),
+    ("member-meta-container-int", 'a = [1, 2]\nsay "MARK=" + str(a.int)\n', None),
 ]
 
 LIBX = 'func libx_value() {\n    return 41\n}\n'
+
+EXPECTED_DIFFER = {
+    "member-meta-container-int": "int(array) is a route-local pool slot that depends on prior VM allocations (fresh VM 1 vs compiler-hosted 80/157); not a lowering defect",
+}
 
 
 def run(cmd: list[str], cwd: str, timeout: float) -> tuple[int, str]:
@@ -100,6 +106,15 @@ def run(cmd: list[str], cwd: str, timeout: float) -> tuple[int, str]:
     return p.returncode, out
 
 
+def run_streams(cmd: list[str], cwd: str, timeout: float) -> tuple[int, str, str]:
+    try:
+        p = subprocess.run(cmd, cwd=cwd, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                           text=True, errors="backslashreplace", timeout=timeout)
+    except subprocess.TimeoutExpired:
+        return 124, "", ""
+    return p.returncode, p.stdout, p.stderr
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--bin", default="build/inimerse")
@@ -110,7 +125,7 @@ def main() -> int:
     binary = args.bin if os.path.isabs(args.bin) else os.path.join(repo, args.bin)
     compiler = os.path.join(repo, "selfhost", "compiler.im")
 
-    counts = {"same": 0, "differ": 0, "c-fails": 0, "sh-fails": 0, "skip": 0}
+    counts = {"same": 0, "differ": 0, "c-fails": 0, "sh-fails": 0, "skip": 0, "expected-differ": 0}
     with tempfile.TemporaryDirectory(prefix="dec-constructs-") as tmp:
         with open(os.path.join(tmp, "libx.im"), "w", encoding="utf-8") as fh:
             fh.write(LIBX)
@@ -130,18 +145,35 @@ def main() -> int:
                 verdict = "sh-fails"
             else:
                 verdict = "differ"
+            if verdict == "differ" and name in EXPECTED_DIFFER:
+                verdict = "expected-differ"
             counts[verdict] += 1
             print(f"construct {name}: {verdict}")
             if verdict != "same":
                 print(f"  C  rc={rc_c} out={out_c!r}")
                 print(f"  SH rc={rc_s} out={out_s!r}")
+                if verdict == "expected-differ":
+                    print(f"  why: {EXPECTED_DIFFER[name]}")
+            if name == "member-meta":
+                meta_path = path
+        # Pin the warning's stream difference: C emits .int's deprecation on
+        # stderr, while the self-hosted compiler reaches only `say` (stdout).
+        rc_c, out_c, err_c = run_streams([binary, meta_path], tmp, args.timeout)
+        rc_s, out_s, err_s = run_streams([binary, compiler, meta_path], tmp, args.timeout)
+        warn = "warning: x.int is deprecated, use int(x)"
+        c_ok = rc_c == 0 and warn in err_c and warn not in out_c
+        s_ok = rc_s == 0 and warn in out_s and warn not in err_s
+        print("stream-diff member-meta-int: C=stderr SH=stdout status={}".format("pinned" if c_ok and s_ok else "UNEXPECTED"))
+        if not (c_ok and s_ok):
+            print(f"  C  rc={rc_c} stdout_has={warn in out_c} stderr_has={warn in err_c}")
+            print(f"  SH rc={rc_s} stdout_has={warn in out_s} stderr_has={warn in err_s}")
         del tmp
     print(
-        "dec-constructs: probes={} same={} differ={} c-fails={} sh-fails={}".format(
-            len(PROBES), counts["same"], counts["differ"], counts["c-fails"], counts["sh-fails"]
+        "dec-constructs: probes={} same={} differ={} c-fails={} sh-fails={} expected-differ={}".format(
+            len(PROBES), counts["same"], counts["differ"], counts["c-fails"], counts["sh-fails"], counts["expected-differ"]
         )
     )
-    return 0 if counts["same"] == len(PROBES) else 1
+    return 0 if counts["same"] + counts["expected-differ"] == len(PROBES) and c_ok and s_ok else 1
 
 
 if __name__ == "__main__":

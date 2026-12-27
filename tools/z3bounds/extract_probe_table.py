@@ -30,14 +30,14 @@ COMPILER_REL = os.path.join("selfhost", "compiler.im")
 
 # The baseline is a PINNED READING taken on the tree named in the page that
 # quotes it, not a value re-derived here.  A mismatch exits 1 and says so.
-BASELINE = {"total": 40, "same": 40, "differ": 0}
+BASELINE = {"total": 42, "same": 41, "differ": 1}
 
 # A non-same case must carry a why.  The two forms that used to differ
 # (repeat-count, do-until) and the continue/unless forms are implemented in
 # selfhost/parser.im and selfhost/compiler.im, so today's baseline has no
 # differing case; a new difference is printed as unexplained=yes and counted,
 # never silently absorbed.
-WHY = {}
+WHY = {"member-meta-container-int": "int(array) is a route-local pool slot that depends on prior VM allocations (fresh VM 1 vs compiler-hosted 80/157); not a lowering defect"}
 
 
 def sha8(text: str) -> str:

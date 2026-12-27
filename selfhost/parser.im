@@ -548,16 +548,8 @@ func parse_stmt(p) {
 
     # 赋值 / 表达式语句
     e = parse_expr(p)
-    if is_op(pk(p), "=") {
-        adv(p)
-        v = parse_expr(p)
-        if e["t"] == "ident" {
-            return {"t": "assign", "n": e["v"], "v": v}
-        }
-        if e["t"] == "index" {
-            return {"t": "assignidx", "o": e["o"], "i": e["i"], "v": v}
-        }
-        say "parse error: 赋值目标无效 第" + str(t["line"]) + "行"
+    if is_op(pk(p), "=") or is_op(pk(p), "+=") or is_op(pk(p), "-=") or is_op(pk(p), "*=") or is_op(pk(p), "/=") or is_op(pk(p), "++") or is_op(pk(p), "--") {
+        return parse_assign_tail(p, e, t)
     }
     return {"t": "expr", "v": e}
 }
@@ -574,4 +566,31 @@ func parse(tokens) {
  }
  }
  return stmts
+}
+
+func parse_assign_tail(p, e, t) {
+    op = pk(p)["v"]
+    adv(p)
+    if op == "++" or op == "--" {
+        if e["t"] != "ident" {
+            say "parse error: '++'/'--' 只支持简单变量 第" + str(t["line"]) + "行"
+            return {"t": "expr", "v": e}
+        }
+        bop = "+"
+        if op == "--" { bop = "-" }
+        v = {"t": "bin", "op": bop, "l": e, "r": {"t": "num", "v": "1"}}
+    } else {
+        v = parse_expr(p)
+        if op != "=" {
+            v = {"t": "bin", "op": substr(op, 0, 1), "l": e, "r": v}
+        }
+    }
+    if e["t"] == "ident" {
+        return {"t": "assign", "n": e["v"], "v": v}
+    }
+    if e["t"] == "index" {
+        return {"t": "assignidx", "o": e["o"], "i": e["i"], "v": v}
+    }
+    say "parse error: 赋值目标无效 第" + str(t["line"]) + "行"
+    return {"t": "expr", "v": e}
 }
