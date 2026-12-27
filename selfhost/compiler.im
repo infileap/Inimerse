@@ -1408,6 +1408,81 @@ func compile_setlit(ctx, e) {
     return rr
 }
 
+# ---------- 结构化 case 模式 ----------
+# 与 C 的 compile_case_pattern 同形：dict 逐字段检查存在并递归匹配值，
+# list 先比较长度再逐下标递归匹配，标识符绑定实际值（`_` 为通配），
+# 其余模式按表达式求值后做相等比较。失败跳转登记在 match_skips。
+func case_list_has_binding(p) {
+    if p["t"] != "list" { return 0 }
+    for it in p["items"] {
+        if it["t"] == "ident" and it["v"] != "_" { return 1 }
+    }
+    return 0
+}
+
+func case_list_has_nested_structure(p) {
+    if p["t"] != "list" { return 0 }
+    for it in p["items"] {
+        if it["t"] == "dict" or it["t"] == "list" { return 1 }
+    }
+    return 0
+}
+
+func compile_case_pattern(ctx, actual, pat, match_skips) {
+    pt = pat["t"]
+    if pt == "dict" {
+        items = pat["items"]
+        di = 0
+        while di < len(items) {
+            key = compile_expr(ctx, items[di])
+            emit(ctx, OP_PUSH_REG, actual, 0, 0)
+            emit(ctx, OP_PUSH_REG, key, 0, 0)
+            has = alloc_reg(ctx)
+            emit(ctx, OP_CALL_BUILTIN, has, add_str(ctx, "dict_has"), 2)
+            jhas = len(ctx["code"])
+            emit(ctx, OP_JUMP_IF_FALSE, has, 0, 0)
+            push(match_skips, jhas)
+            got = alloc_reg(ctx)
+            emit(ctx, OP_INDEX_GET, got, actual, key)
+            compile_case_pattern(ctx, got, items[di + 1], match_skips)
+            di = di + 2
+        }
+        return 0
+    }
+    if pt == "list" {
+        l = alloc_reg(ctx)
+        emit(ctx, OP_PUSH_REG, actual, 0, 0)
+        emit(ctx, OP_CALL_BUILTIN, l, add_str(ctx, "len"), 1)
+        expected_len = alloc_reg(ctx)
+        emit(ctx, OP_LOADK_INT, expected_len, len(pat["items"]), 0)
+        same_len = alloc_reg(ctx)
+        emit(ctx, OP_EQ, same_len, l, expected_len)
+        jlen = len(ctx["code"])
+        emit(ctx, OP_JUMP_IF_FALSE, same_len, 0, 0)
+        push(match_skips, jlen)
+        for i in range(0, len(pat["items"])) {
+            idx = alloc_reg(ctx)
+            emit(ctx, OP_LOADK_INT, idx, i, 0)
+            got = alloc_reg(ctx)
+            emit(ctx, OP_INDEX_GET, got, actual, idx)
+            compile_case_pattern(ctx, got, pat["items"][i], match_skips)
+        }
+        return 0
+    }
+    if pt == "ident" {
+        if pat["v"] == "_" { return 0 }
+        emit(ctx, OP_STORE_GLOBAL, global_idx(pat["v"]), actual, 0)
+        return 0
+    }
+    expected = compile_expr(ctx, pat)
+    same = alloc_reg(ctx)
+    emit(ctx, OP_EQ, same, actual, expected)
+    jf = len(ctx["code"])
+    emit(ctx, OP_JUMP_IF_FALSE, same, 0, 0)
+    push(match_skips, jf)
+    return 0
+}
+
 func compile_case(ctx, s) {
     subj = temp_local(ctx)
     sv = compile_expr(ctx, s["s"])
@@ -1457,18 +1532,21 @@ func compile_case(ctx, s) {
                     if b["g"] != 0 { gbind = pe["v"] }
                 } elif len(pe["args"]) == 1 {
                     a = pe["args"][0]
+                    field_name = "result_value"
+                    if rkind == 2 { field_name = "result_error" }
                     if a["t"] == "ident" {
                         if a["v"] != "_" {
                             rbind = a["v"]
-                            rfield = "result_value"
-                            if rkind == 2 { rfield = "result_error" }
+                            rfield = field_name
                         }
+                    } elif a["t"] == "dict" or (a["t"] == "list" and (case_list_has_binding(a) or case_list_has_nested_structure(a))) {
+                        # 结构化 payload：解出实际值后按 dict/list 模式递归匹配。
+                        actual = alloc_reg(ctx)
+                        emit(ctx, OP_PUSH_REG, subj, 0, 0)
+                        emit(ctx, OP_CALL_BUILTIN, actual, add_str(ctx, field_name), 1)
+                        compile_case_pattern(ctx, actual, a, match_skips)
                     } else {
                         # 非标识符 payload：解出实际 payload 后按值比较。
-                        # 注：C 对 dict / 带绑定的 list payload 走结构模式，
-                        # 自举编译器尚无结构模式支持，这里只做等值比较。
-                        field_name = "result_value"
-                        if rkind == 2 { field_name = "result_error" }
                         actual = alloc_reg(ctx)
                         emit(ctx, OP_PUSH_REG, subj, 0, 0)
                         emit(ctx, OP_CALL_BUILTIN, actual, add_str(ctx, field_name), 1)
@@ -1493,34 +1571,72 @@ func compile_case(ctx, s) {
                 emit(ctx, OP_JUMP, 0, 0, 0)
                 push(wins, jw)
             } else {
-                for pe in b["p"] {
-                    eq = alloc_reg(ctx)
-                    if b["cmp"] == "match" {
-                        emit(ctx, OP_PUSH_REG, subj, 0, 0)
-                        pv = compile_expr(ctx, pe)
-                        emit(ctx, OP_PUSH_REG, pv, 0, 0)
-                        emit(ctx, OP_CALL_BUILTIN, eq, add_str(ctx, "match"), 2)
+                if not ist and b["cmp"] == "" {
+                    # 普通 case 的 mode 0 分支：与 C 同序分派。
+                    # 单个 dict / 带绑定或嵌套结构的 list 走结构化模式；
+                    # 其余 list 字面量按成员语义（subject in pattern）；
+                    # 其他模式逐个等值比较。
+                    if len(b["p"]) == 1 and b["p"][0]["t"] == "dict" {
+                        compile_case_pattern(ctx, subj, b["p"][0], match_skips)
+                        jw = len(ctx["code"])
+                        emit(ctx, OP_JUMP, 0, 0, 0)
+                        push(wins, jw)
+                    } elif len(b["p"]) == 1 and b["p"][0]["t"] == "ident" and (b["p"][0]["v"] == "_" or b["g"] != 0) {
+                        jw = len(ctx["code"])
+                        emit(ctx, OP_JUMP, 0, 0, 0)
+                        push(wins, jw)
+                    } elif len(b["p"]) == 1 and b["p"][0]["t"] == "list" and (case_list_has_binding(b["p"][0]) or case_list_has_nested_structure(b["p"][0])) {
+                        compile_case_pattern(ctx, subj, b["p"][0], match_skips)
+                        jw = len(ctx["code"])
+                        emit(ctx, OP_JUMP, 0, 0, 0)
+                        push(wins, jw)
+                    } elif len(b["p"]) == 1 and (b["p"][0]["t"] == "list" or b["p"][0]["t"] == "setlit") {
+                        pat0 = compile_expr(ctx, b["p"][0])
+                        tmp0 = alloc_reg(ctx)
+                        emit(ctx, OP_IN, tmp0, subj, pat0)
+                        jw = len(ctx["code"])
+                        emit(ctx, OP_JUMP_IF_TRUE, tmp0, 0, 0)
+                        push(wins, jw)
                     } else {
-                        pv = compile_expr(ctx, pe)
-                        if b["cmp"] == "<" {
-                            emit(ctx, OP_LT, eq, subj, pv)
-                        } elif b["cmp"] == ">" {
-                            emit(ctx, OP_GT, eq, subj, pv)
-                        } elif b["cmp"] == "<=" {
-                            emit(ctx, OP_LE, eq, subj, pv)
-                        } elif b["cmp"] == ">=" {
-                            emit(ctx, OP_GE, eq, subj, pv)
-                        } elif b["cmp"] == "!=" {
-                            emit(ctx, OP_NEQ, eq, subj, pv)
-                        } elif b["cmp"] == "in" {
-                            emit(ctx, OP_IN, eq, subj, pv)
-                        } else {
-                            emit(ctx, OP_EQ, eq, subj, pv)
+                        for pe in b["p"] {
+                            pat0 = compile_expr(ctx, pe)
+                            tmp0 = alloc_reg(ctx)
+                            emit(ctx, OP_EQ, tmp0, subj, pat0)
+                            jw = len(ctx["code"])
+                            emit(ctx, OP_JUMP_IF_TRUE, tmp0, 0, 0)
+                            push(wins, jw)
                         }
                     }
-                    jw = len(ctx["code"])
-                    emit(ctx, OP_JUMP_IF_TRUE, eq, 0, 0)
-                    push(wins, jw)
+                } else {
+                    for pe in b["p"] {
+                        eq = alloc_reg(ctx)
+                        if b["cmp"] == "match" {
+                            emit(ctx, OP_PUSH_REG, subj, 0, 0)
+                            pv = compile_expr(ctx, pe)
+                            emit(ctx, OP_PUSH_REG, pv, 0, 0)
+                            emit(ctx, OP_CALL_BUILTIN, eq, add_str(ctx, "match"), 2)
+                        } else {
+                            pv = compile_expr(ctx, pe)
+                            if b["cmp"] == "<" {
+                                emit(ctx, OP_LT, eq, subj, pv)
+                            } elif b["cmp"] == ">" {
+                                emit(ctx, OP_GT, eq, subj, pv)
+                            } elif b["cmp"] == "<=" {
+                                emit(ctx, OP_LE, eq, subj, pv)
+                            } elif b["cmp"] == ">=" {
+                                emit(ctx, OP_GE, eq, subj, pv)
+                            } elif b["cmp"] == "!=" {
+                                emit(ctx, OP_NEQ, eq, subj, pv)
+                            } elif b["cmp"] == "in" {
+                                emit(ctx, OP_IN, eq, subj, pv)
+                            } else {
+                                emit(ctx, OP_EQ, eq, subj, pv)
+                            }
+                        }
+                        jw = len(ctx["code"])
+                        emit(ctx, OP_JUMP_IF_TRUE, eq, 0, 0)
+                        push(wins, jw)
+                    }
                 }
                 # C 的守卫段在匹配成功后把单标识符 pattern 绑成 subject。
                 if ist and b["g"] != 0 and len(b["p"]) == 1 and b["p"][0]["t"] == "ident" {
