@@ -10,8 +10,8 @@ name the C builtin they are filed under.  That count is an upper bound, because
 last gap needs the only evidence that settles it: the same inputs, both sides,
 compared.
 
-The answer here is deliberately three-way, because the three names fall into
-three different states and collapsing them would lose the finding:
+The answer here is deliberately four-way, because the names fall into
+different states and collapsing them would lose the finding:
 
   differs-today   the script copy cannot even be loaded by this engine
                   (`selfhost/eval.im` still uses `type(v)`; the parser wants
@@ -88,10 +88,55 @@ STRING_CASES = [
     ("non-str-dict", '{"a": 1}'),
 ]
 
-# C front vs selfhost eval.im route, using the real `trim`/`upper`/`lower`
-# names.  Each line asserts the public builtin's result, so a dispatch that
-# returns nil (or uses the wrong argument position) fails even when the helper
-# functions themselves agree in the C VM.
+# String-search/replace inputs.  The binary list is read by startswith,
+# endswith and index; the ternary list by replace.  Non-string arguments are
+# part of the matrix because the C builtins read `.sval` and therefore treat
+# them as the empty string -- the script helpers must agree, not "improve" it.
+BINARY_OP_CASES = [
+    ("empty-empty", '""', '""'),
+    ("a-empty", '"a"', '""'),
+    ("empty-a", '""', '"a"'),
+    ("abc-a", '"abc"', '"a"'),
+    ("abc-ab", '"abc"', '"ab"'),
+    ("abc-bc", '"abc"', '"bc"'),
+    ("abc-abc", '"abc"', '"abc"'),
+    ("abc-abcd", '"abc"', '"abcd"'),
+    ("abcd-abc", '"abcd"', '"abc"'),
+    ("abab-aba", '"abab"', '"aba"'),
+    ("utf8-tail", '"aé"', '"é"'),
+    ("utf8-head", '"éa"', '"é"'),
+    ("space-prefix", '" a"', '" "'),
+    ("int-empty", "17", '""'),
+    ("int-one", "17", '"1"'),
+    ("nil-empty", "nil", '""'),
+    ("arr-empty", "[1, 2]", '""'),
+    ("str-int", '"17"', "17"),
+    ("str-arr", '"a"', "[1]"),
+    ("nil-nil", "nil", "nil"),
+]
+
+REPLACE_OP_CASES = [
+    ("abc-a-X", '"abc"', '"a"', '"X"'),
+    ("abc-abc-X", '"abc"', '"abc"', '"X"'),
+    ("aaaa-aa-b", '"aaaa"', '"aa"', '"b"'),
+    ("abababa-aba-X", '"abababa"', '"aba"', '"X"'),
+    ("abc-empty-X", '"abc"', '""', '"X"'),
+    ("abc-b-empty", '"abc"', '"b"', '""'),
+    ("abc-x-y", '"abc"', '"x"', '"y"'),
+    ("empty-a-b", '""', '"a"', '"b"'),
+    ("utf8", '"aéa"', '"é"', '"X"'),
+    ("tail", '"aab"', '"ab"', '"Z"'),
+    ("int-a-y", "17", '"a"', '"y"'),
+    ("str-int-y", '"a1a"', "1", '"y"'),
+    ("str-a-int", '"aba"', '"a"', "7"),
+    ("nil-nil-nil", "nil", "nil", "nil"),
+]
+
+# C front vs selfhost eval.im route, using the real builtin names
+# (`trim`/`upper`/`lower`/`bool`/`startswith`/`endswith`/`index`/`replace`).
+# Each line asserts the public builtin's result, so a dispatch that returns nil
+# (or uses the wrong argument position) fails even when the helper functions
+# themselves agree in the C VM.
 ROUTE_PROGRAM = r'''
 say "T1|" + str(trim("  a  ") == "a")
 say "T2|" + str(trim("\t\r\n a b \n") == "a b")
@@ -104,12 +149,45 @@ say "U3|" + str(upper("ab", "cd") == "CD")
 say "L1|" + str(lower("AzÉ") == "azÉ")
 say "L2|" + str(lower(12) == "")
 say "L3|" + str(lower("AB", "CD") == "cd")
+say "S1|" + str(startswith("abc", "ab") == true)
+say "S2|" + str(startswith("abc", "abcd") == false)
+say "S3|" + str(startswith(17, "") == true)
+say "S4|" + str(startswith("abc", 17) == true)
+say "S5|" + str(startswith("abc", "a", "bc") == false)
+say "E1|" + str(endswith("abc", "bc") == true)
+say "E2|" + str(endswith("abc", "abcd") == false)
+say "E3|" + str(endswith(17, "") == true)
+say "E4|" + str(endswith("abc", "b", "bc") == false)
+say "I1|" + str(index("abcabc", "bc") == 1)
+say "I2|" + str(index("abc", "z") == -1)
+say "I3|" + str(index("abc", "") == 0)
+say "I4|" + str(index("abc", 17) == 0)
+say "I5|" + str(index("abc", "b", "c") == -1)
+say "R1|" + str(replace("aaaa", "aa", "b") == "bb")
+say "R2|" + str(replace("abc", "", "X") == "abc")
+say "R3|" + str(replace("abc", "b", "") == "ac")
+say "R4|" + str(replace("aba", "a", 7) == "b")
+say "R5|" + str(replace("abc", "a", "X", "b") == "a")
+say "B1|" + str(bool(nil) == false)
+say "B2|" + str(bool(0) == false)
+say "B3|" + str(bool(0.0) == false)
+say "B4|" + str(bool("") == true)
+say "B5|" + str(bool([]) == true)
+say "B6|" + str(bool({}) == true)
+say "B7|" + str(bool("false") == true)
+say "B8|" + str(bool(1, 0) == false)
 '''
 
 ROUTE_EXPECTED = [
     "T1|true", "T2|true", "T3|true", "T4|true", "T5|true",
     "U1|true", "U2|true", "U3|true",
     "L1|true", "L2|true", "L3|true",
+    "S1|true", "S2|true", "S3|true", "S4|true", "S5|true",
+    "E1|true", "E2|true", "E3|true", "E4|true",
+    "I1|true", "I2|true", "I3|true", "I4|true", "I5|true",
+    "R1|true", "R2|true", "R3|true", "R4|true", "R5|true",
+    "B1|true", "B2|true", "B3|true", "B4|true", "B5|true",
+    "B6|true", "B7|true", "B8|true",
 ]
 
 BANNER = re.compile(r"^\[(mod|infiverse|verse_dist)")
@@ -215,6 +293,65 @@ while i < len(vals) {{
     return rows, rc, parse_errors(lines)
 
 
+def string_op_matrix(startswith_body, endswith_body, index_body, replace_body,
+                     workdir, interp):
+    """Compare the string search/replace helpers with their C builtins."""
+    s_vals = ", ".join(s for _, s, _ in BINARY_OP_CASES)
+    p_vals = ", ".join(p for _, _, p in BINARY_OP_CASES)
+    labels = ", ".join('"%s"' % label for label, _, _ in BINARY_OP_CASES)
+    rs = ", ".join(s for _, s, _, _ in REPLACE_OP_CASES)
+    ro = ", ".join(o for _, _, o, _ in REPLACE_OP_CASES)
+    rn = ", ".join(n for _, _, _, n in REPLACE_OP_CASES)
+    rlabels = ", ".join('"%s"' % label for label, _, _, _ in REPLACE_OP_CASES)
+    prog = "\n".join((startswith_body, endswith_body, index_body, replace_body)) + """
+ss = [{s_vals}]
+ps = [{p_vals}]
+labels = [{labels}]
+i = 0
+while i < len(labels) {{
+    s = ss[i]
+    p = ps[i]
+    c = startswith(s, p)
+    z = script_startswith_impl(s, p)
+    same = "NE"
+    if c == z {{ same = "EQ" }}
+    say "STS|" + labels[i] + "|" + str(c) + "|" + str(z) + "|" + same
+    c = endswith(s, p)
+    z = script_endswith_impl(s, p)
+    same = "NE"
+    if c == z {{ same = "EQ" }}
+    say "ETS|" + labels[i] + "|" + str(c) + "|" + str(z) + "|" + same
+    c = index(s, p)
+    z = script_index_impl(s, p)
+    same = "NE"
+    if c == z {{ same = "EQ" }}
+    say "IDX|" + labels[i] + "|" + str(c) + "|" + str(z) + "|" + same
+    i = i + 1
+}}
+rs = [{rs}]
+ro = [{ro}]
+rn = [{rn}]
+rlabels = [{rlabels}]
+i = 0
+while i < len(rlabels) {{
+    c = replace(rs[i], ro[i], rn[i])
+    z = script_replace_impl(rs[i], ro[i], rn[i])
+    same = "NE"
+    if c == z {{ same = "EQ" }}
+    say "REP|" + rlabels[i] + "|" + str(c) + "|" + str(z) + "|" + same
+    i = i + 1
+}}
+""".format(s_vals=s_vals, p_vals=p_vals, labels=labels,
+           rs=rs, ro=ro, rn=rn, rlabels=rlabels)
+    lines, rc = run_program(interp, prog, workdir)
+    rows = {"STS": {}, "ETS": {}, "IDX": {}, "REP": {}}
+    for line in lines:
+        parts = line.split("|")
+        if len(parts) == 5 and parts[0] in rows:
+            rows[parts[0]][parts[1]] = (parts[2], parts[3], parts[4])
+    return rows, rc, parse_errors(lines)
+
+
 def matrix(fns_text, workdir, interp):
     """Run the value matrix; return per-name dict of label -> (c_side, s_side, eq)."""
     vals = ", ".join(lit for _, lit in CASES)
@@ -266,6 +403,14 @@ def main():
                        "dec_trim_impl", "script_trim_impl")
     case_body = rename(slice_func(eval_src, "dec_case_impl"),
                        "dec_case_impl", "script_case_impl")
+    startswith_body = rename(slice_func(eval_src, "dec_startswith_impl"),
+                             "dec_startswith_impl", "script_startswith_impl")
+    endswith_body = rename(slice_func(eval_src, "dec_endswith_impl"),
+                           "dec_endswith_impl", "script_endswith_impl")
+    index_body = rename(slice_func(eval_src, "dec_index_impl"),
+                        "dec_index_impl", "script_index_impl")
+    replace_body = rename(slice_func(eval_src, "dec_replace_impl"),
+                          "dec_replace_impl", "script_replace_impl")
 
     with tempfile.TemporaryDirectory() as tmp:
         # 1) as written -- does the engine load it at all?
@@ -282,6 +427,11 @@ def main():
 
         # 3) trim/upper/lower: script helper vs the C builtin, same VM
         srows, src, serr = string_matrix(trim_body, case_body, tmp, args.interp)
+
+        # 3b) startswith/endswith/index/replace: helper vs C builtin, same VM
+        orows, orc, oerr = string_op_matrix(
+            startswith_body, endswith_body, index_body, replace_body,
+            tmp, args.interp)
 
         # 4) the same public names through both fronts: C vs selfhost eval
         main_path = stage_host_scripts(args.ref, tmp)
@@ -339,6 +489,18 @@ def main():
             print("    %-12s C_len=%s S_len=%s" % (k, cells[k][0], cells[k][1]))
     if serr:
         print("    helper probe errors: %s" % serr[0])
+    overdicts = {}
+    for kind in ("STS", "ETS", "IDX", "REP"):
+        cells = orows.get(kind) or {}
+        differ = [k for k, v in cells.items() if v[2] != "EQ"]
+        eq = len(cells) - len(differ)
+        overdicts[kind] = "differs" if differ else ("agrees" if cells else "no-cells")
+        print("helper-vs-C %-4s                  : cases=%d equal=%d differ=%d  %s"
+              % (kind, len(cells), eq, len(differ), overdicts[kind]))
+        for k in differ:
+            print("    %-12s C=%r S=%r" % (k, cells[k][0], cells[k][1]))
+    if oerr:
+        print("    string-op probe errors: %s" % oerr[0])
     print("selfhost route C vs eval.im            : cases=%d  %s"
           % (len(ROUTE_EXPECTED), "agrees" if route_ok else "differs"))
     if not route_ok:
@@ -358,9 +520,12 @@ def main():
 
     print("")
     print("readings (verbatim):")
-    print("  dec-paired: ref=%s loadable=%s str=%s bool=%s trim=%s upper=%s lower=%s route=%s entity_get=%s entity_set=%s"
+    print("  dec-paired: ref=%s loadable=%s str=%s bool=%s trim=%s upper=%s lower=%s "
+          "startswith=%s endswith=%s index=%s replace=%s route=%s entity_get=%s entity_set=%s"
           % (args.ref, "yes" if loadable else "no", verdicts.get("STR"), verdicts.get("BOOL"),
              sverdicts.get("TRIM"), sverdicts.get("UPPER"), sverdicts.get("LOWER"),
+             overdicts.get("STS"), overdicts.get("ETS"), overdicts.get("IDX"),
+             overdicts.get("REP"),
              "agrees" if route_ok else "differs",
              "collision" if coll.get("GET", ("", ""))[0] != coll.get("GET", ("", ""))[1] else "?",
              "collision" if coll.get("SET", ("", ""))[0] != coll.get("SET", ("", ""))[1] else "?"))
