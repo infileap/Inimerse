@@ -2854,3 +2854,10 @@ add_test(NAME import_as_namespace_runtime
                  --shape "3.14159" --shape "25" --exit 0 --
                  $<TARGET_FILE:inimerse> --no-mods ${CMAKE_SOURCE_DIR}/vtest/import_as_ns/main.imt)
 set_tests_properties(import_as_namespace_runtime PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR} TIMEOUT 15 LABELS "language;modules")
+
+# A nested vm_exec must isolate record_meta/record_names as well as globals:
+# otherwise the nested target's record metadata leaks into the outer VM's
+# exit save (the record-persistence construction-matrix gap).
+add_test(NAME vm_record_persist_regression
+         COMMAND ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/vm_record_persist.test.py $<TARGET_FILE:inimerse>)
+set_tests_properties(vm_record_persist_regression PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR} TIMEOUT 60 LABELS "runtime;regression")

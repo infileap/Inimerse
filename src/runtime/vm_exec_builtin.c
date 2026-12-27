@@ -145,6 +145,21 @@ int im_builtin_vm_exec(VM *vm) {
     int saved_be_cap = vm->global_bound_cap;
     VmThread *saved_t = vm_get_cur_thread();
     Bytecode *saved_code = vm->code;
+    /* Record declarations live in C-side tables keyed by global index, not in
+     * the global value table itself.  Isolate those tables too: a nested run
+     * gets a fresh empty table (so it cannot overwrite or inherit the outer
+     * program's record metadata), and the nested table is discarded before
+     * the outer one is restored.  Otherwise the nested metadata outlives the
+     * target's globals and the outer VM's exit save serializes it against the
+     * outer globals. */
+    struct RecordMetaTag *saved_meta = vm->record_meta;
+    int saved_meta_count = vm->record_meta_count;
+    char **saved_names = vm->record_names;
+    int saved_names_cap = vm->record_names_cap;
+    vm->record_meta = NULL;
+    vm->record_meta_count = 0;
+    vm->record_names = NULL;
+    vm->record_names_cap = 0;
     vm_global_clone(vm);   /* swaps in an independent copy and leaves saved_globals untouched */
     vm_load_bytecode(vm, bc);
     vm_run(vm);
@@ -159,6 +174,18 @@ int im_builtin_vm_exec(VM *vm) {
     vm->globalCap = saved_cap;
     vm->global_bound = saved_be;
     vm->global_bound_cap = saved_be_cap;
+    if (vm->record_meta) { free(vm->record_meta); vm->record_meta = NULL; }
+    if (vm->record_names) {
+        for (int i = 0; i < vm->record_names_cap; i++) free(vm->record_names[i]);
+        free(vm->record_names);
+        vm->record_names = NULL;
+    }
+    vm->record_meta_count = 0;
+    vm->record_names_cap = 0;
+    vm->record_meta = saved_meta;
+    vm->record_meta_count = saved_meta_count;
+    vm->record_names = saved_names;
+    vm->record_names_cap = saved_names_cap;
     bytecode_free(bc);
     free(bc);
     push_int(vm, 1);

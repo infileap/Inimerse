@@ -156,4 +156,4 @@ python3 tools/z3bounds/extract_probe_table.py --bin "$PWD/build/inimerse" --root
 
 `tools/z3bounds/extract_probe_table.py` 的 `BASELINE` 从 `80/77/3` 更新为 `91/88/3`；三个 expected-differ 不变（`WHY` 未改）。自举定点：stage1 / stage1-rerun / stage2 / image-text 文本 `5aaadebbbce968a3f57fe714ffb942e536f6eafcab28ec7f55cfe009ba1b6d6d`（15,541 行 / 269,152 B），INIMBC 镜像 `4da167d797b87cd7d143605df68e813f22fef3fa531696dfd2330b8503508200`（6,576 行 / 234,207 B）；C 前端生成的 INIMBC 镜像在 probe 输出目录下实测 232,230 B（输出目录相关，不作固定基线）；outlet `gen1-vs-gen2 same` 同 hash。
 
-边界：record 持久化仍存在已钉住的 C/selfhost 不对称（矩阵打印 `record-persistence: C={"hp":10} SH={"hp":null} status=pinned-asymmetry`），原因仅按源码检查推断；`record default store` 在 VM 中无读取者，探针只验其语法与后续显式标签；标签值按 C 的字符串表编码（未知/非字面量值编码为 0）。
+边界：record 持久化的 C/selfhost 不对称已修复（嵌套 `vm_exec` 同时隔离/恢复 `record_meta`、`record_names`；矩阵打印 `record-persistence: C={"hp":10} SH={"hp":10} status=matched`，并有 `tools/vm_record_persist.test.py` 回归）；`record default store` 在 VM 中无读取者，探针只验其语法与后续显式标签；标签值按 C 的字符串表编码（未知/非字面量值编码为 0）。

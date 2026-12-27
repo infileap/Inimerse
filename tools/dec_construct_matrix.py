@@ -274,11 +274,11 @@ def main() -> int:
         if not (c_ok and s_ok):
             print(f"  C  rc={rc_c} stdout_has={warn in out_c} stderr_has={warn in err_c}")
             print(f"  SH rc={rc_s} stdout_has={warn in out_s} stderr_has={warn in err_s}")
-        rec_ok = persist_c == '{"hp":10}' and persist_s == '{"hp":null}'
+        rec_ok = persist_c == '{"hp":10}' and persist_s == '{"hp":10}'
         print("record-persistence: C={} SH={} status={}".format(
-            persist_c, persist_s, "pinned-asymmetry" if rec_ok else "UNEXPECTED"))
+            persist_c, persist_s, "matched" if rec_ok else "UNEXPECTED"))
         if not rec_ok:
-            print("  expected C={\"hp\":10}, SH={\"hp\":null} (nested vm_exec record_meta outlives target globals)")
+            print("  expected C=SH={\"hp\":10} (nested vm_exec must isolate record_meta/record_names)")
         del tmp
     print(
         "dec-constructs: probes={} same={} differ={} c-fails={} sh-fails={} expected-differ={}".format(
