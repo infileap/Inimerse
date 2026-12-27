@@ -455,10 +455,10 @@ func compile_index_set_chain(ctx, target, last_idx_expr, value) {
     val = compile_expr(ctx, value)
     emit(ctx, OP_INDEX_SET, arr, last_idx, val)
 }
-
 func compile_stmt(ctx, s) {
     global g_breaks, g_conts, g_tc, g_consts
     t = s["t"]
+    if t == "case" { return compile_case(ctx, s) }
     if (t == "assign" and s["v"]["t"] != "nodef" and const_assign_allowed(ctx, s["n"])) or t == "const" {
         name = const_arm(t, s["n"])
         v = compile_expr(ctx, s["v"])
@@ -1276,4 +1276,53 @@ func compile_setlit(ctx, e) {
     rr = alloc_reg(ctx)
     emit(ctx, OP_NEW_SET, rr, 0, len(e["items"]))
     return rr
+}
+
+func compile_case(ctx, s) {
+    subj = temp_local(ctx)
+    sv = compile_expr(ctx, s["s"])
+    emit(ctx, OP_MOV, subj, sv, 0)
+    ends = []
+    has_def = 0
+    def_body = []
+    for b in s["b"] {
+        if b["d"] == 1 {
+            has_def = 1
+            def_body = b["body"]
+        } else {
+            wins = []
+            for pe in b["p"] {
+                pv = compile_expr(ctx, pe)
+                eq = alloc_reg(ctx)
+                emit(ctx, OP_EQ, eq, subj, pv)
+                jw = len(ctx["code"])
+                emit(ctx, OP_JUMP_IF_TRUE, eq, 0, 0)
+                push(wins, jw)
+            }
+            jskip = len(ctx["code"])
+            emit(ctx, OP_JUMP, 0, 0, 0)
+            bstart = len(ctx["code"])
+            for w in wins {
+                ctx["code"][w][2] = bstart
+            }
+            for st in b["body"] {
+                compile_stmt(ctx, st)
+            }
+            jend = len(ctx["code"])
+            emit(ctx, OP_JUMP, 0, 0, 0)
+            push(ends, jend)
+            ctx["code"][jskip][2] = len(ctx["code"])
+        }
+    }
+    if has_def == 1 {
+        for st in def_body {
+            compile_stmt(ctx, st)
+        }
+    }
+    ep = len(ctx["code"])
+    for je in ends {
+        ctx["code"][je][2] = ep
+    }
+    release_temps(ctx)
+    return 0
 }

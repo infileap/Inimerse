@@ -288,9 +288,9 @@ func parse_elif_chain(p) {
     }
     return {"t": "if", "c": cond, "a": a, "b": b}
 }
-
 func parse_stmt(p) {
     t = pk(p)
+    if is_kw(t, "case") { return parse_case_stmt(p) }
     if is_kw(t, "int") or is_kw(t, "float") or is_kw(t, "str") or is_kw(t, "bool") or is_kw(t, "array") {
         adv(p)
         name = expect_ident(p)
@@ -712,4 +712,38 @@ func parse_declare(p) {
     }
     expect_op(p, "}")
     return {"t": "declare", "i": items}
+}
+
+func parse_case_stmt(p) {
+    adv(p)
+    subj = parse_expr(p)
+    expect_op(p, "{")
+    branches = []
+    while pk(p)["k"] != "eof" and !is_op(pk(p), "}") {
+        if is_op(pk(p), ";") {
+            adv(p)
+            continue
+        }
+        pats = []
+        isdef = 0
+        if is_kw(pk(p), "else") {
+            adv(p)
+            isdef = 1
+        } else {
+            push(pats, parse_expr(p))
+            while eat_op(p, ",") {
+                push(pats, parse_expr(p))
+            }
+        }
+        expect_op(p, ":")
+        body = []
+        if is_op(pk(p), "{") {
+            body = parse_block(p)
+        } else {
+            push(body, parse_stmt(p))
+        }
+        push(branches, {"p": pats, "d": isdef, "body": body})
+    }
+    expect_op(p, "}")
+    return {"t": "case", "s": subj, "b": branches}
 }
