@@ -56,6 +56,7 @@ OP_RECV = 44
 OP_THROW = 59
 OP_YIELD = 63
 OP_IN = 53
+OP_NEW_SET = 51
 # ---------- 编译状态 ----------
 g_globals = {}
 g_funcs = []
@@ -79,7 +80,6 @@ func dir_of(path) {
     if i < 0 { return "" }
     return substr(path, 0, i + 1)
 }
-
 func join_path(dir, rel) {
     return dir + rel
 }
@@ -393,6 +393,7 @@ func compile_expr(ctx, e) {
         emit(ctx, OP_NEW_DICT, rr, 0, int(len(e["items"]) / 2))
         return rr
     }
+    if t == "setlit" { return compile_setlit(ctx, e) }
     if t == "call" {
         callee = e["f"]
         if callee["t"] == "ident" {
@@ -423,7 +424,6 @@ func compile_expr(ctx, e) {
     emit(ctx, OP_LOAD_GLOBAL, r, global_idx("__nil__"), 0)
     return r
 }
-
 # ---------- 语句 ----------
 func compile_index_set_chain(ctx, target, last_idx_expr, value) {
     idxs = []
@@ -1266,4 +1266,14 @@ func const_assign_allowed(ctx, name) {
         throw "Error: cannot assign to const/final '" + name + "'"
     }
     return true
+}
+
+func compile_setlit(ctx, e) {
+    for it in e["items"] {
+        r = compile_expr(ctx, it)
+        emit(ctx, OP_PUSH_REG, r, 0, 0)
+    }
+    rr = alloc_reg(ctx)
+    emit(ctx, OP_NEW_SET, rr, 0, len(e["items"]))
+    return rr
 }

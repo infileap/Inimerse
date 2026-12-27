@@ -560,6 +560,12 @@ func parse_stmt(p) {
         name = expect_ident(p)
         expect_op(p, "=")
         val = parse_expr(p)
+        if eat_op(p, ",") {
+            items = [val]
+            push(items, parse_expr(p))
+            while eat_op(p, ",") { push(items, parse_expr(p)) }
+            val = {"t": "setlit", "items": items}
+        }
         return {"t": "assign", "n": name, "v": val}
     }
     if pk(p)["k"] == "id" and p["toks"][p["pos"] + 1]["k"] == "op" and p["toks"][p["pos"] + 1]["v"] == "." {
