@@ -477,8 +477,8 @@ two=39998
 
 ★ **两条已知活缺陷**（都已被独立量过，登记未修）：
 
-1. **ABBA 锁序**（**两个平台都有**）：`vm_global_grow` 升序取 16 把分片锁、降序放（`src/vm/vm.c:1327`、`src/vm/vm.c:1344`），而 intern 点在持分片锁时去取 `global_lock`（`src/vm/vm.c:3649`，有条件）；★ WIN32 也在持 `global_lock` 时调用 grow（`src/runtime/runtime.c:1683`、`src/runtime/runtime.c:1777`）。 [obs: HEAD]
-2. **POSIX 三个原子内建缺分片锁**（**只有 POSIX**）：`posix_atomic_add` / `_get` / `_set`（`src/runtime/runtime_posix.c:837`、`src/runtime/runtime_posix.c:883`、`src/runtime/runtime_posix.c:909`）；★ 而 `posix_atomic_set` 的原子写之后紧跟一句普通写（`src/runtime/runtime_posix.c:926` 是 `__sync_lock_test_and_set`，`src/runtime/runtime_posix.c:927` 是 `val.type = VAL_INT;`）⇒ **连那一次写本身都不是原子的**；★ WIN32 对照 `src/runtime/runtime.c:1777-1802`：三条语句两平台逐字相同，**唯一差别是 WIN32 把它们夹在一对 `VM_GSHARD` 里** ⇒ **「这不是两套实现，是同一段代码少了一对锁。」** [obs: HEAD]
+1. **ABBA 锁序**（**两个平台都有**）：`vm_global_grow` 升序取 16 把分片锁、降序放（`src/vm/vm.c:1327`、`src/vm/vm.c:1344`），而 intern 点在持分片锁时去取 `global_lock`（`src/vm/vm.c:3649`，有条件）；★ WIN32 也在持 `global_lock` 时调用 grow（`src/runtime/runtime.c:1774`、`src/runtime/runtime.c:1868`）。 [obs: HEAD]
+2. **POSIX 三个原子内建缺分片锁**（**只有 POSIX**）：`posix_atomic_add` / `_get` / `_set`（`src/runtime/runtime_posix.c:902`、`src/runtime/runtime_posix.c:948`、`src/runtime/runtime_posix.c:974`）；★ 而 `posix_atomic_set` 的原子写之后紧跟一句普通写（`src/runtime/runtime_posix.c:991` 是 `__sync_lock_test_and_set`，`src/runtime/runtime_posix.c:992` 是 `val.type = VAL_INT;`）⇒ **连那一次写本身都不是原子的**；★ WIN32 对照 `src/runtime/runtime.c:1818-1846`：三条语句两平台逐字相同，**唯一差别是 WIN32 把它们夹在一对 `VM_GSHARD` 里** ⇒ **「这不是两套实现，是同一段代码少了一对锁。」** [obs: HEAD]
 
 ★ **判据**：★ **「没有规则」与「没有事故」今天长得一样** —— ★ 而这一节把「没有规则」的形态说清了：**规则存在，但它被写在 C 里、按平台各写一份、而其中一份只写了一半。**
 
