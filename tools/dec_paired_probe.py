@@ -60,6 +60,11 @@ CASES = [
     ("dict-a1", '{"a": 1}'),
     ("dict-nested", '{"a": [1, "b"]}'),
     ("dict-deep", '{"k": {"n": nil}}'),
+    ("nil-in-arr", "[nil, 1]"),
+    ("nil-in-dict", '{"a": nil, "b": 1}'),
+    ("arr-deep", "[[[1]]]"),
+    ("dict-deep2", '{"a": {"b": {"c": 1}}}'),
+    ("mixed-nest", '{"a": [1, {"b": "x"}]}'),
 ]
 
 BANNER = re.compile(r"^\[(mod|infiverse|verse_dist)")

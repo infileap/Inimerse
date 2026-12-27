@@ -29,27 +29,34 @@ func truthy(v) {
 }
 
 # ---------- 类型与字符串化 ----------
-func to_str(v) {
+# 宿主 C 的 value_to_string 从 depth=0 开始: 容器只展开 depth 0/1,
+# depth>=2 的 array/dict 输出 "[]"/"{}" 而不再向下走; nil 本身在任何
+# 深度都输出 "nil" (nil.type 在本解释器里是 nil, 不是字符串 "nil")。
+func to_str(v, depth) {
+    d = depth
+    if d == nil { d = 0 }
+    if v == nil { return "nil" }
     tp = v.type
     if tp == "string" { return v }
     if tp == "int" or tp == "float" { return str(v) }
-    if tp == "nil" { return "nil" }
     if tp == "bool" {
         if v { return "true" }
         return "false"
     }
     if tp == "array" {
+        if d >= 2 { return "[]" }
         buf = "["
         n = len(v)
         i = 0
         while i < n {
             if i > 0 { buf = buf + ", " }
-            buf = buf + to_str(v[i])
+            buf = buf + to_str(v[i], d + 1)
             i = i + 1
         }
         return buf + "]"
     }
     if tp == "dict" {
+        if d >= 2 { return "{}" }
         buf = "{"
         ks = keys(v)
         n = len(ks)
@@ -57,7 +64,7 @@ func to_str(v) {
         while i < n {
             if i > 0 { buf = buf + ", " }
             k = ks[i]
-            buf = buf + to_str(k) + ": " + to_str(v[k])
+            buf = buf + to_str(k, d + 1) + ": " + to_str(v[k], d + 1)
             i = i + 1
         }
         return buf + "}"
