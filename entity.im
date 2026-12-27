@@ -32,21 +32,4 @@ func entity_new(template) {
     return e
 }
 
-# 沿链查找属性(实例 -> 模板 -> __base__ 链)
-func entity_get(e, name) {
-    cur = e
-    while true {
-        if has(cur, name) { return cur[name] }
-        if has(cur, "__base__") {
-            cur = cur["__base__"]
-        } else {
-            return nil
-        }
-    }
-}
-
-# 写实例属性(仅实例层,不影响模板/其他实例)
-func entity_set(e, name, value) {
-    e[name] = value
-    return value
-}
+# entity_get / entity_set 是内建: 原生句柄与字典原型链都由它们处理。

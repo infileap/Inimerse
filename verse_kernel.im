@@ -52,7 +52,7 @@ func entity_move(id, dx, dy) {
     }
     return 1
 }
-func entity_get(id, key) {
+func verse_entity_get(id, key) {
     if has(entities, id) {
         e = entities[id]
         if has(e, key) { return e[key] }
@@ -60,7 +60,7 @@ func entity_get(id, key) {
     }
     return nil
 }
-func entity_set(id, key, v) {
+func verse_entity_set(id, key, v) {
     if has(entities, id) {
         e = entities[id]
         e[key] = v
