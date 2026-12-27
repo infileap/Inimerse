@@ -372,7 +372,9 @@ func call_builtin(name, args) {
     if name == "key_press" { return key_press(args[0]) }
     if name == "mouse_move" { return mouse_move(args[0], args[1]) }
     if name == "mouse_click" { return mouse_click(args[0]) }
-    if name == "len" { return len(args[0]) }
+    if name == "len" { return dec_len_args(args) }
+    if name == "count" { return dec_count_args(args) }
+    if name == "size" { return dec_size_args(args) }
     if name == "str" { return to_str(args[0]) }
     if name == "push" {
         push(args[0], args[1])
@@ -719,4 +721,76 @@ func dec_has_impl(v, key) {
         if k == key { return true }
     }
     return false
+}
+# ---------- 第②步: len/count/size ----------
+# 非集合 len 走 C 的类型/强制转换矩阵; 集合与字符串用 for-in 计数,
+# 不回调同名 C builtin。count/size 对不可枚举集合返回 nil, 因此用宿主
+# list(v)(不同名) 区分空集合 [] 与不可枚举 nil; size 对负数 int/float 返回 nil。
+func dec_len_args(args) {
+    n = 0
+    for x in args { n = n + 1 }
+    if n < 1 { return nil }
+    return dec_len_impl(args[n - 1])
+}
+
+func dec_count_args(args) {
+    n = 0
+    for x in args { n = n + 1 }
+    if n < 1 { return nil }
+    return dec_count_impl(args[n - 1])
+}
+
+func dec_size_args(args) {
+    n = 0
+    for x in args { n = n + 1 }
+    if n < 1 { return nil }
+    return dec_size_impl(args[n - 1])
+}
+
+func dec_collection_len_impl(v) {
+    tp = v.type
+    if tp == "set" {
+        a = list(v)
+        if a == nil { return -1 }
+        n = 0
+        for x in a { n = n + 1 }
+        return n
+    }
+    if tp == "array" or tp == "dict" or tp == "string" {
+        n = 0
+        for x in v { n = n + 1 }
+        return n
+    }
+    return -1
+}
+
+func dec_len_impl(v) {
+    tp = v.type
+    if tp == "int" { return v }
+    if tp == "float" { return int(v) }
+    n = dec_collection_len_impl(v)
+    if n < 0 { return 0 }
+    return n
+}
+
+func dec_count_impl(v) {
+    n = dec_collection_len_impl(v)
+    if n < 0 { return nil }
+    return n
+}
+
+func dec_size_impl(v) {
+    tp = v.type
+    if tp == "int" {
+        if v < 0 { return nil }
+        return v
+    }
+    if tp == "float" {
+        n = int(v)
+        if n < 0 { return nil }
+        return n
+    }
+    n = dec_collection_len_impl(v)
+    if n < 0 { return nil }
+    return n
 }
