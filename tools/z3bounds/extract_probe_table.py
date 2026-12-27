@@ -30,7 +30,7 @@ COMPILER_REL = os.path.join("selfhost", "compiler.im")
 
 # The baseline is a PINNED READING taken on the tree named in the page that
 # quotes it, not a value re-derived here.  A mismatch exits 1 and says so.
-BASELINE = {"total": 90, "same": 87, "differ": 3}
+BASELINE = {"total": 91, "same": 88, "differ": 3}
 
 # A non-same case must carry a why.  The current baseline has three
 # expected-differ cases (all pinned above); a new difference is printed as
@@ -63,6 +63,7 @@ def load_table(repo: str) -> tuple[list[tuple[str, str, object]], str, int]:
     tree = ast.parse(text, filename=path)
     probes = None
     libx = None
+    expect_fail = {}
     line = 0
     for node in tree.body:
         if isinstance(node, ast.Assign) and len(node.targets) == 1 and isinstance(node.targets[0], ast.Name):
@@ -72,11 +73,13 @@ def load_table(repo: str) -> tuple[list[tuple[str, str, object]], str, int]:
                 line = node.lineno
             elif name == "LIBX":
                 libx = ast.literal_eval(node.value)
+            elif name == "EXPECT_FAIL":
+                expect_fail = ast.literal_eval(node.value)
     if probes is None or libx is None:
         raise SystemExit(f"TABLE-MISSING|{SOURCE_REL}:{'PROBES' if probes is None else 'LIBX'}")
     if not isinstance(probes, list) or not probes:
         raise SystemExit(f"TABLE-MALFORMED|{SOURCE_REL}:{line}")
-    return probes, libx, line
+    return probes, libx, line, expect_fail
 
 
 def run(cmd: list[str], cwd: str, timeout: float) -> tuple[int, str]:
@@ -129,7 +132,7 @@ def main() -> int:
     args = ap.parse_args()
 
     repo = os.path.abspath(args.root)
-    probes, libx, table_line = load_table(repo)
+    probes, libx, table_line, expect_fail = load_table(repo)
     binary = args.bin if os.path.isabs(args.bin) else os.path.join(repo, args.bin)
     compiler = os.path.join(repo, COMPILER_REL)
     if not os.path.isfile(binary):
@@ -161,7 +164,13 @@ def main() -> int:
             manifest.append({"case": name, "script_sha256": s_sha, "bytes": len(src.encode("utf-8"))})
             rc_c, out_c = run([binary, path], tmp, args.timeout)
             rc_s, out_s = run([binary, compiler, path], tmp, args.timeout)
-            verdict = classify(rc_c, out_c, rc_s, out_s)
+            if name in expect_fail:
+                spec = expect_fail[name]
+                ok = (rc_c == spec["rc"] and rc_s == spec["rc"]
+                      and spec["needle"] in out_c and spec["needle"] in out_s)
+                verdict = "same" if ok else "c-fails"
+            else:
+                verdict = classify(rc_c, out_c, rc_s, out_s)
             counts[verdict] += 1
             why = WHY.get(name) if verdict != "same" else None
             ev = next((ln.strip() for ln in out_s.splitlines() if "parse error" in ln), "")

@@ -33,7 +33,8 @@ import tempfile
 
 BANNER_PREFIXES = ("[mod", "[infiverse", "[verse_dist")
 
-# (name, source, note).  Every probe must exit 0 and print MARK on the C path.
+# (name, source, note).  Every probe must exit 0 and print MARK on the C path,
+# except names in EXPECT_FAIL, which must fail on both fronts with that text.
 PROBES = [
     ("int-arithmetic", 'say "MARK=" + str(2 + 3 * 4 - 1)\n', None),
     ("string-concat", 'a = "x"\nb = "y"\nsay "MARK=" + a + b + str(len(a + b))\n', None),
@@ -77,6 +78,7 @@ PROBES = [
     ("member-meta", 'a = [1, 2]\nb = 3\nsay a.type\nsay a.range\nsay a.float\nsay a.str\nsay a.bool\nsay a.declared\nsay b.int\nsay b.range\nsay b.type\nsay "MARK=end"\n', None),
     ("unless-else", 'unless false {\n    say "MARK=unless"\n}\nunless true {\n    say "MARK=bad"\n} else {\n    say "MARK=else"\n}\n', None),
     ("const-decl", 'const answer = 40 + 2\nfinal label = "ok"\nsay "MARK=" + str(answer) + "," + label\n', None),
+    ("const-nodef-assign", 'const k = 1\nint k\nsay "MARK=bad"\n', None),
     ("const-function", 'k = 0\nfunc make_const() {\n    const k = 5\n}\nmake_const()\nsay "MARK=" + str(k)\n', None),
     ("const-function-undeclared", 'func make_const() {\n    const k = 5\n}\nmake_const()\nsay "MARK=" + str(k)\n', None),
     ("global-decl-undeclared", 'func set_global() {\n    global k\n    k = 5\n}\nset_global()\nsay "MARK=" + str(k)\n', None),
@@ -153,6 +155,10 @@ EXPECTED_OUTPUT = {
     "case-list-structured": "MARK=list=3\nMARK=lit=4\nMARK=fallback\nMARK=nlist=15\nMARK=nested=15",
 }
 
+EXPECT_FAIL = {
+    "const-nodef-assign": {"rc": 1, "needle": "Error: cannot assign to const/final 'k'"},
+}
+
 EXPECTED_DIFFER = {
     "member-meta-container-int": "int(array) is a route-local pool slot that depends on prior VM allocations (fresh VM 1 vs compiler-hosted run (observed 80/81/157)); not a lowering defect",
     "const-function-undeclared": "C compiles main before functions; a read of an unresolved global name compiles to LOAD_GLOBAL -1 (nil), while selfhost interns globals on lookup, so the function-level const store is visible. Same global-resolution ordering gap as global-decl-undeclared, not a const lowering defect",
@@ -225,7 +231,13 @@ def main() -> int:
                 for _p in (os.path.join(tmp, "save.dat"), os.path.join(sh_dir, "save.dat")):
                     if os.path.exists(_p):
                         os.remove(_p)
-            if "MARK=" not in out_c:
+            if name in EXPECT_FAIL:
+                spec = EXPECT_FAIL[name]
+                ok_c = rc_c == spec["rc"] and spec["needle"] in out_c
+                ok_s = rc_s == spec["rc"] and spec["needle"] in out_s
+                verdict = "same" if ok_c and ok_s else ("c-fails" if not ok_c else "sh-fails")
+                print(f"failure-probe {name}: C_rc={rc_c} SH_rc={rc_s} needle={'ok' if ok_c and ok_s else 'MISSING'} status={'pinned' if ok_c and ok_s else 'UNEXPECTED'}")
+            elif "MARK=" not in out_c:
                 verdict = "c-fails"
             elif rc_s == 124:
                 verdict = "sh-fails"
