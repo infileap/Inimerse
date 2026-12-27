@@ -159,11 +159,165 @@ func parse_unary(p) {
     return parse_postfix(p)
 }
 
+# ---------- 区间/集合区间字面量(与 C 前端 src/parser/parser.c 一致) ----------
+func name_is_builtin_set(name) {
+    n = len(name)
+    if n == 1 {
+        c = name[0]
+        if c == "N" or c == "Z" { return true }
+    }
+    if n == 2 and name[0] == "Z" and (name[1] == "+" or name[1] == "-") { return true }
+    if n == 6 {
+        first = name[0]
+        d6 = name[5]
+        if (first == "F" or first == "f") and d6 >= "1" and d6 <= "9" and
+           name[1] == "l" and name[2] == "o" and name[3] == "a" and name[4] == "t" {
+            return true
+        }
+    }
+    return false
+}
+
+# 在已分词的 token 数组上向前看(不消费): 括号内顶层出现 `~` 即为区间。
+# C 侧的 scratch lexer 在调用点是「当前 token 之后」，它先做一次
+# lexer_next 当作「消费左括号」(实际丢掉紧跟左括号的那个 token)，
+# 再读 t2。等价于这里跳过紧跟左括号的 token，从 p["pos"] + 2 看起。
+func looks_like_interval(p, open, name) {
+    if open["v"] == "(" and name_is_builtin_set(name) { return true }
+    toks = p["toks"]
+    n = len(toks)
+    i = p["pos"] + 2
+    if i >= n { return false }
+    t2 = toks[i]
+    if t2["k"] == "op" and t2["v"] == "~" { return true }
+    if !(t2["k"] == "num" or (t2["k"] == "op" and t2["v"] == "-")) {
+        return false
+    }
+    has_tilde = false
+    depth = 0
+    i = i + 1
+    while i < n {
+        tk = toks[i]
+        if tk["k"] == "eof" { break }
+        if tk["k"] == "op" and tk["v"] == "~" {
+            has_tilde = true
+            break
+        }
+        if tk["k"] == "op" and (tk["v"] == "[" or tk["v"] == "(") {
+            depth = depth + 1
+        } elif tk["k"] == "op" and (tk["v"] == "]" or tk["v"] == ")") {
+            if depth == 0 { break }
+            depth = depth - 1
+        }
+        i = i + 1
+    }
+    return has_tilde
+}
+
+func looks_like_bare_interval(p) {
+    t1 = pk(p)
+    if !is_op(t1, "(") and !is_op(t1, "[") { return false }
+    toks = p["toks"]
+    n = len(toks)
+    depth = 0
+    sawSep = false
+    i = p["pos"] + 1
+    while i < n {
+        tk = toks[i]
+        if tk["k"] == "eof" { break }
+        if tk["k"] == "op" and (tk["v"] == "(" or tk["v"] == "[") {
+            depth = depth + 1
+            i = i + 1
+            continue
+        }
+        if tk["k"] == "op" and (tk["v"] == ")" or tk["v"] == "]") {
+            if depth == 0 {
+                closedByParen = tk["v"] == ")"
+                if t1["v"] == "(" { return sawSep }
+                if closedByParen { return sawSep }
+                return false
+            }
+            depth = depth - 1
+            i = i + 1
+            continue
+        }
+        if depth == 0 {
+            if tk["k"] == "op" and tk["v"] == "~" { return true }
+            if tk["k"] == "op" and tk["v"] == "," { sawSep = true }
+        }
+        i = i + 1
+    }
+    return false
+}
+
+func parse_set_interval(p, base) {
+    open = pk(p)
+    adv(p)
+    loInc = open["v"] == "["
+    lo = nil
+    hi = nil
+    t = pk(p)
+    if is_op(t, ",") or is_op(t, "~") {
+        adv(p)
+    } elif !is_op(t, "]") and !is_op(t, ")") {
+        lo = parse_expr(p)
+        if !eat_op(p, ",") and !eat_op(p, "~") {
+            tok = pk(p)
+            say "parse error: 期望 ',' 或 '~' 但得到 [" + tok["v"] + "] 第" + str(tok["line"]) + "行"
+        }
+    }
+    t = pk(p)
+    if !is_op(t, "]") and !is_op(t, ")") {
+        hi = parse_expr(p)
+    }
+    close = pk(p)
+    if is_op(close, "]") {
+        adv(p)
+    } else {
+        expect_op(p, ")")
+    }
+    return {"t": "setinterval", "base": base, "lo": lo, "hi": hi,
+            "loInc": loInc, "hiInc": close["v"] == "]"}
+}
+
+func parse_bare_interval(p) {
+    open = pk(p)
+    adv(p)
+    loInc = open["v"] == "["
+    lo = nil
+    hi = nil
+    t = pk(p)
+    if is_op(t, ",") or is_op(t, "~") {
+        adv(p)
+    } else {
+        lo = parse_expr(p)
+        if !eat_op(p, ",") and !eat_op(p, "~") {
+            tok = pk(p)
+            say "parse error: 期望 ',' 或 '~' 但得到 [" + tok["v"] + "] 第" + str(tok["line"]) + "行"
+        }
+    }
+    t = pk(p)
+    if !is_op(t, "]") and !is_op(t, ")") {
+        hi = parse_expr(p)
+    }
+    close = pk(p)
+    if is_op(close, "]") {
+        adv(p)
+    } else {
+        expect_op(p, ")")
+    }
+    return {"t": "setinterval", "base": "R", "lo": lo, "hi": hi,
+            "loInc": loInc, "hiInc": close["v"] == "]"}
+}
+
 func parse_postfix(p) {
     e = parse_atom(p)
     t = pk(p)
     while t["k"] == "op" and (t["v"] == "[" or t["v"] == "(" or t["v"] == ".") {
-        if t["v"] == "." {
+        if (t["v"] == "[" or t["v"] == "(") and e["t"] == "ident" and
+           looks_like_interval(p, t, e["v"]) {
+            e = parse_set_interval(p, e["v"])
+        } elif t["v"] == "." {
             adv(p)
             m = expect_ident(p)
             e = {"t": "member", "o": e, "m": m}
@@ -192,6 +346,9 @@ func parse_postfix(p) {
 
 func parse_atom(p) {
     t = pk(p)
+    if (is_op(t, "(") or is_op(t, "[")) and looks_like_bare_interval(p) {
+        return parse_bare_interval(p)
+    }
     if t["k"] == "num" {
         adv(p)
         if contains(t["v"], ".") {

@@ -59,6 +59,7 @@ OP_THROW = 59
 OP_YIELD = 63
 OP_IN = 53
 OP_NEW_SET = 51
+OP_SET_INTERVAL = 52
 # ---------- 编译状态 ----------
 g_globals = {}
 g_funcs = []
@@ -412,6 +413,31 @@ func compile_expr(ctx, e) {
         return rr
     }
     if t == "setlit" { return compile_setlit(ctx, e) }
+    if t == "setinterval" {
+        r = alloc_reg(ctx)
+        loReg = 0
+        hiReg = 0
+        if e["lo"] != nil {
+            loReg = compile_expr(ctx, e["lo"])
+        } else {
+            loReg = alloc_reg(ctx)
+            emit(ctx, OP_LOADK_FLOAT, loReg, add_float(ctx, -float("1e308")), 0)
+        }
+        if e["hi"] != nil {
+            hiReg = compile_expr(ctx, e["hi"])
+        } else {
+            hiReg = alloc_reg(ctx)
+            emit(ctx, OP_LOADK_FLOAT, hiReg, add_float(ctx, float("1e308")), 0)
+        }
+        nameIdx = add_str(ctx, e["base"])
+        flags = 0
+        if e["loInc"] { flags = flags + 1 }
+        if e["hiInc"] { flags = flags + 2 }
+        emit(ctx, OP_PUSH_REG, loReg, 0, 0)
+        emit(ctx, OP_PUSH_REG, hiReg, 0, 0)
+        emit(ctx, OP_SET_INTERVAL, r, nameIdx + flags * 16777216, 0)
+        return r
+    }
     if t == "call" {
         callee = e["f"]
         if callee["t"] == "ident" {
