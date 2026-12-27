@@ -2832,3 +2832,8 @@ set_tests_properties(bind_conservation_regression PROPERTIES WORKING_DIRECTORY $
 add_test(NAME bind_conservation_selfcheck
          COMMAND ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/gated_run.py --shape "BIND-CONSERVATION-SELFTEST\\|cases=6\\|red=0\\|verdict=PASS" --exit 0 -- ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/check_bind_conservation.py --self-test)
 set_tests_properties(bind_conservation_selfcheck PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR} TIMEOUT 300 LABELS "docs;regression")
+
+# 方案1：数组字面量 `[a, b]` 与声明集合分开；`OP_BIND` 遇到非集合结果必须拒绝。
+add_test(NAME bind_rejects_non_set_runtime
+         COMMAND ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/gated_run.py --shape "ARRAY-REJECTED=type_mismatch.*NIL-REJECTED=type_mismatch" --exit 0 -- $<TARGET_FILE:inimerse> ${CMAKE_SOURCE_DIR}/vtest/bind_rejects_non_set_v06.im)
+set_tests_properties(bind_rejects_non_set_runtime PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR} TIMEOUT 15 LABELS "language;types;collection")

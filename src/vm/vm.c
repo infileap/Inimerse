@@ -4390,7 +4390,13 @@ L_CALL_FUNC: { vm_ir_probe((unsigned)ins.op, OP_CALL_FUNC, &&L_CALL_FUNC, t->ip 
             int g = ins.r1;
             int setReg = ins.r2;
             int initReg = ins.r3;
-            int sidx = (R[setReg].type == VAL_SET) ? R[setReg].ival : -1;
+            if (g < 0) { continue; }
+            if (R[setReg].type != VAL_SET) {
+                vm_throw_kind(vm, "type_mismatch");
+                R = t->reg + t->base;
+                continue;
+            }
+            int sidx = R[setReg].ival;
             /* Creation writes a RUN of slots [vm->globalCount, g].  The single shard
                VM_GSHARD(g) would give us covers only the residue class of g, so it
                cannot guard that run -- take global_lock, the same lock the builtin
@@ -4398,7 +4404,6 @@ L_CALL_FUNC: { vm_ir_probe((unsigned)ins.op, OP_CALL_FUNC, &&L_CALL_FUNC, t->ip 
                Order: global_lock -> shards.  Nothing that takes global_lock is called
                while a shard is held here. */
             VM_LOCK(vm);
-            if (g < 0) { VM_UNLOCK(vm); continue; }
             if (g >= vm->globalCap) {
                 vm_global_grow(vm, g);   /* takes all 16 shards; global_lock is already held */
             }

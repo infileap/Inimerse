@@ -1,0 +1,13 @@
+# 方案1：`[a, b]` 永远是数组，不是集合；`:` 声明要求集合表达式，非集合（数组/nil）必须拒绝。
+try {
+    age: [0, 120] = 18
+    say "ARRAY-ACCEPTED"
+} catch (e) {
+    say "ARRAY-REJECTED=" + str(e)
+}
+try {
+    x: NoSuchSet = 5
+    say "NIL-ACCEPTED"
+} catch (e) {
+    say "NIL-REJECTED=" + str(e)
+}

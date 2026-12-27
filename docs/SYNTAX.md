@@ -237,12 +237,12 @@ f = x -> str(x) ; say f(5)     → 5      （这是 lambda，不是「转成 str
 | `a[1~2]` | 以 `a` 为基集的区间 | `set(? interval)` |
 
 判定逻辑：
-- `looks_like_bare_interval:425-452`——括号内**顶层有 `,` 或 `~`** 才是区间。所以 `(1,2)` 是区间而 `(x)` 是分组；`[1,2]` 因为闭括号是 `]` 而**不是**区间（`:440`），于是成了列表。
+- `looks_like_bare_interval:425-452`——括号内**顶层有 `,` 或 `~`** 才是区间。所以 `(1,2)` 是区间而 `(x)` 是分组；`[1,2]` 因为闭括号是 `]` 而**不是**区间（`:440`），于是成了列表。按方案1（2026-12）：`[a, b]` **永远是数组/列表**，闭区间必须写 `[a~b]`；需要闭区间的 `[...]` 写法时不要依赖逗号形式。
 - `looks_like_interval:375-397`——前缀是内置集名（`name_is_builtin_set:357-372`）或括号内有 `~` 才是区间。
 
 **⚠ 危险**：
 1. **没有元组**：`(1, 2)` 是区间。写 `f((1,2))` 传的是区间。
-2. **`[1,2]` 与 `(1,2)` 语义完全不同**（列表 vs 区间），只差一个括号形状。
+2. **`[1,2]` 与 `(1,2)` 语义完全不同**（列表 vs 区间），只差一个括号形状；数组和区间已经用 `~`/混合括号分开，`[a,b]` 固定为列表。
 3. **`a[i~j]` 与 `a[i]` 语义完全不同**（集合区间 vs 索引）。
 4. **`N`/`Z`/`Z+`/`Z-`/`Float1`…`Float9` 被硬编码为集合前缀**（`name_is_builtin_set`），同名用户函数**无法调用**——实测 `func Z(a,b) { return 999 }` 后 `Z(1,5)` 得到 `set(Z interval)`。
 5. **`..` 不是通用表达式运算符**：`say str(1..5)` → `expected '')'', but got '..'`。`..` 只在 `for x in a..b` 里有效（`:1432-1444`）。
@@ -588,9 +588,9 @@ age: [0~120] = 18                    // `:` 后接完整集合表达式；这里
 name be <集合或表达式> [: init]       // 已移除：报错，不静默
 ```
 
-- 新形式：`src/parser/parser.c:1415-1420`，`STMT_BIND`；`:` 之后走 `looks_like_set_start(p) ? parse_set_literal(p) : parse_expr(p)`（与 `type` 同一条规则，`src/parser/parser.c:1242`），末尾的 `= 初值` 可选。**约束生效与否不取决于写法，只取决于求值结果是不是集合**：`looks_like_set_start` 只认 `数字/字符串 ,`、`标识符 ,`、`标识符[` 三种开头，**不认开头的 `[`** ⇒ `[0, 120]` 走 `parse_expr` 得到**数组**，而 `src/vm/vm.c` 的 `L_BIND` 里 `int sidx = (R[setReg].type == VAL_SET) ? R[setReg].ival : -1;` 取 −1 ⇒ `global_bound[g] = 0`。实测：`age: [0, 120] = 18` 后 `age = 200` ⇒ 打 `200`、**无约束**；`age: [0~120] = 18` 后 `age = 200` ⇒ `uncaught: type_mismatch`；`age: 0, 120 = 18` ⇒ `initial value out of range`（**`0, 120` 是集合 {0,120}，不是区间 0..120**）。
+- 新形式：`src/parser/parser.c:1415-1420`，`STMT_BIND`；`:` 之后走 `looks_like_set_start(p) ? parse_set_literal(p) : parse_expr(p)`（与 `type` 同一条规则，`src/parser/parser.c:1242`），末尾的 `= 初值` 可选。按方案1（2026-12），**`[a, b]` 永远是数组、不是集合**，闭区间必须写 `[a~b]`；`[0, 120]` 走 `parse_expr` 得到数组。`src/vm/vm.c` 的 `L_BIND` 现在在绑定前检查 `R[setReg].type != VAL_SET`，非集合（数组、未定义标识符的 `nil`）一律抛 `type_mismatch` 拒绝，不再静默退化成无约束（2026-12 落地）。实测：`age: [0, 120] = 18` / `x: NoSuchSet = 5` ⇒ `uncaught: type_mismatch`；`age: [0~120] = 18` 后 `age = 200` ⇒ `uncaught: type_mismatch`；`age: 0, 120 = 18` ⇒ `initial value out of range`（**`0, 120` 是集合 {0,120}，不是区间 0..120**）。
 - 旧形式：`src/parser/parser.c:1376-1387` 直接报 ``Error at line N: `be` declarations were removed (docs/SYNTAX.md 6.3); write `name: set [= init]` in place of `name be set [: init]` ``，exit 1。
-- 受约束全局**每次赋值都重校验**（越界抛 `type_mismatch`），登记点是 `global_bound[]`。它的三个消费者只读这个数组，所以换语法不改语义：`src/vm/vm.c:3681-3691`（`L_STORE_GLOBAL` 重校验）、`builtin_range`／`posix_core_range`、`src/vm/vm.c:2770-2783`（**GC 标记根**）。最后一个有专门用例 `vtest/gc_bound_root_v04.im`（`gc_bound_root`），**变异验证过**：注掉 `:2770` 的根，该测试即红。**已知行为（不是笔误，是 `L_BIND` 的行为）**：约束那一格是**运行期求值的表达式**，只有求值结果是集合才登记 `global_bound[]` —— 所以 `x: N` 生效（`N` 求值为 `set(N)`）、`x: Byte` 在 `type Byte = [0~255]` **在场**时生效（求值为 `set(R interval)`），而 `age: [0, 120] = 18`（**数组**）与 `x: NoSuchSet = 5`（未定义标识符 ⇒ 求值为 `nil`，随后 `x = 999` 打 `reached`）**静默地不登记约束**；`Byte` **不声明**时也退化到同一条路上（`say Byte` = `nil`）。判这条只要四行：`age: [0, 120] = 18` + `age = 200`（打 `200`）对 `age: [0~120] = 18` + `age = 200`（`type_mismatch`）。
+- 受约束全局**每次赋值都重校验**（越界抛 `type_mismatch`），登记点是 `global_bound[]`。它的三个消费者只读这个数组，所以换语法不改语义：`src/vm/vm.c:3681-3691`（`L_STORE_GLOBAL` 重校验）、`builtin_range`／`posix_core_range`、`src/vm/vm.c:2770-2783`（**GC 标记根**）。最后一个有专门用例 `vtest/gc_bound_root_v04.im`（`gc_bound_root`），**变异验证过**：注掉 `:2770` 的根，该测试即红。**已知行为（不是笔误，是 `L_BIND` 的行为）**：约束那一格是**运行期求值的表达式**，只有求值结果是集合才登记 `global_bound[]` —— 所以 `x: N` 生效（`N` 求值为 `set(N)`）、`x: Byte` 在 `type Byte = [0~255]` **在场**时生效（求值为 `set(R interval)`），而 `age: [0, 120] = 18`（**数组**）与 `x: NoSuchSet = 5`（未定义标识符 ⇒ 求值为 `nil`）**现在都抛 `type_mismatch` 拒绝**（`vtest/bind_rejects_non_set_v06.im` 的 `bind_rejects_non_set_runtime`）；`Byte` **不声明**时同样抛 `type_mismatch`。判这条只要四行：`age: [0, 120] = 18`（`type_mismatch`）对 `age: [0~120] = 18` + `age = 200`（`type_mismatch`）。
 
 **⚠ `be` 保留在词法表里是刻意的，不是没删干净。** 两件事必须分开说（旧注释把两者混成一件，已被核验推翻）：
 

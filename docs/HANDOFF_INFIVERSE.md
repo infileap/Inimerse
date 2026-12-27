@@ -53,7 +53,7 @@
 ### 2.3 声明形状**唯一化**为 `名字: 集合表达式 [= 初值]`（人裁定）
 
 ```inim
-age: [0, 120] = 18
+age: [0~120] = 18
 kind: {"warrior", "mage"} = "mage"
 x: Z+ = 1
 ```
@@ -62,7 +62,7 @@ x: Z+ = 1
   `.im` 改动 0；实现点从 13+ 处降到 2 处。**顺序约束**：必须在「`be_bound` 每次赋值重校验迁移到 `:` 声明的全局」
   之后，否则静默丢掉 `src/vm/vm.c` 里 `if (!set_contains(vm, bidx, &newv)) {` 紧跟那句 `vm_throw_kind(vm, "type_mismatch");` 的守卫
   （**`be_bound` 这个对象今天已不存在**：`grep -rn be_bound src/` 零命中 [obs: fe72f9f]；等价职责今天落在 `L_STORE_GLOBAL` 的 `vm->global_bound[idx] > 0` 判定上）。
-- `:` 后必须能接**完整集合表达式**（依据 `src/parser/parser.c` 里 `static int starts_collection_expr(Token t) {` 那个判定），否则内联集合 `age: [0, 120] = 18` 会随之丢失。
+- `:` 后必须能接**完整集合表达式**（依据 `src/parser/parser.c` 里 `static int starts_collection_expr(Token t) {` 那个判定），否则内联集合 `age: [0~120] = 18` 会随之丢失。
 - 这与 `docs/archive/ROADMAP_3.1.md` §声明语法与兼容性原写的「`:` 与 `be` **并存**」**相反**；该文件原文不改写。
 
 ### 2.4 基数记法 = `count(A)`（人裁定）

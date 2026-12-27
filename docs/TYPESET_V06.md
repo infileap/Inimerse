@@ -41,7 +41,7 @@
 > 示例：
 >
 > ```
-> age be [0, 120] : 18
+> age be [0~120] : 18
 > kind be {"warrior", "mage"} : "mage"
 > x be Z+ : 1
 > ```
@@ -159,7 +159,7 @@ type NAME = <集合表达式>
 >
 > **落地时必须处理四件事**（没有一件是风格问题）：
 >
-> 1. **`:` 后必须能接完整集合表达式**，不只是类型名。依据是 `be` 今天的实现：`src/parser/parser.c:1387` `stmt->beStmt.set = looks_like_set_start(p) ? parse_set_literal(p) : parse_expr(p);`——`age be [0, 120] : 18` 里的区间是**内联集合字面量**。所以 `age: [0, 120] = 18` 必须合法，否则退役 `be` 会**连带丢掉内联集合**这个能力。
+> 1. **`:` 后必须能接完整集合表达式**，不只是类型名。依据是 `be` 今天的实现：`src/parser/parser.c:1387` `stmt->beStmt.set = looks_like_set_start(p) ? parse_set_literal(p) : parse_expr(p);`——`age be [0~120] : 18` 里的区间是**内联集合字面量**。所以 `age: [0~120] = 18` 必须合法，否则退役 `be` 会**连带丢掉内联集合**这个能力。按方案1（2026-12）：`[a, b]` 永远是**数组**，闭区间写 `[a~b]`；`age: [0, 120] = 18` 是数组、不是集合，`OP_BIND` 会抛 `type_mismatch` 拒绝，内联集合示例统一改写为 `[0~120]`/`(0,120)`。
 > 2. **每次赋值重校验的语义要跟着过来**。今天它长在 `be` 上：`src/vm/vm.h:257` `int *be_bound; int be_bound_cap;`（per-global bound set）+ `src/vm/vm.c:3589-3598` 抛 `type_mismatch`。统一到 `:` 之后，**同一套 `be_bound` 机制应挂到 `:` 声明的全局上**（形式合并、语义不缩水）。**这一条是推论**：无异议即生效，有异议请指出。
 > 3. **`be` 退役的实现面（实测）**：`src/parser/ast.h:101`（`STMT_BE`）／`:180`（`beStmt`）、`src/parser/parser.c:1384-1389`、`src/compiler/compiler.c:2233-2240`、`src/compiler/bytecode.h:46`（`OP_BE`）、`src/vm/vm.h:257`、`src/vm/vm.c:3041`（`case OP_BE: goto L_BE;`）；规范 `docs/SYNTAX.md` §6.3（写下时 `:543-546`「`be` 语句」，引 `src/parser/parser.c:1357-1365`）与 §6.2 的关键字表（写下时 `:541`）；**19 个 `vtest/*.im`** 用到 `be`，全仓 `.im` 里 `be` 共 **42 行**。**⚠ 上面这份清单原先少列了 4 处**（2026-10 经 peer 复核，我独立验证成立）：`src/vm/vm.c:4170` 的 `L_BE` 本体（`:4187` 写 `be_bound[g]`）、**`src/runtime/runtime.c:996 builtin_range`**（`:1005-1006` 读 `be_bound`，`:1778` 注册）与**它的平台副本** **`src/runtime/runtime_posix.c:189 posix_core_range`**（`:197-198`、`:1098` 注册）、**`src/runtime/vm_exec_builtin.c:122-139`**（内建调用边界保存／恢复 `be_bound`）。另有一批不改变语义但退役时容易被漏掉的接触点：`src/vm/vm.c:1248-1272`／`:1285-1295`／`:1328-1329`／`:1491`（`be_bound` 的增长／搬迁／释放）、`:2678-2679`、`:5027`／`:5030`（调试打印标 `[be]`／`(be)`）、`:2564`（注释把 `be_bound[]` 与其它 C 侧持有者并列）。⇒ **真实面 13 处以上，且其中一对是平台副本**——`be` 的语义漏进了一个**内建** `range()`；只改 parser／compiler 会留下「`be` 没了，但 `range(x)` 在 Windows 上仍回吐旧绑定集合」。数字复核（我自己跑）：`git grep -lw be main -- '*.im'` = **28 文件**、按行计数 **42 行**，其中 `vtest/` 占 **19 文件 26 行**，其余 9 个是 `big_globals_test.im`／`busy.im`／`exc_test.im`／`inf_set_test.im`／`meta_test.im`／`nsadv_mod.im`／`projects/exc_test.im`／`set_test.im`／`timeout_test.im`。**⚠ 但这两个数都不是迁移代价**：`grep -w be` 把 `// be caught`、`say "be caught"`、注释里的 `must be visible` 一起数了进去。**真正的语法位置判据是** `^[[:space:]]*[A-Za-z_][A-Za-z0-9_]*[[:space:]]+be[[:space:]]` ⇒ **10 个文件 10 条语句**，全部在语句起始位置（无缩进、无分号后），迁移是纯文本机械替换。逐条见下方「退役节奏」第 1 段的取代说明。
 > 4. **这与既有计划相反**：`docs/archive/ROADMAP_3.1.md` §声明语法与兼容性原写「**传统 `:` 标注与 `be` 并存**：`a: int be type1`」，以及「`be` 继续表达约束并支持初始化 `a be type1 = -1`」。被取代的是这条计划——**该文件原文不改写**。
@@ -196,7 +196,7 @@ type NAME = <集合表达式>
 
 | 形状 | 出处（逐字） | 状态 |
 | --- | --- | --- |
-| ① `b be a : 0` | `i.json#267`：`age be [0, 120] : 18`、`name be set : initial_value`——「名字 `be` 集合 [`:` 初值]」 | **已实现**：`src/parser/parser.c:1383-1391`（`if (match(p, TOK_COLON)) stmt->beStmt.init = parse_expr(p);`）→ `OP_BE` → `src/vm/vm.c:4170-4212` |
+| ① `b be a : 0` | `i.json#267`：`age be [0~120] : 18`、`name be set : initial_value`——「名字 `be` 集合 [`:` 初值]」 | **已实现**：`src/parser/parser.c:1383-1391`（`if (match(p, TOK_COLON)) stmt->beStmt.init = parse_expr(p);`）→ `OP_BE` → `src/vm/vm.c:4170-4212` |
 | ③ `b: a = 0` | `i.json#721`：变量声明格式逐字为「`[@标签...] 变量名 : 类型 [= 初值]`」（示例 `@frozen y: Str`、`@owned x: Monster`）；另有 `#358` 的 `hp : N * [0~100]`、`#667` 的 eidos 字段形式 | **待做**：`:` 标注与 `be` 并存，见 `docs/archive/ROADMAP_3.1.md` §声明语法与兼容性「`a: int be type1`」 |
 
 **两者不是同一件事**：① 是**约束绑定**（每次赋值重校验，`src/vm/vm.c:3589-3598` 抛 `type_mismatch`）；③ 是**声明标注**（用类型别名，而不是约束一个集合）。同一个 `:` 在 ① 里引**初值**、在 ③ 里引**类型**——合流时必须显式处理这个歧义，登记为 §7.5。
