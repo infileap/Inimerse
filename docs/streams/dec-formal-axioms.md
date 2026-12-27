@@ -4,8 +4,9 @@ T1..T6 的结论里有一串 `proved-conditional`：那个形容词是**一句�
 本页交的是台账：模型里每一条假设，被谁喂、拿什么喂、抽掉它哪一格会翻——都写成读数。
 台账不是新证明，它是让已有证明的"条件"变成可查对象。
 
-> **T8 更新**：生成器已加入 P8（跳转目标边界），模型从 17 个变体增至 20 个、
-> claim 从 8 条增至 9 条、pin 从 33 条增至 34 条（脚本指纹 `86374ba0c9b120fc`）。
+> **T8 更新**：生成器已加入 P8（跳转目标边界）并把守卫落入 `src/vm/vm.c`，模型从
+> 17 个变体增至 20 个、claim 从 8 条增至 9 条、pin 从 33 条增至 35 条
+> （脚本指纹 `7053c83c153255af`）。
 > 下文标着 17 / 33 / `claims=8` 的长文记录的是 T7/T8 当时树上的读数，是历史；
 > 当前可复跑读数以 `dec-formal-axioms.readings.txt`（其抬头写当前树）和 §4/§5/§16
 > 更新后的块为准。
@@ -98,7 +99,7 @@ AXIOM|name=<id>|status=asserted|role=extraction-premise|scope=exhaustive|kind=me
 
 ```
 AXIOMS|sites=18|extracted=9|unparsed=9
-CONDITIONAL|claim=P8|variant=candidate_guard|axioms=A1,A2,A3,A4,A5|discharge=closed
+CONDITIONAL|claim=P8|variant=asis|axioms=A1,A2,A3,A4,A5|discharge=closed
 CONDITIONAL-SUMMARY|claims=9|open=0|all-asserted=9
 LEDGER|axioms=8|discharged=3|asserted=0|vacuous=5|mutation=measured|sites=18|extracted=9|unparsed=9
 MUTATE|axiom=A3|drop|verdict-changed=yes|from=unsat|to=sat|variant=P4|asis|changed=2
@@ -184,7 +185,7 @@ DEPENDS|axiom=A-FRAME|on=A4|why=both element writes store t->sp, so the frame sl
 
 ## 8 台账第一次运行就抓到一个洞：声明了但没人查的 pin
 
-> T8 加入 P8 后当前是 34 条 pin、脚本指纹 `86374ba0c9b120fc`；本节下面的 33/32
+> T8 加入 P8 后当前是 35 条 pin、脚本指纹 `7053c83c153255af`；本节下面的 33/32
 > 计数是 T7 当时的读数，保留作为历史记录。
 
 做 T7 时，`pin_status` 报 A4 声明的第二条 pin **不在 pin 表里**。查下去：T5 那轮因为行号整体下移，
@@ -614,7 +615,7 @@ USES|claim=P4|variant=asis|axioms=A3,A7|source=measured|why=dropping A3,A7 flips
 USES|claim=P5|variant=asis|axioms=A3,A7|source=measured|why=dropping A3,A7 flips this claim's verdict
 USES|claim=P6|variant=candidate_guard|axioms=none|source=measured|why=no single axiom drop flips this claim's verdict
 USES|claim=P7|variant=asis|axioms=none|source=measured|why=no single axiom drop flips this claim's verdict
-USES|claim=P8|variant=candidate_guard|axioms=none|source=measured|why=no single axiom drop flips this claim's verdict
+USES|claim=P8|variant=asis|axioms=none|source=measured|why=no single axiom drop flips this claim's verdict
 USES-GAP|missing=none|extra=none|rule=the union of the USES rows equals the set of DISCHARGED axioms -- set equality, not containment; a discharged axiom that no claim uses is MISSING from the union, and a used axiom that is not discharged is EXTRA in it
 USES-SUMMARY|claims=9|links=3|unused-discharged=0|conflicts=0|gap=no
 USES-COST|claims=9|axioms=8|cells=72|runs=9|variants-per-run=20|note=one drop run yields every claim at once, so the 72 cells cost no extra runs; restricting to the 3 discharged axioms would save runs today, but an axiom that is asserted now could start flipping a claim later and its row would silently go missing

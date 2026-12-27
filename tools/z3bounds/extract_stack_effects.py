@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
 """Executor-side stack-effect extractor for src/vm/vm.c (T2, main leg).
 
-The dispatcher is a two-hop structure, and saying so is part of the reading:
+The dispatcher is a computed-goto table, and saying so is part of the reading:
 
-    src/vm/vm.c:3161   case OP_MOV: goto L_MOV;     <- switch (ins.op) at :3160
-    src/vm/vm.c:3235   L_MOV:                       <- the body
-    src/vm/vm.c:5312   case OP_MOV: snprintf(...);  <- a DIFFERENT switch (disassembler)
+    src/vm/vm.c:3162   [OP_MOV] = &&L_MOV;          <- g_ir_body table
+    src/vm/vm.c:3233   goto *ir_body_next;          <- dispatch
+    src/vm/vm.c:3236   L_MOV:                       <- the body
+    src/vm/vm.c:5346   case OP_MOV: snprintf(...);  <- a DIFFERENT switch (disassembler)
 
 so 'grep -c "case OP_"' = 114 counts two worlds, while the executor dispatches
 67 ops.  SWITCHES| below prints both switch spans and both counts, so the next
@@ -53,13 +54,13 @@ EXPECT = {'dec': 20, 'inc': 5, 'assign_literal': 3}
 # infer 'mutex-only').  NO-SP| lines back the two block-level claims with the
 # write-set, which is the right evidence shape for an exhaustion claim.
 NAMED = {
-    'OP_DECLARE': ('limits-only', 'src/vm/vm.c:4184'),
-    'OP_HALT': ('terminates-run', 'src/vm/vm.c:4022'),
-    'OP_STOP': ('terminates-run', 'src/vm/vm.c:4019'),
-    'OP_JUMP': ('control-flow-only', 'src/vm/vm.c:3797'),
-    'OP_LOCK': ('mutex-only', 'src/vm/vm.c:4700'),
-    'OP_TRY_END': ('exception-depth-only', 'src/vm/vm.c:4436'),
-    'OP_YIELD': ('task-yield-only', 'src/vm/vm.c:4027'),
+    'OP_DECLARE': ('limits-only', 'src/vm/vm.c:4214'),
+    'OP_HALT': ('terminates-run', 'src/vm/vm.c:4045'),
+    'OP_STOP': ('terminates-run', 'src/vm/vm.c:4042'),
+    'OP_JUMP': ('control-flow-only', 'src/vm/vm.c:3798'),
+    'OP_LOCK': ('mutex-only', 'src/vm/vm.c:4730'),
+    'OP_TRY_END': ('exception-depth-only', 'src/vm/vm.c:4466'),
+    'OP_YIELD': ('task-yield-only', 'src/vm/vm.c:4050'),
 }
 BLOCK_CLAIMS = ('OP_DECLARE', 'OP_LOCK')
 
@@ -336,7 +337,7 @@ def frame_sp_report(root):
           'axiom_as_stated=0 <= frame_sp[i] < reg_cap|verdict=%s'
           % (n_ew, 'YES' if stores_sp else 'NO',
              'lower_bound_too_strong' if stores_sp else 'cannot_conclude'))
-    print('FRAME-SP-WITNESS|path=src/vm/vm.c:4104|argc=1|sp_before=0|guard_at_4073=if (t->sp + 1 < argc) return 0|'
+    print('FRAME-SP-WITNESS|path=src/vm/vm.c:4126|argc=1|sp_before=0|guard_at_4096=if (t->sp + 1 < argc) {|'
           'guard_refuses=NO(1<1 false)|after_one_pop=sp -1|frame_slot=-1|status=reachable_on_handcrafted_bytecode')
     print('FRAME-SP-LABEL|A-FRAME|was=asserted,no_site_enumerated|now=measured,write_set_enumerated|'
           'conclusion=T2_conditional_until_axiom_restated_with_lower_bound_-1')

@@ -3796,16 +3796,38 @@ static void vm_execute_thread(VmThread *t) {
 
         /* ---------- 锟斤拷锟斤拷??---------- */
         L_JUMP: vm_ir_probe((unsigned)ins.op, OP_JUMP, &&L_JUMP, t->ip - 1);
+            if (ins.r2 < 0 || ins.r2 >= t->code->count) {
+                fprintf(stderr, "[vm] jump target %d out of range at ip %d\n", ins.r2, t->ip - 1);
+                t->running = false;
+                vm->last_error = 1;
+                continue;
+            }
             t->ip = ins.r2;
             continue;
         L_JUMP_IF_FALSE: { vm_ir_probe((unsigned)ins.op, OP_JUMP_IF_FALSE, &&L_JUMP_IF_FALSE, t->ip - 1);
             int cond = !vm_truthy(&R[ins.r1]);
-            if (cond) t->ip = ins.r2;
+            if (cond) {
+                if (ins.r2 < 0 || ins.r2 >= t->code->count) {
+                    fprintf(stderr, "[vm] jump target %d out of range at ip %d\n", ins.r2, t->ip - 1);
+                    t->running = false;
+                    vm->last_error = 1;
+                    continue;
+                }
+                t->ip = ins.r2;
+            }
             continue;
         }
         L_JUMP_IF_TRUE: { vm_ir_probe((unsigned)ins.op, OP_JUMP_IF_TRUE, &&L_JUMP_IF_TRUE, t->ip - 1);
             int cond = vm_truthy(&R[ins.r1]);
-            if (cond) t->ip = ins.r2;
+            if (cond) {
+                if (ins.r2 < 0 || ins.r2 >= t->code->count) {
+                    fprintf(stderr, "[vm] jump target %d out of range at ip %d\n", ins.r2, t->ip - 1);
+                    t->running = false;
+                    vm->last_error = 1;
+                    continue;
+                }
+                t->ip = ins.r2;
+            }
             continue;
         }
 
