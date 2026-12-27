@@ -368,6 +368,101 @@ RESULT_VALUE_CASES = [
     ("dict-ok-nil", '{"ok": true, "value": nil}'),
 ]
 
+# str-format inputs.  Top-level str uses %lld for ints and %.17g for floats;
+# containers go through value_to_string (6-digit float format, depth-limited
+# expansion, 255-byte nested strings, 127-byte dict keys, 1024-byte output).
+# Set/function values are helper-vs-C only: the selfhost target route cannot
+# construct sets/ranges or function values.  Set variables are initialized in
+# str_fn_matrix.
+STR_CASES = [
+    ("nil", "nil"),
+    ("true", "true"),
+    ("false", "false"),
+    ("int-zero", "0"),
+    ("int-neg", "-42"),
+    ("int-max", "9223372036854775807"),
+    ("int-min", "-9223372036854775807 - 1"),
+    ("float-one", "1.0"),
+    ("float-01", "0.1"),
+    ("float-third", "0.3333333333333333"),
+    ("float-neg", "-2.5"),
+    ("float-negzero", "-0.0"),
+    ("float-1e15", "1e15"),
+    ("float-1e16", "1e16"),
+    ("float-1e-7", "1e-7"),
+    ("float-small", "999999.9999999"),
+    ("float-1e300", "1e300"),
+    ("str", '"abc"'),
+    ("str-utf8", '"aé"'),
+    ("str-empty", '""'),
+    ("arr-empty", "[]"),
+    ("arr-12", "[1, 2]"),
+    ("arr-float", "[0.1, 0.3333333333333333]"),
+    ("arr-bigfloat", "[1e300, 1e16, 1e15, 1e-7]"),
+    ("arr-mixed", "[nil, true, false]"),
+    ("arr-nest", "[[1], 2]"),
+    ("arr-deep", "[[[1]]]"),
+    ("arr-deep4", "[[[[1]]]]"),
+    ("dict-empty", "{}"),
+    ("dict-1", '{"a": 1}'),
+    ("dict-float", '{"a": 0.1, "b": [0.3333333333333333]}'),
+    ("dict-nil", '{"a": nil}'),
+    ("dict-intkeys", '{1: "a", 2: "b"}'),
+    ("dict-boolkeys", '{true: "t", false: "f"}'),
+    ("dict-nested", '{"k": {"n": [1.5, "z"]}}'),
+    ("dict-deep", '{"a": {"b": {"c": 1}}}'),
+    ("set-small", "set_small"),
+    ("set-empty", "set_empty"),
+    ("set-interval", "set_interval"),
+    ("set-float", "set_float"),
+    ("set-inf", "set_inf"),
+    ("set-N", "N"),
+    ("set-Z", "Z"),
+    ("set-Zplus", "Z+"),
+    ("set-Zminus", "Z-"),
+    ("set-float1", "float1"),
+    ("arr-set", "[Z[1~4]]"),
+    ("dict-set", '{"s": Z[1~4]}'),
+    ("arr-sets", "[[N], [Z[1~4]]]"),
+    ("function", "f"),
+    ("arr-function", "[f]"),
+    ("str-300", '"' + "x" * 300 + '"'),
+    ("arr-long-str", '["' + "x" * 300 + '"]'),
+    ("dict-long-val", '{"k": "' + "x" * 300 + '"}'),
+    ("dict-long-key", '{"' + "k" * 300 + '": 1}'),
+    ("arr-long-inner", '[["' + "x" * 300 + '"]]'),
+    ("arr-many", "[" + ", ".join(str(i) for i in range(1, 201)) + "]"),
+]
+
+# list inputs.  C list returns the same array object for an array argument,
+# enumerates a finite set with vm_set_to_array, and returns nil for everything
+# else; top-N arity is left to the wrapper/route cases.
+LIST_CASES = [
+    ("nil", "nil"),
+    ("true", "true"),
+    ("false", "false"),
+    ("int", "42"),
+    ("int-neg", "-7"),
+    ("float", "3.9"),
+    ("str-empty", '""'),
+    ("str", '"ab"'),
+    ("dict-empty", "{}"),
+    ("dict", '{"a": 1}'),
+    ("arr-empty", "[]"),
+    ("arr-12", "[1, 2]"),
+    ("arr-nest", "[[1], 2]"),
+    ("arr-mixed", '[nil, true, "x"]'),
+    ("arr-long", '["' + "x" * 300 + '"]'),
+    ("arr-set", "[set_small]"),
+    ("set-small", "set_small"),
+    ("set-empty", "set_empty"),
+    ("set-interval", "set_interval"),
+    ("set-float", "set_float"),
+    ("set-inf", "set_inf"),
+    ("set-N", "N"),
+    ("set-Z", "Z"),
+]
+
 # join inputs.  C reads top-N stack arguments: if the last is a string and
 # there is a previous argument, the last is the separator and the previous
 # is the array; otherwise the last is the array and the separator is empty.
@@ -728,6 +823,39 @@ say "J11|" + str(join([1, 2], 5) == "")
 say "J12|" + str(join([1], "-", ["x", "y"], "--") == "x--y")
 say "J13|" + str(len(join(["''' + "x" * 300 + '''"])) == 255)
 say "J14|" + str(len(join(["''' + "x" * 300 + '''", "b"], ",")) == 257)
+say "ST1|" + str(str(nil) == "nil")
+say "ST2|" + str(str(true) == "true")
+say "ST3|" + str(str(false) == "false")
+say "ST4|" + str(str(0) == "0")
+say "ST5|" + str(str(-42) == "-42")
+say "ST6|" + str(str(0.1) == "0.10000000000000001")
+say "ST7|" + str(str([0.1]) == "[0.1]")
+say "ST8|" + str(str([0.3333333333333333]) == "[0.333333]")
+say "ST9|" + str(str([1, 2]) == "[1, 2]")
+say "ST10|" + str(str([[1], 2]) == "[[1], 2]")
+say "ST11|" + str(str([[[1]]]) == "[[[]]]")
+say "ST12|" + str(str({"a": [0.1, nil]}) == "{a: [0.1, nil]}")
+say "ST13|" + str(str("abc") == "abc")
+say "ST14|" + str(str(1, 2) == "2")
+say "ST15|" + str(str([1, 2], 9) == "9")
+say "ST16|" + str(len(str("xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx")) == 300)
+say "ST17|" + str(len(str(["xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"])) == 257)
+say "ST18|" + str(str(1.0) == "1")
+say "ST19|" + str(str(0.0) == "0")
+say "ST20|" + str(str({1: "a", 2: "b"}) == "{1: a, 2: b}")
+say "LT1|" + str(len(list([1, 2])) == 2)
+say "LT2|" + str(list([1, 2])[1] == 2)
+say "LT3|" + str(len(list([])) == 0)
+a = [1, 2]
+b = list(a)
+b[0] = 9
+say "LT4|" + str(a[0] == 9)
+say "LT5|" + str(list(5) == nil)
+say "LT6|" + str(list("ab") == nil)
+say "LT7|" + str(list({"a": 1}) == nil)
+say "LT8|" + str(list(nil) == nil)
+say "LT9|" + str(list([1, 2], 7) == nil)
+say "LT10|" + str(list(7, [3, 4])[1] == 4)
 '''
 
 ROUTE_EXPECTED = [
@@ -772,6 +900,33 @@ ROUTE_EXPECTED = [
     "J1|true", "J2|true", "J3|true", "J4|true", "J5|true",
     "J6|true", "J7|true", "J8|true", "J9|true", "J10|true",
     "J11|true", "J12|true", "J13|true", "J14|true",
+    "ST1|true", "ST2|true", "ST3|true", "ST4|true", "ST5|true",
+    "ST6|true", "ST7|true", "ST8|true", "ST9|true", "ST10|true",
+    "ST11|true", "ST12|true", "ST13|true", "ST14|true", "ST15|true",
+    "ST16|true", "ST17|true", "ST18|true", "ST19|true", "ST20|true",
+    "LT1|true", "LT2|true", "LT3|true", "LT4|true", "LT5|true",
+    "LT6|true", "LT7|true", "LT8|true", "LT9|true", "LT10|true",
+]
+
+# C-only public str/list coverage for values the selfhost target route cannot
+# construct (set/range literals and functions).  Not a paired route: only the C
+# front runs it, against the new script implementation of the same public names.
+SET_ROUTE_PROGRAM = r"""
+s = 1, 2, 3
+say "SR1|" + str(str(s) == "set(3)")
+say "SR2|" + str(str(N) == "set(N)")
+say "SR3|" + str(str([Z[1~4]]) == "[set(Z interval)]")
+say "SR4|" + str(str({"s": Z[1~4]}) == "{s: set(Z interval)}")
+say "SR5|" + str(len(list(Z[1~4])) == 4)
+say "SR6|" + str(list(Z[1~4])[3] == 4)
+say "SR7|" + str(len(list(Z[5~4])) == 0)
+say "SR8|" + str(list(Z) == nil)
+say "SR9|" + str(str(Z[1~4]) == "set(Z interval)")
+"""
+
+SET_ROUTE_EXPECTED = [
+    "SR1|true", "SR2|true", "SR3|true", "SR4|true", "SR5|true",
+    "SR6|true", "SR7|true", "SR8|true", "SR9|true",
 ]
 
 BANNER = re.compile(r"^\[(mod|infiverse|verse_dist)")
@@ -1170,6 +1325,83 @@ arr_set_float = [set_float]
     return rows, rc, parse_errors(got)
 
 
+_SET_TEST_INIT = """
+f = () -> 42
+set_small = 1, 2, 3
+set_empty = Z[5~4]
+set_interval = Z[1~4]
+set_float = 1.5, 2.5
+set_inf = Z
+"""
+
+
+def str_fn_matrix(str_impl_body, vts_body, workdir, interp):
+    """Compare the script str helper with C str, including sets/functions."""
+    rows = {}
+    lines = []
+    for label, expr in STR_CASES:
+        lines.extend([
+            "try {",
+            "    c = str(%s)" % expr,
+            "} catch (e) {",
+            '    c = "E:" + str(e)',
+            "}",
+            "try {",
+            "    s = script_str_impl(%s)" % expr,
+            "} catch (e) {",
+            '    s = "E:" + str(e)',
+            "}",
+            "cs = str(c)",
+            "ss = str(s)",
+            'same = "NE"',
+            'if cs == ss { same = "EQ" }',
+        ])
+        if label == "arr-many":
+            # The expanded value is wider than the interpreter's 1 KiB say
+            # line, so compare full strings first and print only their lengths.
+            lines.append('say "STRFMT|%s|" + str(len(cs)) + "|" + str(len(ss)) + "|" + same' % label)
+        else:
+            lines.append('say "STRFMT|%s|" + cs + "|" + ss + "|" + same' % label)
+    prog = str_impl_body + "\n" + vts_body + "\n" + _SET_TEST_INIT + "\n".join(lines)
+    got, rc = run_program(interp, prog, workdir)
+    for line in got:
+        parts = line.split("|")
+        if len(parts) == 5 and parts[0] == "STRFMT":
+            rows[parts[1]] = (parts[2], parts[3], parts[4])
+    return rows, rc, parse_errors(got)
+
+
+def list_fn_matrix(list_body, workdir, interp):
+    """Compare the script list helper with C list, including finite sets."""
+    rows = {}
+    lines = []
+    for label, expr in LIST_CASES:
+        lines.extend([
+            "try {",
+            "    c = list(%s)" % expr,
+            "} catch (e) {",
+            '    c = "E:" + str(e)',
+            "}",
+            "try {",
+            "    s = script_list_impl(%s)" % expr,
+            "} catch (e) {",
+            '    s = "E:" + str(e)',
+            "}",
+            "cs = str(c)",
+            "ss = str(s)",
+            'same = "NE"',
+            'if cs == ss { same = "EQ" }',
+            'say "LIST|%s|" + cs + "|" + ss + "|" + same' % label,
+        ])
+    prog = list_body + "\n" + _SET_TEST_INIT + "\n".join(lines)
+    got, rc = run_program(interp, prog, workdir)
+    for line in got:
+        parts = line.split("|")
+        if len(parts) == 5 and parts[0] == "LIST":
+            rows[parts[1]] = (parts[2], parts[3], parts[4])
+    return rows, rc, parse_errors(got)
+
+
 def bitwise_fn_matrix(shared_body, and_body, or_body, xor_body, not_body,
                       shl_body, shr_body, workdir, interp):
     """Compare the bitwise script helpers with their C builtins, including
@@ -1415,6 +1647,13 @@ def main():
     for old in ("dec_join_float_impl", "dec_join_vts_impl",
                 "dec_join_array_impl", "dec_join_impl"):
         join_body = rename(join_body, old, "script_" + old[4:])
+    str_vts_body = rename(slice_func(eval_src, "dec_vts_impl"),
+                          "dec_vts_impl", "script_vts_impl")
+    str_impl_body = rename(slice_func(eval_src, "dec_str_impl"),
+                           "dec_str_impl", "script_str_impl")
+    str_impl_body = rename(str_impl_body, "dec_vts_impl", "script_vts_impl")
+    list_body = rename(slice_func(eval_src, "dec_list_impl"),
+                       "dec_list_impl", "script_list_impl")
 
     with tempfile.TemporaryDirectory() as tmp:
         # 1) as written -- does the engine load it at all?
@@ -1462,6 +1701,19 @@ def main():
 
         # 3b7) join: helper vs C builtin, same VM
         jrows, jrc, jerr = join_fn_matrix(join_body, tmp, args.interp)
+
+        # 3b8) str/list: helper vs C builtin, same VM (sets/functions included)
+        strrows, strrc, strerr = str_fn_matrix(
+            str_impl_body, str_vts_body, tmp, args.interp)
+        listrows, listrc, listerr = list_fn_matrix(
+            list_body, tmp, args.interp)
+
+        # 3b9) C-only public str/list on set/range values: the selfhost target
+        # route cannot construct these values, so this pins the C-front route.
+        set_route, set_route_rc = run_program(
+            args.interp, SET_ROUTE_PROGRAM, tmp, filename="set_route_probe.im")
+        set_route_ok = (set_route_rc == 0
+                        and set_route == SET_ROUTE_EXPECTED)
 
         # 3c) entity_get/entity_set dict path: helper vs C builtin, same VM
         erows, erc, eerr = entity_matrix(
@@ -1606,6 +1858,32 @@ def main():
         print("    %-12s C=%r S=%r" % (k, cells[k][0], cells[k][1]))
     if jerr:
         print("    join probe errors: %s" % jerr[0])
+    strverdicts = {}
+    cells = strrows or {}
+    differ = [k for k, v in cells.items() if v[2] != "EQ"]
+    eq = len(cells) - len(differ)
+    strverdicts["STRFMT"] = "differs" if differ else ("agrees" if cells else "no-cells")
+    print("helper-vs-C %-4s                  : cases=%d equal=%d differ=%d  %s"
+          % ("STRFMT", len(cells), eq, len(differ), strverdicts["STRFMT"]))
+    for k in differ:
+        print("    %-12s C=%r S=%r" % (k, cells[k][0], cells[k][1]))
+    if strerr:
+        print("    str-format probe errors: %s" % strerr[0])
+    listverdicts = {}
+    cells = listrows or {}
+    differ = [k for k, v in cells.items() if v[2] != "EQ"]
+    eq = len(cells) - len(differ)
+    listverdicts["LIST"] = "differs" if differ else ("agrees" if cells else "no-cells")
+    print("helper-vs-C %-4s                  : cases=%d equal=%d differ=%d  %s"
+          % ("LIST", len(cells), eq, len(differ), listverdicts["LIST"]))
+    for k in differ:
+        print("    %-12s C=%r S=%r" % (k, cells[k][0], cells[k][1]))
+    if listerr:
+        print("    list probe errors: %s" % listerr[0])
+    print("set-value route C-only                 : cases=%d  %s"
+          % (len(SET_ROUTE_EXPECTED), "agrees" if set_route_ok else "differs"))
+    if not set_route_ok:
+        print("    set rc=%s lines=%r" % (set_route_rc, set_route))
     print("selfhost route C vs eval.im            : cases=%d  %s"
           % (len(ROUTE_EXPECTED), "agrees" if route_ok else "differs"))
     if not route_ok:
@@ -1642,7 +1920,7 @@ def main():
           "ord=%s keys=%s has=%s len=%s count=%s size=%s "
           "bit_and=%s bit_or=%s bit_xor=%s bit_not=%s shl=%s shr=%s "
           "sum=%s ok=%s err=%s is_ok=%s result_value=%s "
-          "join=%s "
+          "join=%s strfmt=%s list=%s set_route=%s "
           "entity_dict_get=%s entity_dict_set=%s entity_route=%s entity_native=%s"
           % (args.ref, "yes" if loadable else "no", verdicts.get("STR"), verdicts.get("BOOL"),
              sverdicts.get("TRIM"), sverdicts.get("UPPER"), sverdicts.get("LOWER"),
@@ -1659,6 +1937,8 @@ def main():
              slverdicts.get("SUM"), slverdicts.get("OK"),
              slverdicts.get("ERR"), slverdicts.get("ISOK"), slverdicts.get("RV"),
              jverdicts.get("JOIN"),
+             strverdicts.get("STRFMT"), listverdicts.get("LIST"),
+             "agrees" if set_route_ok else "differs",
              everdicts.get("EGET"), everdicts.get("ESET"),
              "agrees" if ent_route_ok else "differs",
              "agrees" if ent_native_ok else "differs"))
@@ -1678,15 +1958,20 @@ def main():
     print("  (non-numeric element, numeric_overflow) are not on the target route because")
     print("  the selfhost target has no try/catch, and result route cases pin top-N arity")
     print("  on arrays/dicts/scalars rather than testing unconstructible sets/ranges.")
-    print("  sum's set path still calls host list(v): `list` was not migrated, because")
-    print("  `for x in set` is not usable (C lowers for-in to len + index; set indexing is nil).")
+    print("  sum's set path still calls host list(v): list is now migrated through set_items,")
+    print("  but sum keeps that host dependency (not a same-name indirect call by the classifier).")
     print("  join set cases are helper-vs-C only (the selfhost target cannot construct sets).")
     print("  C join pops its array before value_to_string enumerates a finite set and can")
     print("  therefore lose an inline array literal under GC; matrix cases with sets use")
     print("  named arrays.  Zero-argument join returns without pushing in C and is unpinned.")
-    print("  `list` and `str` remain unmigrated: list needs a non-same-name set enumerator,")
-    print("  and str's top-level floats use %.17g while nested containers need value_to_string's")
-    print("  set/type layering; calling host str from a str helper would make it same-name indirect.")
+    print("  list/str are now backed by new low-level C primitives (set_items, set_repr,")
+    print("  fmt_int, fmt_float17, fmt_float6, value_kind); their helpers never call the")
+    print("  same-name C builtin.  The STRFMT/LIST matrices compare helper vs C on set and")
+    print("  function values, which the selfhost target route cannot construct (set/range")
+    print("  literals and lambdas do not materialize there); set_route is C-front only and")
+    print("  pins the public str/list results on sets.  Zero-argument str/list is unpinned.")
+    print("  The selfhost target parser loses the sign of a -0.0 literal; STRFMT covers -0.0")
+    print("  under the C front, while the paired route does not pin negative zero.")
     return 0
 
 

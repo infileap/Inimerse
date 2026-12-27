@@ -358,7 +358,6 @@ func eval_stmt(s, env) {
         # 展开阶段已处理,此处忽略
     }
 }
-
 # ---------- 内置函数(映射到宿主内置) ----------
 func call_builtin(name, args) {
     if name == "args" { return args() }
@@ -375,7 +374,8 @@ func call_builtin(name, args) {
     if name == "len" { return dec_len_args(args) }
     if name == "count" { return dec_count_args(args) }
     if name == "size" { return dec_size_args(args) }
-    if name == "str" { return to_str(args[0]) }
+    if name == "str" { return dec_str_args(args) }
+    if name == "list" { return dec_list_args(args) }
     if name == "push" {
         push(args[0], args[1])
         return nil
@@ -1137,4 +1137,105 @@ func dec_join_impl(args) {
     }
     if arr.type != "array" { return "" }
     return dec_join_array_impl(arr, sep)
+}
+
+# ---------- 第②步: 纯逻辑内建(list/str 的脚本实现) ----------
+# 底层能力由宿主内建提供, 名字均与公开内建不同:
+#   set_items(v)   -> set 的枚举数组 (等价 C list 的 set 分支; 无限/不可枚举 -> nil)
+#   set_repr(v)    -> 仅 set 的 value_to_string 叶子渲染 (非 set -> nil)
+#   fmt_int(v)     -> 仅 int 的 %lld
+#   fmt_float17(v) -> 仅 float 的 %.17g (C 顶层 str 使用)
+#   fmt_float6(v)  -> 仅 float 的 value_to_string/vts_double 容器格式
+# 这样 list/str 的公开名字在 .im helper 中不出现同名 C 调用.
+func dec_list_impl(v) {
+    if v.type == "array" { return v }
+    if v.type == "set" { return set_items(v) }
+    return nil
+}
+
+func dec_list_args(args) {
+    n = len(args)
+    if n < 1 { return nil }
+    return dec_list_impl(args[n - 1])
+}
+
+func dec_vts_impl(v, bufsz, depth) {
+    if v == nil { return "nil" }
+    tp = value_kind(v)
+    if tp == "string" {
+        if len(v) > bufsz - 1 { return substr(v, 0, bufsz - 1) }
+        return v
+    }
+    if tp == "int" { return fmt_int(v) }
+    if tp == "float" { return fmt_float6(v) }
+    if tp == "bool" {
+        if v { return "true" }
+        return "false"
+    }
+    if tp == "set" { return set_repr(v) }
+    if tp == "array" {
+        s = "["
+        if depth < 2 {
+            i = 0
+            while i < len(v) {
+                tmp = dec_vts_impl(v[i], 256, depth + 1)
+                need = len(tmp) + 1
+                if i > 0 { need = need + 2 }
+                if len(s) + need < bufsz {
+                    if i > 0 { s = s + ", " }
+                    s = s + tmp
+                } else {
+                    break
+                }
+                i = i + 1
+            }
+        }
+        return s + "]"
+    }
+    if tp == "dict" {
+        s = "{"
+        if depth < 2 {
+            ks = keys(v)
+            i = 0
+            while i < len(ks) {
+                k = ks[i]
+                kk = dec_vts_impl(k, 128, depth + 1)
+                vv = dec_vts_impl(entity_get(v, k), 256, depth + 1)
+                need = len(kk) + 2 + len(vv) + 1
+                if i > 0 { need = need + 2 }
+                if len(s) + need < bufsz {
+                    if i > 0 { s = s + ", " }
+                    s = s + kk + ": " + vv
+                } else {
+                    break
+                }
+                i = i + 1
+            }
+        }
+        return s + "}"
+    }
+    if tp == "function" { return "<function>" }
+    return "<unknown>"
+}
+
+func dec_str_impl(v) {
+    if v == nil { return "nil" }
+    tp = value_kind(v)
+    if tp == "string" { return v }
+    if tp == "int" { return fmt_int(v) }
+    if tp == "float" { return fmt_float17(v) }
+    if tp == "bool" {
+        if v { return "true" }
+        return "false"
+    }
+    if tp == "set" { return set_repr(v) }
+    if tp == "array" or tp == "dict" { return dec_vts_impl(v, 1024, 0) }
+    if tp == "function" { return "<function>" }
+    return "<unknown>"
+}
+
+func dec_str_args(args) {
+    n = len(args)
+    if n < 1 { return nil }
+    return dec_str_impl(args[n - 1])
 }

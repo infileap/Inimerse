@@ -1071,7 +1071,7 @@ unsigned long timeout_ms = 0;
         if (g_lim_time > 0) vm->limit_time = g_lim_time;
         vm->safe_mode = safe_mode;
         if (g_gc_on) { vm->gc_enabled =1; if (vm->gc_threshold <=0) vm->gc_threshold =2.0 *1024.0 *1024.0; }
-        runtime_register_builtins(vm);
+        runtime_register_builtins(vm); vm_register_extra_builtins(vm);
         register_core_modules(vm);
         if (load_mods) register_world_modules(vm);
         vm->load_embedded_mods = load_embedded_mods_impl;
@@ -1100,7 +1100,7 @@ unsigned long timeout_ms = 0;
     if (g_lim_time > 0) vm->limit_time = g_lim_time;
     vm->safe_mode = safe_mode;
     if (timeout_set) vm->exec_timeout_ms = timeout_ms;  /* 0 = unlimited */
-    runtime_register_builtins(vm);
+    runtime_register_builtins(vm); vm_register_extra_builtins(vm);
     register_core_modules(vm);
     if (load_mods) register_world_modules(vm);
     if (load_mods) mod_load_all(vm, "mods");
