@@ -803,7 +803,7 @@ func compile_stmt(ctx, s) {
         }
         return
     }
-    if t == "continue" {
+    if t == "continue" {  # jump past the increment, then return
         pos = len(ctx["code"])
         emit(ctx, OP_JUMP, pos, 0, 0)
         if len(g_conts) > 0 {
