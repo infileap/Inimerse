@@ -1217,14 +1217,8 @@ func render_artifact(d) {
 # 指令每条 4 个 int32，函数段递归后再跟 argc 与名字（len 含 NUL），线程段同形，
 # try 表与全局名表各是一个计数。引擎的读侧 bytecode_read_file 只认这个顺序；
 # dec-artifact v1 是文本格式，引擎没有它的装载器，所以那条路走不到执行。
-# 浮点池还没有语言侧原语（要 double 的位模式），暂时不产：有浮点就说清楚并停。
-
-func any_floats(d) {
-    if len(d["floats"]) > 0 { return true }
-    for f in d["funcs"] { if any_floats(f) { return true } }
-    for th in d["threads"] { if any_floats(th) { return true } }
-    return false
-}
+# 浮点池由宿主低位内建 float_bits 给出 double 的 IEEE-754 位模式，再按小端
+# 逐字节写出（见 push_segment）；C 写侧的 fwrite(double) 在本机小端上同序。
 
 func le_byte(v, k) {
     return bit_and(shr(v, k * 8), 255)
@@ -1255,7 +1249,17 @@ func push_segment(out, d) {
         push_nt_str(out, d["strings"][i])
         i = i + 1
     }
-    push_le32(out, 0)
+    push_le32(out, len(d["floats"]))
+    i = 0
+    while i < len(d["floats"]) {
+        bits = float_bits(d["floats"][i])
+        j = 0
+        while j < 8 {
+            push(out, le_byte(bits, j))
+            j = j + 1
+        }
+        i = i + 1
+    }
     i = 0
     while i < len(d["code"]) {
         ins = d["code"][i]
@@ -1351,10 +1355,6 @@ if clargs[0] == "--emit-inimbc" {
     g_tgt_dir = dir_of(clargs[1])
     stmts_i = parse_file(clargs[1])
     d_i = compile_program(stmts_i)
-    if any_floats(d_i) {
-        say "浮点池未实现: INIMBC 的 double 编码还没有语言侧原语"
-        stop all
-    }
     bytes_i = render_inimbc(d_i)
     n_i = write_bytes(clargs[2], bytes_i)
     say "emitted-inimbc " + clargs[2] + " " + str(n_i) + " bytes"

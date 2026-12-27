@@ -6029,6 +6029,21 @@ static int extra_builtin_value_kind(VM *vm) {
     return 1;
 }
 
+/* Raw IEEE-754 bit pattern of a float value, as a signed 64-bit integer.
+ * The selfhost INIMBC writer needs this to serialise the float pool: it has
+ * `bit_and`/`shr` but no way to reinterpret a double as bits without a host
+ * primitive.  Non-float values (including int) yield nil. */
+static int extra_builtin_float_bits(VM *vm) {
+    if (vm_cur_sp(vm) < 0) return 0;
+    Value v = vm_cur_stack(vm)[vm_cur_sp(vm)];
+    if (v.type != VAL_FLOAT) { pop(vm); push_nil(vm); return 1; }
+    union { double d; long long i; } u;
+    u.d = v.fval;
+    pop(vm);
+    push_int(vm, u.i);
+    return 1;
+}
+
 void vm_register_extra_builtins(VM *vm) {
     vm_register_builtin(vm, "set_items", extra_builtin_set_items);
     vm_register_builtin(vm, "set_repr", extra_builtin_set_repr);
@@ -6036,4 +6051,5 @@ void vm_register_extra_builtins(VM *vm) {
     vm_register_builtin(vm, "fmt_float17", extra_builtin_fmt_float17);
     vm_register_builtin(vm, "fmt_float6", extra_builtin_fmt_float6);
     vm_register_builtin(vm, "value_kind", extra_builtin_value_kind);
+    vm_register_builtin(vm, "float_bits", extra_builtin_float_bits);
 }
