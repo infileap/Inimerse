@@ -368,6 +368,56 @@ RESULT_VALUE_CASES = [
     ("dict-ok-nil", '{"ok": true, "value": nil}'),
 ]
 
+# join inputs.  C reads top-N stack arguments: if the last is a string and
+# there is a previous argument, the last is the separator and the previous
+# is the array; otherwise the last is the array and the separator is empty.
+# Each element is formatted by value_to_string into a 256-byte buffer
+# (strings truncate to 255 bytes) and then concatenated; the current runtime
+# has no total output cap.  Set-bearing arrays are named variables because C
+# join pops its array before value_to_string enumerates a finite set, which
+# can trigger GC and make an inline literal disappear.  Zero-argument join
+# returns without pushing in C and is left unpinned.
+JOIN_CASES = [
+    ("empty", "[]"),
+    ("empty-sep", '[], "-"'),
+    ("arr-str-sep", '["a", "b"], "-"'),
+    ("arr-int-sep", '[1, 2, 3], ", "'),
+    ("arr-float-sep", '[1.5, 0.1, 1 / 3], ","'),
+    ("arr-mixed-sep", '[nil, true, false], "; "'),
+    ("arr-nested-sep", '[[1, 2], [3]], ","'),
+    ("arr-dict-sep", '[{"a": 1, "b": "x"}], ";"'),
+    ("dict-strkeys", '[{"1": "a", "2": "b"}], ","'),
+    ("dict-intkeys", '[{1: "a", 2: "b"}], ","'),
+    ("set-interval", 'arr_set_interval, ","'),
+    ("set-mixed", 'arr_set_mixed, ","'),
+    ("set-name", 'arr_set_name, ","'),
+    ("set-empty", 'arr_set_empty, ","'),
+    ("set-inf", 'arr_set_inf, ","'),
+    ("set-float", 'arr_set_float, ","'),
+    ("long-str", '["' + "x" * 300 + '"]'),
+    ("long-str-two", '["' + "x" * 300 + '", "b"]'),
+    ("array-many", '[1, 2, 3, 4, 5, 6, 7, 8, 9, 10], ", "'),
+    ("nested-long", '[["' + "x" * 300 + '"], "z"], ","'),
+    ("depth-three", '[[[[1]]]], ","'),
+    ("floats-huge", '[1e16, 1e15 + 0.5, 1e20, -1e20], ","'),
+    ("floats-small", '[1e-7, 0.0000005, 0.9999999, -0.9999999, 999999.9999999], ","'),
+    ("floats-17g", '[0.1, 0.3333333333333333], ","'),
+    ("extra-args", '[1, 2], "-", ["x", "y"], "--"'),
+    ("extra-nonstring", '[1], "-", "extra"'),
+    ("nonstring-sep", '[1, 2], "-", 7'),
+    ("nonarray", '"abc", ","'),
+    ("empty-str", '[""], ","'),
+    ("empty-join-sep", '["a"], ""'),
+    ("neg-floats", '[-1, -2.5, -0.4, 0.0], ","'),
+    ("dict-longvals", '[{"key": "' + "y" * 200 + '", "b": "' + "z" * 200 + '"}], ";"'),
+    ("dict-longkey", '[{"' + "k" * 150 + '": 1}], ";"'),
+    ("bool-keys", '[{true: "t", false: "f"}], ","'),
+    ("dict-multi", '[{"a": 1}, {"b": 2}], "--"'),
+    ("sep-multi", '["a", "b", "c"], "--"'),
+    ("nil-sep", '["a"], nil'),
+    ("nil-extra", '[1], "-", nil'),
+]
+
 # Bitwise inputs.  C integers are 64-bit signed; shifts are exact only while
 # the result fits, shl refuses negative/overflowing shifts, shr saturates at
 # width 64, and bit_not is ~x (with -1-... ranges).  Case labels are repeated
@@ -664,6 +714,20 @@ say "RV5|" + str(result_value({"ok": 1, "value": 9}) == nil)
 say "RV6|" + str(result_value({"value": 9}) == nil)
 say "RV7|" + str(result_value({"ok": true}) == nil)
 say "RV8|" + str(result_value(ok(1), ok(9)) == 9)
+say "J1|" + str(join(["a", "b"]) == "ab")
+say "J2|" + str(join(["a", "b"], "-") == "a-b")
+say "J3|" + str(join([], "-") == "")
+say "J4|" + str(join("abc", ",") == "")
+say "J5|" + str(join([1, 2, 3], ",") == "1,2,3")
+say "J6|" + str(join([nil, true, false], ";") == "nil;true;false")
+say "J7|" + str(join([1.5, 0.1], ",") == "1.5,0.1")
+say "J8|" + str(join([[1, 2], [3]], "/") == "[1, 2]/[3]")
+say "J9|" + str(join([{"a": 1, "b": "x"}], ";") == "{a: 1, b: x}")
+say "J10|" + str(join([0.0000005, 0.9999999], ",") == "0.000001,1")
+say "J11|" + str(join([1, 2], 5) == "")
+say "J12|" + str(join([1], "-", ["x", "y"], "--") == "x--y")
+say "J13|" + str(len(join(["''' + "x" * 300 + '''"])) == 255)
+say "J14|" + str(len(join(["''' + "x" * 300 + '''", "b"], ",")) == 257)
 '''
 
 ROUTE_EXPECTED = [
@@ -705,6 +769,9 @@ ROUTE_EXPECTED = [
     "IO1|true|true", "IO2|true|true|true", "IO3|true|true|true",
     "RV1|true", "RV2|true", "RV3|true", "RV4|true",
     "RV5|true", "RV6|true", "RV7|true", "RV8|true",
+    "J1|true", "J2|true", "J3|true", "J4|true", "J5|true",
+    "J6|true", "J7|true", "J8|true", "J9|true", "J10|true",
+    "J11|true", "J12|true", "J13|true", "J14|true",
 ]
 
 BANNER = re.compile(r"^\[(mod|infiverse|verse_dist)")
@@ -1068,6 +1135,41 @@ set_inf = Z
     return rows, rc, parse_errors(got)
 
 
+def join_fn_matrix(join_body, workdir, interp):
+    """Compare the script join helper with C join on the same arguments."""
+    rows = {}
+    lines = []
+    for label, args in JOIN_CASES:
+        lines.extend([
+            "c = join(%s)" % args,
+            "s = script_join_impl([%s])" % args,
+            'cs = str(c) + ":" + c.type',
+            'ss = str(s) + ":" + s.type',
+            'same = "NE"',
+            'if cs == ss { same = "EQ" }',
+            'say "JOIN|%s|" + cs + "|" + ss + "|" + same' % label,
+        ])
+    prog = join_body + """
+set_small = 1, 2, 3
+set_empty = Z[5~4]
+set_interval = Z[1~4]
+set_float = 1.5, 2.5
+set_inf = Z
+arr_set_interval = [Z[1~4]]
+arr_set_mixed = [1, 2, Z[7~9]]
+arr_set_name = [set_small]
+arr_set_empty = [Z[5~4]]
+arr_set_inf = [Z]
+arr_set_float = [set_float]
+""" + "\n".join(lines)
+    got, rc = run_program(interp, prog, workdir)
+    for line in got:
+        parts = line.split("|")
+        if len(parts) == 5 and parts[0] == "JOIN":
+            rows[parts[1]] = (parts[2], parts[3], parts[4])
+    return rows, rc, parse_errors(got)
+
+
 def bitwise_fn_matrix(shared_body, and_body, or_body, xor_body, not_body,
                       shl_body, shr_body, workdir, interp):
     """Compare the bitwise script helpers with their C builtins, including
@@ -1306,6 +1408,13 @@ def main():
                         "dec_is_ok_impl", "script_is_ok_impl")
     result_value_body = rename(slice_func(eval_src, "dec_result_value_impl"),
                                "dec_result_value_impl", "script_result_value_impl")
+    join_body = "\n".join(
+        slice_func(eval_src, n) for n in
+        ("dec_join_float_impl", "dec_join_vts_impl",
+         "dec_join_array_impl", "dec_join_impl"))
+    for old in ("dec_join_float_impl", "dec_join_vts_impl",
+                "dec_join_array_impl", "dec_join_impl"):
+        join_body = rename(join_body, old, "script_" + old[4:])
 
     with tempfile.TemporaryDirectory() as tmp:
         # 1) as written -- does the engine load it at all?
@@ -1350,6 +1459,9 @@ def main():
         slrows, slrc, slerr = sum_result_matrix(
             sum_body, ok_body, err_body, is_ok_body, result_value_body,
             tmp, args.interp)
+
+        # 3b7) join: helper vs C builtin, same VM
+        jrows, jrc, jerr = join_fn_matrix(join_body, tmp, args.interp)
 
         # 3c) entity_get/entity_set dict path: helper vs C builtin, same VM
         erows, erc, eerr = entity_matrix(
@@ -1483,6 +1595,17 @@ def main():
             print("    %-12s C=%r S=%r" % (k, cells[k][0], cells[k][1]))
     if slerr:
         print("    sum/result probe errors: %s" % slerr[0])
+    jverdicts = {}
+    cells = jrows or {}
+    differ = [k for k, v in cells.items() if v[2] != "EQ"]
+    eq = len(cells) - len(differ)
+    jverdicts["JOIN"] = "differs" if differ else ("agrees" if cells else "no-cells")
+    print("helper-vs-C %-4s                  : cases=%d equal=%d differ=%d  %s"
+          % ("JOIN", len(cells), eq, len(differ), jverdicts["JOIN"]))
+    for k in differ:
+        print("    %-12s C=%r S=%r" % (k, cells[k][0], cells[k][1]))
+    if jerr:
+        print("    join probe errors: %s" % jerr[0])
     print("selfhost route C vs eval.im            : cases=%d  %s"
           % (len(ROUTE_EXPECTED), "agrees" if route_ok else "differs"))
     if not route_ok:
@@ -1519,6 +1642,7 @@ def main():
           "ord=%s keys=%s has=%s len=%s count=%s size=%s "
           "bit_and=%s bit_or=%s bit_xor=%s bit_not=%s shl=%s shr=%s "
           "sum=%s ok=%s err=%s is_ok=%s result_value=%s "
+          "join=%s "
           "entity_dict_get=%s entity_dict_set=%s entity_route=%s entity_native=%s"
           % (args.ref, "yes" if loadable else "no", verdicts.get("STR"), verdicts.get("BOOL"),
              sverdicts.get("TRIM"), sverdicts.get("UPPER"), sverdicts.get("LOWER"),
@@ -1534,6 +1658,7 @@ def main():
              bverdicts.get("SHL"), bverdicts.get("SHR"),
              slverdicts.get("SUM"), slverdicts.get("OK"),
              slverdicts.get("ERR"), slverdicts.get("ISOK"), slverdicts.get("RV"),
+             jverdicts.get("JOIN"),
              everdicts.get("EGET"), everdicts.get("ESET"),
              "agrees" if ent_route_ok else "differs",
              "agrees" if ent_native_ok else "differs"))
@@ -1555,6 +1680,13 @@ def main():
     print("  on arrays/dicts/scalars rather than testing unconstructible sets/ranges.")
     print("  sum's set path still calls host list(v): `list` was not migrated, because")
     print("  `for x in set` is not usable (C lowers for-in to len + index; set indexing is nil).")
+    print("  join set cases are helper-vs-C only (the selfhost target cannot construct sets).")
+    print("  C join pops its array before value_to_string enumerates a finite set and can")
+    print("  therefore lose an inline array literal under GC; matrix cases with sets use")
+    print("  named arrays.  Zero-argument join returns without pushing in C and is unpinned.")
+    print("  `list` and `str` remain unmigrated: list needs a non-same-name set enumerator,")
+    print("  and str's top-level floats use %.17g while nested containers need value_to_string's")
+    print("  set/type layering; calling host str from a str helper would make it same-name indirect.")
     return 0
 
 
