@@ -1286,13 +1286,17 @@ func compile_case(ctx, s) {
     has_def = 0
     def_body = []
     for b in s["b"] {
-        if b["d"] == 1 {
+        if b["d"] == 1 and b["g"] == 0 {
             has_def = 1
             def_body = b["body"]
         } else {
             wins = []
             gbind = ""
-            if b["g"] != 0 and len(b["p"]) == 1 and b["p"][0]["t"] == "ident" {
+            if b["d"] == 1 {
+                jw = len(ctx["code"])
+                emit(ctx, OP_JUMP, 0, 0, 0)
+                push(wins, jw)
+            } elif b["g"] != 0 and len(b["p"]) == 1 and b["p"][0]["t"] == "ident" {
                 gbind = b["p"][0]["v"]
                 jw = len(ctx["code"])
                 emit(ctx, OP_JUMP, 0, 0, 0)
