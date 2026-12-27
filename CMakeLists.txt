@@ -2840,3 +2840,15 @@ set_tests_properties(bind_rejects_non_set_runtime PROPERTIES WORKING_DIRECTORY $
 add_test(NAME bind_rejects_non_set_rc_runtime
          COMMAND ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/gated_run.py --shape "type_mismatch" --exit 1 -- $<TARGET_FILE:inimerse> ${CMAKE_SOURCE_DIR}/vtest/bind_rejects_non_set_rc_v06.im)
 set_tests_properties(bind_rejects_non_set_rc_runtime PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR} TIMEOUT 15 LABELS "language;types;collection")
+
+# `import "lib/math.im" as m` compiled its namespace binding and resolved
+# `m.PI` / `m.square(5)`, then aborted on exit with `free(): invalid pointer`
+# (rc=134): compiler_free walked ns_visible up to its capacity instead of its
+# populated count, freeing uninitialised slots.  The fixture is under
+# vtest/import_as_ns/ because the imported library must sit beside the main
+# script; declare both files together so the module path stays relative.
+add_test(NAME import_as_namespace_runtime
+         COMMAND ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/gated_run.py
+                 --shape "3.14159" --shape "25" --exit 0 --
+                 $<TARGET_FILE:inimerse> --no-mods ${CMAKE_SOURCE_DIR}/vtest/import_as_ns/main.im)
+set_tests_properties(import_as_namespace_runtime PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR} TIMEOUT 15 LABELS "language;modules")

@@ -2978,7 +2978,7 @@ void compiler_free(Compiler *comp) {
     for (int i = 0; i < comp->builtinCount; i++) free(comp->builtins[i].name);
     for (int i = 0; i < comp->usingCount; i++) free(comp->usingMods[i]);
     free(comp->usingMods);
-    for (int i = 0; i < comp->ns_visible_cap; i++) free(comp->ns_visible[i]);
+    for (int i = 0; i < comp->ns_visible_count; i++) free(comp->ns_visible[i]);
     free(comp->ns_visible);
     for (int i = 0; i < comp->import_count; i++) free(comp->imports[i].key);
     free(comp->imports);
