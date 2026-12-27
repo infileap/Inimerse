@@ -72,6 +72,60 @@ func to_str(v, depth) {
     return "?"
 }
 
+# ---------- 第②步: 纯逻辑内建(trim/upper/lower) ----------
+# 宿主 C 的 trim/case 只看栈顶最后一个实参；args 列表里对应 args[len-1]。
+# 非字符串一律得到空串；trim 只去空格/制表/回车/换行四个 ASCII 字节，
+# upper/lower 只改 ASCII a-z/A-Z，其余字节原样保留。
+func dec_last_arg(args) {
+    n = len(args)
+    if n == 0 { return nil }
+    return args[n - 1]
+}
+
+func dec_trim_impl(v) {
+    if v.type != "string" { return "" }
+    n = len(v)
+    i = 0
+    while i < n {
+        c = ord(v[i])
+        if c == 32 or c == 9 or c == 10 or c == 13 {
+            i = i + 1
+        } else {
+            break
+        }
+    }
+    j = n
+    while j > i {
+        c = ord(v[j - 1])
+        if c == 32 or c == 9 or c == 10 or c == 13 {
+            j = j - 1
+        } else {
+            break
+        }
+    }
+    if i == 0 and j == n { return v }
+    return substr(v, i, j - i)
+}
+
+func dec_case_impl(v, up) {
+    if v.type != "string" { return "" }
+    n = len(v)
+    out = ""
+    i = 0
+    while i < n {
+        c = v[i]
+        o = ord(c)
+        if up {
+            if o >= 97 and o <= 122 { c = chr(o - 32) }
+        } else {
+            if o >= 65 and o <= 90 { c = chr(o + 32) }
+        }
+        out = out + c
+        i = i + 1
+    }
+    return out
+}
+
 # ---------- 环境(作用域链: [局部dict, 父env]) ----------
 func env_get(env, name) {
     cur = env
@@ -346,6 +400,9 @@ func call_builtin(name, args) {
         return nil
     }
     if name == "bool" { return truthy(args[0]) }
+    if name == "trim" { return dec_trim_impl(dec_last_arg(args)) }
+    if name == "upper" { return dec_case_impl(dec_last_arg(args), true) }
+    if name == "lower" { return dec_case_impl(dec_last_arg(args), false) }
     if name == "read_file" { return read_file(args[0]) }
     if name == "write_file" { return write_file(args[0], args[1]) }
     if name == "input" { return input("") }
