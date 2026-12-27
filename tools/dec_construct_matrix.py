@@ -103,6 +103,7 @@ PROBES = [
     ("block-basic", 'func f() {\n    block Foo {\n        a = 1\n    }\n}\nsay "MARK=ok"\n', None),
     ("tag-basic", 'tag grp item1, item2\nsay "MARK=" + str(tag_count("grp")) + "," + str(tagged("grp"))\n', None),
     ("case-else-guard", 'n = 7\ncase n {\n    1: { say "MARK=one" }\n    else | n > 5: { say "MARK=big" }\n    else: { say "MARK=other" }\n}\n', None),
+    ("case-else-guard-fallthrough", 'n = 7\ncase n {\n    else | n > 10: { say "MARK=one" }\n    else: { say "MARK=other" }\n}\ncase n {\n    else | n > 10: { say "MARK=two" }\n    else | n > 5: { say "MARK=big" }\n    else: { say "MARK=last" }\n}\n', None),
     ("single-body", 'n = 0\nif true n = 1 else n = 2\nwhile n < 3 n = n + 1\nfor i in 0..2 n = n + i\nrepeat 2 n = n + 1\ndo n = n + 1 until n >= 6\nsay "MARK=" + str(n)\n', None),
 ]
 
