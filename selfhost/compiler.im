@@ -1415,18 +1415,79 @@ func compile_case(ctx, s) {
     ends = []
     has_def = 0
     def_body = []
+    ist = s["try"]
     for b in s["b"] {
-        if b["d"] == 1 and b["g"] == 0 {
+        if !ist and b["d"] == 1 and b["g"] == 0 {
             has_def = 1
             def_body = b["body"]
         } else {
             wins = []
+            match_skips = []
             gbind = ""
-            if b["d"] == 1 {
+            rbind = ""
+            rfield = ""
+            rkind = 0
+            # C 的 isTry 分支只接管 mode 0 且单 pattern 的 ok/err(或 ok/err 调用)。
+            if ist and b["cmp"] == "" and len(b["p"]) == 1 {
+                pe = b["p"][0]
+                if pe["t"] == "ident" {
+                    if pe["v"] == "ok" { rkind = 1 }
+                    elif pe["v"] == "err" { rkind = 2 }
+                } elif pe["t"] == "call" and pe["f"]["t"] == "ident" {
+                    if pe["f"]["v"] == "ok" { rkind = 1 }
+                    elif pe["f"]["v"] == "err" { rkind = 2 }
+                }
+            }
+            is_else = b["d"] == 1 and (not ist or b["w"] == 0)
+            if rkind != 0 {
+                pe = b["p"][0]
+                emit(ctx, OP_PUSH_REG, subj, 0, 0)
+                check = alloc_reg(ctx)
+                emit(ctx, OP_CALL_BUILTIN, check, add_str(ctx, "is_ok"), 1)
+                cond = check
+                if rkind == 2 {
+                    cond = alloc_reg(ctx)
+                    emit(ctx, OP_NOT, cond, check, 0)
+                }
+                jkind = len(ctx["code"])
+                emit(ctx, OP_JUMP_IF_FALSE, cond, 0, 0)
+                push(match_skips, jkind)
+                if pe["t"] == "ident" {
+                    # 裸 ok/err 只约束变体；带守卫时 C 会把该标识符绑成 subject。
+                    if b["g"] != 0 { gbind = pe["v"] }
+                } elif len(pe["args"]) == 1 {
+                    a = pe["args"][0]
+                    if a["t"] == "ident" {
+                        if a["v"] != "_" {
+                            rbind = a["v"]
+                            rfield = "result_value"
+                            if rkind == 2 { rfield = "result_error" }
+                        }
+                    } else {
+                        # 非标识符 payload：解出实际 payload 后按值比较。
+                        # 注：C 对 dict / 带绑定的 list payload 走结构模式，
+                        # 自举编译器尚无结构模式支持，这里只做等值比较。
+                        field_name = "result_value"
+                        if rkind == 2 { field_name = "result_error" }
+                        actual = alloc_reg(ctx)
+                        emit(ctx, OP_PUSH_REG, subj, 0, 0)
+                        emit(ctx, OP_CALL_BUILTIN, actual, add_str(ctx, field_name), 1)
+                        expected = compile_expr(ctx, a)
+                        same = alloc_reg(ctx)
+                        emit(ctx, OP_EQ, same, actual, expected)
+                        jf = len(ctx["code"])
+                        emit(ctx, OP_JUMP_IF_FALSE, same, 0, 0)
+                        push(match_skips, jf)
+                    }
+                }
                 jw = len(ctx["code"])
                 emit(ctx, OP_JUMP, 0, 0, 0)
                 push(wins, jw)
-            } elif b["g"] != 0 and len(b["p"]) == 1 and b["p"][0]["t"] == "ident" {
+            } elif is_else {
+                jw = len(ctx["code"])
+                emit(ctx, OP_JUMP, 0, 0, 0)
+                push(wins, jw)
+            } elif b["g"] != 0 and len(b["p"]) == 1 and b["p"][0]["t"] == "ident" and not ist {
                 gbind = b["p"][0]["v"]
                 jw = len(ctx["code"])
                 emit(ctx, OP_JUMP, 0, 0, 0)
@@ -1461,6 +1522,10 @@ func compile_case(ctx, s) {
                     emit(ctx, OP_JUMP_IF_TRUE, eq, 0, 0)
                     push(wins, jw)
                 }
+                # C 的守卫段在匹配成功后把单标识符 pattern 绑成 subject。
+                if ist and b["g"] != 0 and len(b["p"]) == 1 and b["p"][0]["t"] == "ident" {
+                    gbind = b["p"][0]["v"]
+                }
             }
             jskip = len(ctx["code"])
             emit(ctx, OP_JUMP, 0, 0, 0)
@@ -1470,6 +1535,12 @@ func compile_case(ctx, s) {
             }
             if b["as"] != "" {
                 emit(ctx, OP_STORE_GLOBAL, global_idx(b["as"]), subj, 0)
+            }
+            if rbind != "" {
+                value = alloc_reg(ctx)
+                emit(ctx, OP_PUSH_REG, subj, 0, 0)
+                emit(ctx, OP_CALL_BUILTIN, value, add_str(ctx, rfield), 1)
+                emit(ctx, OP_STORE_GLOBAL, global_idx(rbind), value, 0)
             }
             if gbind != "" {
                 emit(ctx, OP_STORE_GLOBAL, global_idx(gbind), subj, 0)
@@ -1489,6 +1560,9 @@ func compile_case(ctx, s) {
             ctx["code"][jskip][2] = len(ctx["code"])
             if gskip != 0 {
                 ctx["code"][gskip][2] = len(ctx["code"])
+            }
+            for ms in match_skips {
+                ctx["code"][ms][2] = len(ctx["code"])
             }
         }
     }

@@ -739,6 +739,11 @@ func parse_declare(p) {
 
 func parse_case_stmt(p) {
     adv(p)
+    ist = 0
+    if is_kw(pk(p), "try") {
+        adv(p)
+        ist = 1
+    }
     subj = parse_expr(p)
     expect_op(p, "{")
     branches = []
@@ -749,6 +754,7 @@ func parse_case_stmt(p) {
         }
         pats = []
         isdef = 0
+        iswild = 0
         cmp = ""
         if is_kw(pk(p), "else") {
             adv(p)
@@ -756,6 +762,7 @@ func parse_case_stmt(p) {
         } elif is_kw(pk(p), "_") {
             adv(p)
             isdef = 1
+            iswild = 1
         } elif is_op(pk(p), "<") or is_op(pk(p), ">") or is_op(pk(p), "<=") or is_op(pk(p), ">=") or is_op(pk(p), "==") or is_op(pk(p), "!=") {
             cmp = pk(p)["v"]
             adv(p)
@@ -796,10 +803,10 @@ func parse_case_stmt(p) {
         } else {
             push(body, parse_stmt(p))
         }
-        push(branches, {"p": pats, "d": isdef, "cmp": cmp, "as": alias, "g": guard, "body": body})
+        push(branches, {"p": pats, "d": isdef, "w": iswild, "cmp": cmp, "as": alias, "g": guard, "body": body})
     }
     expect_op(p, "}")
-    return {"t": "case", "s": subj, "b": branches}
+    return {"t": "case", "s": subj, "b": branches, "try": ist}
 }
 
 func parse_body(p) {
