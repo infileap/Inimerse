@@ -39,7 +39,7 @@ T8 加入第二条不变量 P8 的三个变体后为 20），退出码 0。
 - measured：这条命令的可执行位在本克隆里是**索引事实，不是文件系统事实**——`core.fileMode=false`，所以 `chmod +x` 在文件系统上生效、在 git 里什么都不记录（`ls -l` 显示可执行，`ls-files -s` 仍是 100644），只有 `git add --chmod=+x` 才写库。本轮之前它正是 100644，即本页这句「一条命令」当时**跑不起来**（`Permission denied`），是我用 `bash` 代跑才没暴露。判据：带执行位的命令除按字面跑一遍，还要 `git ls-tree <tree> <path>` 核模式位。
 
 生成物是普通 z3py，可单独审阅：pin 表、公理表（每条公理旁边就是原文）、每个变体一段。
-本次（P8 守卫落地后）生成的脚本 sha256 前 16 位 = `7053c83c153255af`，43143 字节
+本次（P8 守卫落地后）生成的脚本 sha256 前 16 位 = `4477344c0fc86592`，43143 字节
 （measured；T1 当时为 `428494cc4c0c7829`，36876 字节）。
 
 ## 2. 模型怎么建（决定读数的边界）
@@ -147,9 +147,9 @@ A8 是本轮补上的关键公理：没有它，求解器会给出 base = 209611
 guard_fix_only=sat 是这条命题目最值钱的一格：它把"P4 和 P5 是同一个缺陷"这个方便说法打掉。两个修法各自单独够用（P4 的守卫修法配 A7，或 P5 的夹取），但**只修守卫不够**，因为实参个数本身没有上界。
 func_argc 的来源已 pin：
 
-    src/runtime/vm_exec_builtin.c:83  bc->func_argc[bc->func_count] = (av.type == VAL_INT) ? av.ival : 0;
+    src/runtime/vm_exec_builtin.c:84  bc->func_argc[bc->func_count] = (av.type == VAL_INT) ? av.ival : 0;
 
-没有 band 检查，而 vm_exec 让 .im 能把字节码直接喂进来；同文件 :61 处 r1/r2/r3 也是同样直接取值。
+没有 band 检查，而 vm_exec 让 .im 能把字节码直接喂进来；同文件 :62 处 r1/r2/r3 也是同样直接取值。
 夹取法能闭合索引窗口，但它**静默丢实参**——那是正确性缺陷，不是内存缺陷，所以本页只给读数，不下结论。
 
 ### P6 缺陷：寄存器操作数 ins.r1 完全没有守卫
@@ -179,23 +179,23 @@ sat 只说明"模型里有见证"。见证能不能站住，取决于它踩了�
 
 1. P4 的见证要 `param_slots = 1024`；
 2. 这个上界来自 **A7**（`0 <= param_slots <= 1024`），而 A7 是本页唯一一条 `asserted`，**未证**；
-3. A7 的上界恰好是 P5 证明代码里**没有**的东西：`func_argc` 经 `src/runtime/vm_exec_builtin.c:83`（`            bc->func_argc[bc->func_count] = (av.type == VAL_INT) ? av.ival : 0;`）不夹取就进了 VM。也就是说 A7 不描述代码，描述的是"若要越界最少，实参得被夹在 1024 以内"的最佳情形；实参越不受控，P4 的越界只会更多（P5/declared_2000 的 976 槽就是这个方向）； [obs: HEAD]
+3. A7 的上界恰好是 P5 证明代码里**没有**的东西：`func_argc` 经 `src/runtime/vm_exec_builtin.c:84`（`            bc->func_argc[bc->func_count] = (av.type == VAL_INT) ? av.ival : 0;`）不夹取就进了 VM。也就是说 A7 不描述代码，描述的是"若要越界最少，实参得被夹在 1024 以内"的最佳情形；实参越不受控，P4 的越界只会更多（P5/declared_2000 的 976 槽就是这个方向）； [obs: HEAD]
 4. P4 的见证还要 `base = 2095104`，这依赖 **A8**（base 是 1024 的倍数、且从 0 起每次 +1024、返回时从 frame_back 恢复）。没有 A8，求解器给的是 `base = 2096119` 这种不可达见证——反例为真，但讲不出"多深踩"；
 5. 因此 P4 的正确读法是：**若 A7、A8 成立，则 P4 的状态在模型内可达**。这与"P4 是缺陷"不是同一个命题。本页**没有给出可执行的指令序列**（2046 层递归在 .im 里是否可达本轮未实测），所以 P4 标 `proved-conditional`，不标 `proved`。
 
 同理：P5 标 `proved-conditional`（条件 A8 + `func_argc` 域可由字节码写入，后者有源码路径但未在 HEAD 构建上实测）；P6 标 `proved-conditional`（条件：操作数字段可由字节码写入）。P1、P2、P3、P7 是 `proved`：它们的见证不依赖任何 `asserted` 公理（P7 只用 A4，A4 带 pin）。
 
-P5 比 P4 硬在入口：一行 .im 源码 `vm_exec(字典)` 就能把 `func_argc` 填成任意整数（`src/runtime/vm_exec_builtin.c:83` 一处代码可见），而 P4 的 2046 层深调用是"若可达"。读者该信哪一半，由这条入口差决定。 [obs: HEAD]
+P5 比 P4 硬在入口：一行 .im 源码 `vm_exec(字典)` 就能把 `func_argc` 填成任意整数（`src/runtime/vm_exec_builtin.c:84` 一处代码可见），而 P4 的 2046 层深调用是"若可达"。读者该信哪一半，由这条入口差决定。 [obs: HEAD]
 
 另外把"三处操作数都直接取值"也钉成引文（不是转述）：
 
-    src/runtime/vm_exec_builtin.c:60  if (m > 0) { x = vm_array_get(vm, ins.ival - 1, 0); op = (OpCode)((x.type == VAL_INT) ? x.ival : 0); }
-    src/runtime/vm_exec_builtin.c:61  if (m > 1) { x = vm_array_get(vm, ins.ival - 1, 1); r1 = (x.type == VAL_INT) ? x.ival : 0; }
-    src/runtime/vm_exec_builtin.c:62  if (m > 2) { x = vm_array_get(vm, ins.ival - 1, 2); r2 = (x.type == VAL_INT) ? x.ival : 0; }
+    src/runtime/vm_exec_builtin.c:61  if (m > 0) { x = vm_array_get(vm, ins.ival - 1, 0); op = (OpCode)((x.type == VAL_INT) ? x.ival : 0); }
+    src/runtime/vm_exec_builtin.c:62  if (m > 1) { x = vm_array_get(vm, ins.ival - 1, 1); r1 = (x.type == VAL_INT) ? x.ival : 0; }
+    src/runtime/vm_exec_builtin.c:63  if (m > 2) { x = vm_array_get(vm, ins.ival - 1, 2); r2 = (x.type == VAL_INT) ? x.ival : 0; }
 
 连 opcode 本身（:60）都不在枚举范围内做检查，这一条对 T2 也相关。
 
-可达性：vm_exec 把外部字典直接装配成字节码（src/runtime/vm_exec_builtin.c:61 与 :83 两处都不做 band 检查），所以 func_argc、r1、r2 这些域在语言层面就可得。P5 的越界因此不需要任何深层调用：一帧、一次调用、一个字典值即可。
+可达性：vm_exec 把外部字典直接装配成字节码（src/runtime/vm_exec_builtin.c:62 与 :84 两处都不做 band 检查），所以 func_argc、r1、r2 这些域在语言层面就可得。P5 的越界因此不需要任何深层调用：一帧、一次调用、一个字典值即可。
 
 注意（measured，必须写下来）：主树里的 inimerse 二进制是 0.5.0（10 月 1 日），**不是 HEAD**。用它回放 AUDIT.md §1.3 的五行脚本，得到的是 -1、退出码 0、一段 stderr 字典转储，而不是修好之后的退出码 1 加"无效函数索引 999"。所以：
 

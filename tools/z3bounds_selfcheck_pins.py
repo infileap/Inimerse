@@ -47,9 +47,10 @@ GENERATOR = os.path.join(ROOT, "tools", "z3bounds", "gen_bounds_proof.py")
 # first asks whether the model changed or the pin drifted, and only if it is
 # neither does it mean the tool broke.
 # T8 added P8 (jump-target bounds) and its guard/store pins (35 pinned statements),
-# so the current clean script's sha256 is 7053c83c153255af; this wrapper still reads
-# the constant out of the generator rather than carrying a second copy of the number.
-PIN_TREE = "c5d44de"
+# so the current clean script's sha256 is 4477344c0fc86592 after the vm.c/vm_exec
+# pin shifts; this wrapper still reads the constant out of the generator rather than
+# carrying a second copy of the number.
+PIN_TREE = "b6cad47"
 EXPECT_SUMMARY = "SELFCHECK-PIN|summary|cases=5|pass=5|fail=0"
 CONSTANT_NAME = "SELF_CHECK_EXPECT_SHA256"
 CONSTANT_RE = re.compile(r'^%s = "([0-9a-f]{16})"\s*$' % CONSTANT_NAME, re.M)

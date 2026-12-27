@@ -38,8 +38,8 @@ PINNED = {
         106: "    int func_argc[1024];       /* argc of each function */",
     },
     "src/runtime/vm_exec_builtin.c": {
-        61: "                if (m > 1) { x = vm_array_get(vm, ins.ival - 1, 1); r1 = (x.type == VAL_INT) ? x.ival : 0; }",
-        83: "            bc->func_argc[bc->func_count] = (av.type == VAL_INT) ? av.ival : 0;",
+        62: "                if (m > 1) { x = vm_array_get(vm, ins.ival - 1, 1); r1 = (x.type == VAL_INT) ? x.ival : 0; }",
+        84: "            bc->func_argc[bc->func_count] = (av.type == VAL_INT) ? av.ival : 0;",
     },
     "src/vm/vm.c": {
         479: "    if (g_cur_thread->sp >= 1023) return;",
@@ -61,9 +61,9 @@ PINNED = {
         4131: "                t->sp--;",
         4134: "            t->frame_sp[t->frame_count - 1] = t->sp;   /* save sp AFTER popping args */",
         4155: "                t->base = t->frame_base[t->frame_count];",
-        4541: "            nt->reg = malloc(nt->reg_cap * sizeof(Value));",
-        4543: "            nt->R = nt->reg;",
-        4545: "            nt->frame_code = calloc(nt->frame_cap, sizeof(Bytecode*));",
+        4546: "            nt->reg = malloc(nt->reg_cap * sizeof(Value));",
+        4548: "            nt->R = nt->reg;",
+        4550: "            nt->frame_code = calloc(nt->frame_cap, sizeof(Bytecode*));",
     },
     "src/vm/vm.h": {
         73: "#define VM_THREAD_REG_COUNT (2048 * 1024)",
@@ -78,7 +78,7 @@ PINNED = {
 # A negative pin: inside the executor body these are the only lines that
 # mention reg_cap.  If a register-index test is ever added, this set grows and
 # the generator stops instead of repeating an out-of-date "no guard" premise.
-EXECUTOR_SPAN = (3022, 4400)
+EXECUTOR_SPAN = (3022, 4405)
 REG_CAP_LINES_IN_EXECUTOR = [4102]
 
 CASTS = {"size_t", "int", "long", "unsigned"}
@@ -377,10 +377,10 @@ def as_bool_py(text, ctx):
 # kind: measured = a reading this run's command can reproduce;
 #       asserted = written down because the code makes it true, not re-read here.
 AXIOMS = [
-    ("A1", "reg_cap", "measured", [("src/vm/vm.h", 73), ("src/vm/vm.c", 4541)],
+    ("A1", "reg_cap", "measured", [("src/vm/vm.h", 73), ("src/vm/vm.c", 4546)],
      "t->reg_cap == 2097152",
      "VM_THREAD_REG_COUNT is (2048 * 1024) and the register file is malloc'd with reg_cap elements"),
-    ("A2", "frame_cap", "measured", [("src/vm/vm.h", 74), ("src/vm/vm.c", 4545)],
+    ("A2", "frame_cap", "measured", [("src/vm/vm.h", 74), ("src/vm/vm.c", 4550)],
      "t->frame_cap == 2048",
      "VM_MAX_FRAMES is 2048 and frame_code is calloc(frame_cap, ...)"),
     ("A3", "frame width", "measured", [("src/vm/vm.h", 82), ("src/vm/vm.c", 4116)],
@@ -533,7 +533,7 @@ PROPS = [
                          "the init loop write 976 slots past the register file at the same depth"),
         ],
         story="bc_from_data copies func_argc out of the caller's dict with no band check and is "
-              "reachable from .im through the vm_exec builtin (src/runtime/vm_exec_builtin.c:83). "
+              "reachable from .im through the vm_exec builtin (src/runtime/vm_exec_builtin.c:84). "
               "A6 plus A8 alone do not bound param_slots; only the clamp (A7) does, and on the fixed "
               "tree that clamp is measured code rather than an assumption.",
     ),
@@ -676,8 +676,10 @@ def git_blob_sha(root, path):
 # declared pins were being checked.  Restoring the pin adds one header line, so the model
 # fingerprint moves -- the model grew a checked pin, it did not change any constraint.
 # T8 added P8 (jump-target bounds), its guard at src/vm/vm.c:3799, and pins for both
-# the guard and the store; the clean script's sha256 is now 7053c83c153255af (43143 bytes).
-SELF_CHECK_EXPECT_SHA256 = "7053c83c153255af"
+# the guard and the store.  The bind guard and the try exception table then moved
+# pinned lines in vm.c/vm_exec_builtin.c, so the clean script's sha256 is now
+# 4477344c0fc86592 (43143 bytes).
+SELF_CHECK_EXPECT_SHA256 = "4477344c0fc86592"
 
 
 def self_check_pins(root):

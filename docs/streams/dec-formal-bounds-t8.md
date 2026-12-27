@@ -43,7 +43,7 @@ P8 守卫锚在 `src/vm/vm.c:3799` 的
 常量随之更新：
 
 - 生成脚本 `build/dverify/bounds_proof.py`：`bytes=43143`、
-  `sha256=7053c83c153255af`（前 16 位即 `SELF_CHECK_EXPECT_SHA256`）；
+  `sha256=4477344c0fc86592`（前 16 位即 `SELF_CHECK_EXPECT_SHA256`）；
 - `PINS|role=declared|files=5|pins=35|expect=35|declared=20|missing_from_table=0`；
 - `--self-check-pins` 5/5、`--self-check-pin-table` 4/4、
   `--self-check-flag-modes` 5/5 全 PASS。
