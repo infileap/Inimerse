@@ -1,0 +1,21 @@
+{
+  "allowed": 4,
+  "items": [
+    {
+      "identity": "docs/BOARD.md|114|selfhost/eval.im",
+      "why": "re-point, not removal: the same `and`/`or` decision block in selfhost/eval.im drifted from :114-123 to :175-184 when eval.im grew; the replacement citations (BOARD.md|175|selfhost/eval.im) were added in this same change"
+    },
+    {
+      "identity": "docs/BOARD.md|117|selfhost/eval.im",
+      "why": "re-point, not removal: the same `return truthy(eval_expr(e[\"r\"], env))` line in selfhost/eval.im drifted from :117 to :178; the replacement citation (BOARD.md|178|selfhost/eval.im) was added in this same change"
+    },
+    {
+      "identity": "docs/BOARD.md|136|selfhost/eval.im",
+      "why": "re-point, not removal: the same `push(args, eval_expr(a, env))` line in selfhost/eval.im drifted from :136 to :197; the replacement citation (BOARD.md|197|selfhost/eval.im) was added in this same change"
+    },
+    {
+      "identity": "docs/BOARD.md|229|selfhost/eval.im",
+      "why": "re-point, not removal: the same `say to_str(eval_expr(...))` line in selfhost/eval.im drifted from :229 to :290; the replacement citation (BOARD.md|290|selfhost/eval.im) was added in this same change"
+    }
+  ]
+}
