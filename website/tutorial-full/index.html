@@ -1682,7 +1682,7 @@ try {
 <li><strong>函数/线程先收集</strong>：函数声明在程序执行前就进入声明表——实测 <code>say f(); include "lib/f.im"</code> 可以调用稍后包含进来的 <code>f</code>；线程定义也处同一收集阶段（源码）。这不代表全局变量可以前向读取。</li>
 <li><strong>去重</strong>：同一路径被 include 两次（或 include + 不带别名的 import）只执行一次——<code>main</code> 中两次 include 同一个文件时，文件顶层的 <code>say</code> 只打印一次。带别名的导入在去重键里另有别名维度，但目前 <code>as</code> 本身不可用。</li>
 <li><strong>名字冲突</strong>：没有重复定义错误。两个文件同名函数、或同一全局名被多次赋值时，后面的定义/赋值覆盖前面的（实测 <code>f=2</code>、<code>x=2</code>）；不能依靠“先定义的保护”。</li>
-<li><strong>循环包含</strong>：自包含、两个文件互相 include、以及互相 <code>import</code>（不带别名）当前都以段错误结束（rc=139），不是报错也不是跳过。带别名的循环 import 会报 <code>[error] circular import: ...</code> 并退出（但 <code>as</code> 本身不可用）。因此<strong>禁止写循环 include/import</strong>。文档 <code>docs/SYNTAX.md §4.6</code> 声称有“环检测”，与当前 include 实测不符；这是要按当前二进制对待的漂移点。</li>
+<li><strong>循环包含</strong>：自包含、两个文件互相 include、以及互相 <code>import</code>（不带别名）当前都以段错误结束（rc=139），不是报错也不是跳过。这是已登记的内存安全缺陷（bug 任务），不是可依赖的错误行为。带别名的循环 import 会报 <code>[error] circular import: ...</code> 并退出（但 <code>as</code> 本身不可用）。因此<strong>修复前禁止写循环 include/import</strong>。文档 <code>docs/SYNTAX.md §4.6</code> 声称有“环检测”，与当前 include 实测不符；这是文档与实现的漂移点，不是设计行为。</li>
 </ul>
 <div class="callout info"><span class="ct">文档状态说明</span><p><code>docs/SYNTAX.md §4.6</code> 列出 <code>import/include/using</code> 语法；<code>docs/API.md §11.3</code> 则把 import/include 的边界放在“未实现的 <code>.param</code> 提案”里。请以当前解析器/编译器的实际行为和本章实测为准，不要把 <code>docs/API.md</code> §11.3 的提案文字当作“模块功能未实现”。</p></div>
 </section>
@@ -1713,14 +1713,14 @@ say cube(3)</code></pre></div>
 
 <section class="sec" id="s8-3">
 <h3>8.3 <code>import ... as</code>：设计中的命名空间导入与当前状态</h3>
-<p><code>docs/SYNTAX.md §4.6</code> 把 <code>import "path" as ns</code> 描述为带命名空间前缀的模块导入，并称多文件解析在编译期递归处理、去重、检测循环包含。但<strong>当前构建不可用</strong>。最小复现：</p>
+<p><code>docs/SYNTAX.md §4.6</code> 把 <code>import "path" as ns</code> 描述为带命名空间前缀的模块导入，并称多文件解析在编译期递归处理、去重、检测循环包含。但<strong>当前构建存在已登记的堆损坏缺陷，不是可用的命名空间实现，也不是可依赖的报错</strong>。最小复现：</p>
 <div class="code" data-lang="Inimerse"><pre><code>import "lib/math.im" as m
 say m.PI</code></pre></div>
 <div class="code output" data-lang="终端（rc=134）"><pre><code>$ ./build/inimerse --no-mods as.im
 free(): invalid pointer</code></pre></div>
-<p>在本基线（Linux/POSIX，<code>dd2bdd07</code>）中，读取 <code>m.PI</code> 时 stderr 出现 <code>free(): invalid pointer</code>，进程退出码为 134；调用 <code>m.square(5)</code> 同样中止。只写 import 语句、不访问成员时，本页也见过 rc=0 的情况，但同一脚本重跑可能失败，因此<strong>不可依赖</strong>——不能用“这次没崩”判定可用。当前合并树上该问题仍存在，修复前不要在生产脚本中使用 <code>as</code>。</p>
+<p>在本基线（Linux/POSIX，<code>dd2bdd07</code>）中，读取 <code>m.PI</code> 时 stderr 出现 <code>free(): invalid pointer</code>，进程退出码为 134；调用 <code>m.square(5)</code> 同样中止。只写 import 语句、不访问成员时，本页也见过 rc=0 的情况，但同一脚本重跑可能失败，因此<strong>不可依赖</strong>——不能用“这次没崩”判定可用。当前合并树上该问题仍存在，这是内存破坏缺陷，修复前不要在生产脚本中使用 <code>as</code>。</p>
 <div class="callout warn"><span class="ct">结论</span>
-<p>项目代码里请使用 <code>include</code> 或不带别名的 <code>import</code>；需要“命名空间”效果时用命名约定（如 <code>math_square</code>、<code>math_PI</code>）代替。<code>export</code> 不是关键字，也不存在 <code>from ... import ...</code> 变体；<code>as</code> 不是“更安全的 import”，而是当前会崩溃的路径。</p></div>
+<p>项目代码里请使用 <code>include</code> 或不带别名的 <code>import</code>；需要“命名空间”效果时用命名约定（如 <code>math_square</code>、<code>math_PI</code>）代替。<code>export</code> 不是关键字，也不存在 <code>from ... import ...</code> 变体；<code>as</code> 不是“更安全的 import”，而是当前会触发堆损坏的缺陷路径。</p></div>
 </section>
 
 <section class="sec" id="s8-4">
