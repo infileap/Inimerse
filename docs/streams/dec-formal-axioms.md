@@ -4,6 +4,12 @@ T1..T6 的结论里有一串 `proved-conditional`：那个形容词是**一句�
 本页交的是台账：模型里每一条假设，被谁喂、拿什么喂、抽掉它哪一格会翻——都写成读数。
 台账不是新证明，它是让已有证明的"条件"变成可查对象。
 
+> **T8 更新**：生成器已加入 P8（跳转目标边界），模型从 17 个变体增至 20 个、
+> claim 从 8 条增至 9 条、pin 从 33 条增至 34 条（脚本指纹 `86374ba0c9b120fc`）。
+> 下文标着 17 / 33 / `claims=8` 的长文记录的是 T7/T8 当时树上的读数，是历史；
+> 当前可复跑读数以 `dec-formal-axioms.readings.txt`（其抬头写当前树）和 §4/§5/§16
+> 更新后的块为准。
+
 ## 0 边界与标签
 
 三档状态，定义先写好，后面每个数字都挂在这三档上：
@@ -40,7 +46,7 @@ python3 tools/z3bounds/axiom_ledger.py --root /tmp/wt-z3c
 
 构造（读数依赖环境，环境也要报）：工作目录 `/tmp/wt-z3c`（git worktree，分支 `z3bounds-t1`），
 读数树 `f046f20`（`git rev-parse --short=7 HEAD`），工作树干净（`git status --porcelain` 无输出），
-`python3 --version` = `Python 3.14.4`；变异列要用 Windows 解释器
+`python3 --version` = `Python 3.14.4`；变异列当时用 Windows 解释器
 `/mnt/c/Python314/python.exe`（`z3 5.3.2`），脚本经 `wslpath -w` 换成交给它的
 Windows 路径——T1 时 WSL 的 `python3` 没有 z3，所以那一路要走 Windows；本机后来装了 z3 5.3.2，同一个切换器现在也接受命令名，并把 POSIX 解释器直接喂给脚本，两种解释器跑出的读数逐行相同（见 §14.6a）。
 
@@ -83,7 +89,7 @@ AXIOM|name=<id>|status=asserted|role=extraction-premise|scope=exhaustive|kind=me
 - **被喂饱**：`A3`，`text=VM_FRAME_REGS == 1024`，`settles=P4|asis`——抽掉它，`P4|asis` 从
   unsat 翻成 sat（`changed=2`）。`decl=` 指向的是 `src/vm/vm.h` 里那一行宏。
 - **没被用到**：`A6`，`text=param_slots == (func_argc[fidx] > argc ? func_argc[fidx] : argc)`，
-  `drop-verdict=same`——抽掉它，17 个变体一个不动。
+  `drop-verdict=same`——抽掉它，20 个变体一个不动。
 - **两种事实并存**：`A8`，`text=t->base >= 0 && t->base % 1024 == 0`，模型里空转（`vacuous`），
   但它自己的主张是**穷尽性**的（`src/` 里 `t->base` 有 7 处写点，注册表只 pin 了 3 处），所以它同时带着
   `discharge-candidate=` 与 `why-not=`。两个事实都写出来，不合并。
@@ -92,23 +98,24 @@ AXIOM|name=<id>|status=asserted|role=extraction-premise|scope=exhaustive|kind=me
 
 ```
 AXIOMS|sites=18|extracted=9|unparsed=9
-CONDITIONAL-SUMMARY|claims=8|open=0|all-asserted=8
+CONDITIONAL|claim=P8|variant=candidate_guard|axioms=A1,A2,A3,A4,A5|discharge=closed
+CONDITIONAL-SUMMARY|claims=9|open=0|all-asserted=9
 LEDGER|axioms=8|discharged=3|asserted=0|vacuous=5|mutation=measured|sites=18|extracted=9|unparsed=9
 MUTATE|axiom=A3|drop|verdict-changed=yes|from=unsat|to=sat|variant=P4|asis|changed=2
 MUTATE|axiom=A5|drop|verdict-changed=yes|from=unsat|to=sat|variant=P1|extent|changed=1
 MUTATE|axiom=A7|drop|verdict-changed=yes|from=unsat|to=sat|variant=P4|asis|changed=2
-MUTATE|axiom=A1|drop|verdict-changed=no|from=unchanged|to=unchanged|status=vacuous|variants=17
-MUTATE|axiom=A2|drop|verdict-changed=no|from=unchanged|to=unchanged|status=vacuous|variants=17
-MUTATE|axiom=A4|drop|verdict-changed=no|from=unchanged|to=unchanged|status=vacuous|variants=17
-MUTATE|axiom=A6|drop|verdict-changed=no|from=unchanged|to=unchanged|status=vacuous|variants=17
-MUTATE|axiom=A8|drop|verdict-changed=no|from=unchanged|to=unchanged|status=vacuous|variants=17
+MUTATE|axiom=A1|drop|verdict-changed=no|from=unchanged|to=unchanged|status=vacuous|variants=20
+MUTATE|axiom=A2|drop|verdict-changed=no|from=unchanged|to=unchanged|status=vacuous|variants=20
+MUTATE|axiom=A4|drop|verdict-changed=no|from=unchanged|to=unchanged|status=vacuous|variants=20
+MUTATE|axiom=A6|drop|verdict-changed=no|from=unchanged|to=unchanged|status=vacuous|variants=20
+MUTATE|axiom=A8|drop|verdict-changed=no|from=unchanged|to=unchanged|status=vacuous|variants=20
 ```
 
 三条纪律，因为它们各自对应一种"看起来绿了"的假象：
 
-1. **变异列必须是真跑过 z3 的**。`MUTATE` 行的 `from=`/`to=` 是同一套 17 个变体在"基线脚本"与
+1. **变异列必须是真跑过 z3 的**。`MUTATE` 行的 `from=`/`to=` 是同一套 20 个变体在"基线脚本"与
    "删掉这条公理的脚本"两次 `RESULT` 行上的对比，不是推断。台账不自己写 z3 语义：它调用同一个
-   生成器（`--drop-axiom`）产出两个脚本，再用同一个 Windows 解释器跑——**两边是同一个模型，只差这一条假设**。
+   生成器（`--drop-axiom`）产出两个脚本，再用同一个带 z3 的解释器跑——**两边是同一个模型，只差这一条假设**。
 2. **`settles=` 要指到具体变体**。写"这条公理很重要"没有信息量；写 `settles=P4|asis` 才让下一个人
    能去翻那一行 `RESULT`。同理 `variant=` 与 `changed=<n>` 一起给：只报"翻转了"，
    读者不知道翻了几格，也不知道是不是只有一格。
@@ -131,11 +138,11 @@ MUTATE|axiom=A8|drop|verdict-changed=no|from=unchanged|to=unchanged|status=vacuo
 | A3 `VM_FRAME_REGS == 1024` | z3-model | `P4|asis` unsat→sat（changed=2） | 承重 |
 | A5 `func_count` 界限 | z3-model | `P1|extent` unsat→sat（changed=1） | 承重 |
 | A7 `param_slots <= 1024` | z3-model | `P4|asis` unsat→sat（changed=2） | 承重 |
-| A1 `reg_cap == 2097152` | z3-model | 17 格全不动 | 空转 |
-| A2 `frame_cap == 2048` | z3-model | 17 格全不动 | 空转 |
-| A4 `-1 <= sp <= 1023` | z3-model | 17 格全不动 | 空转（见 §6） |
-| A6 `param_slots` 的定义式 | z3-model | 17 格全不动 | 空转 |
-| A8 `base % 1024 == 0` | z3-model | 17 格全不动 | 空转 |
+| A1 `reg_cap == 2097152` | z3-model | 20 格全不动 | 空转 |
+| A2 `frame_cap == 2048` | z3-model | 20 格全不动 | 空转 |
+| A4 `-1 <= sp <= 1023` | z3-model | 20 格全不动 | 空转（见 §6） |
+| A6 `param_slots` 的定义式 | z3-model | 20 格全不动 | 空转 |
+| A8 `base % 1024 == 0` | z3-model | 20 格全不动 | 空转 |
 | A-FRAME `frame_sp` 槽位 | extraction | `element_writes` 2→0 | 承重（抽取侧） |
 
 这张图是 T1/T2 交付以来第一次说清"**证明到底站在哪几条假设上**"：站在 A3、A5、A7 三条上，
@@ -150,7 +157,7 @@ MUTATE|axiom=A8|drop|verdict-changed=no|from=unchanged|to=unchanged|status=vacuo
 同一个 `A4` 在两种主张里状态不同，所以台账给两行：
 
 - `role=z3-model`：`status=vacuous`、`drop-verdict=same`。没有任何 z3 结论消费 sp 的范围
-  （抽掉它 17 格不动）。
+  （抽掉它 20 格不动）。
 - `role=extraction-premise`：`status=asserted`。T2 的 A-FRAME 穷尽性主张继承了"`frame_sp` 槽位落在
   栈范围内"，而那条范围就是 sp 的范围——它没有被抽取工具穷尽验证过（`src/` 里 `t->sp` 有 36 处
   写点，注册表只 pin 了 2 处），所以 A-FRAME 那条主张今天仍然**有条件**。
@@ -177,6 +184,9 @@ DEPENDS|axiom=A-FRAME|on=A4|why=both element writes store t->sp, so the frame sl
 
 ## 8 台账第一次运行就抓到一个洞：声明了但没人查的 pin
 
+> T8 加入 P8 后当前是 34 条 pin、脚本指纹 `86374ba0c9b120fc`；本节下面的 33/32
+> 计数是 T7 当时的读数，保留作为历史记录。
+
 做 T7 时，`pin_status` 报 A4 声明的第二条 pin **不在 pin 表里**。查下去：T5 那轮因为行号整体下移，
 用"新树的行号集合"重建了 `PINNED`，而 A4 声明的第二条 pin 恰好不在那个集合里——于是
 **33 条声明 pin 里只有 32 条真的被查**，而且没有任何读数会红：pin 检查遍历的是 pin 表，
@@ -198,7 +208,7 @@ T5 页 §11 的期望值跟着改，改的理由与改动同一个提交——�
 
 - 本页**没有**任何代码级证明。`vacuous` 是**模型级**结论：一条公理可以在这个 z3 模型里空转，
   同时仍是代码的真实不变量（A4 就是：z3 侧空转，抽取侧仍是前提）。
-- 变异列依赖 Windows 解释器上的 z3；机器上没有它时，台账降级并明说（§4 第 3 条），
+- 变异列依赖带 z3 的解释器（本机 WSL/Windows 侧都有 z3 5.3.2）；机器上没有它时，台账降级并明说（§4 第 3 条），
   此时**不能**把 `vacuous=0` 读成"全部承重"。
 - 写点计数是**词法**计数（`src/` 里 `t->sp` 36 处、`t->base` 7 处），它说明"注册表只覆盖了几个站点"，
   不构成穷尽性证明；用正则数写点，仍然可能漏掉宏或间接写。
@@ -583,7 +593,7 @@ CONDITIONAL 那一行一直带着一个 `axioms=` 名单。它看起来像结论
 
 于是这一件事以前是这样处理的：我在信里说「T1 的证明只靠 A3、A5、A7」，ivory 去核，核完了互相点头。两边都没有说谎，但这句话在树上没有对应的量——它是一句**口报**。
 
-这一节把它换成一个数：把每条公理单独拆掉，重跑全部 17 个变体；某条 claim 的判定变了，这条 claim 就用到了这条公理。用到就是「判定变了」，没有别的判据。
+这一节把它换成一个数：把每条公理单独拆掉，重跑全部 20 个变体；某条 claim 的判定变了，这条 claim 就用到了这条公理。用到就是「判定变了」，没有别的判据。
 
 ### 16.1 命令与读数
 
@@ -593,7 +603,7 @@ CONDITIONAL 那一行一直带着一个 `axioms=` 名单。它看起来像结论
 python3 tools/z3bounds/axiom_ledger.py
 `
 
-八条 claim 的实测依赖：
+九条 claim 的实测依赖：
 
 `
 USES|claim=P1|variant=asis|axioms=none|source=measured|why=no single axiom drop flips this claim's verdict
@@ -604,9 +614,10 @@ USES|claim=P4|variant=asis|axioms=A3,A7|source=measured|why=dropping A3,A7 flips
 USES|claim=P5|variant=asis|axioms=A3,A7|source=measured|why=dropping A3,A7 flips this claim's verdict
 USES|claim=P6|variant=candidate_guard|axioms=none|source=measured|why=no single axiom drop flips this claim's verdict
 USES|claim=P7|variant=asis|axioms=none|source=measured|why=no single axiom drop flips this claim's verdict
+USES|claim=P8|variant=candidate_guard|axioms=none|source=measured|why=no single axiom drop flips this claim's verdict
 USES-GAP|missing=none|extra=none|rule=the union of the USES rows equals the set of DISCHARGED axioms -- set equality, not containment; a discharged axiom that no claim uses is MISSING from the union, and a used axiom that is not discharged is EXTRA in it
-USES-SUMMARY|claims=8|links=3|unused-discharged=0|conflicts=0|gap=no
-USES-COST|claims=8|axioms=8|cells=64|runs=9|variants-per-run=17|wall=3.3s|note=one drop run yields every claim at once, so the 64 cells cost no extra runs; restricting to the 3 discharged axioms would save runs today, but an axiom that is asserted now could start flipping a claim later and its row would silently go missing
+USES-SUMMARY|claims=9|links=3|unused-discharged=0|conflicts=0|gap=no
+USES-COST|claims=9|axioms=8|cells=72|runs=9|variants-per-run=20|note=one drop run yields every claim at once, so the 72 cells cost no extra runs; restricting to the 3 discharged axioms would save runs today, but an axiom that is asserted now could start flipping a claim later and its row would silently go missing
 `
 
 读法只有三句：**判定动了才算用到**；**并集必须等于 discharged 集合**；**声明可以比实测宽，不能比实测窄**。
@@ -620,9 +631,9 @@ USES-COST|claims=8|axioms=8|cells=64|runs=9|variants-per-run=17|wall=3.3s|note=o
 
 我一开始把 `missing` 与 `extra` 写反了：注入一条「声明为 discharged、没人读」的公理时，我断言 `extra=AXI9`，实测却是 `missing=AXI9`。错的是断言，不是工具 —— 集合相等只有一种方向，被判据写下来的方向才是真的方向。ivory 的委任信里写的也是 `extra`，回信里点名了这一处，因为它和 T8 那次「负控写成了被测物的形状」是同一类：**用直觉的词汇描述一个集合关系，然后在断言里把这个直觉焊死。**
 
-### 16.3 声明比实测宽了 15 倍
+### 16.3 声明比实测宽了约 16 倍
 
-八条 CONDITIONAL 行合计声明 **45** 条公理，实测只有 **3** 条连接（并集 `A3,A5,A7`）。逐条看：
+九条 CONDITIONAL 行合计声明 **50** 条公理，实测只有 **3** 条连接（并集 `A3,A5,A7`）。逐条看：
 
 `
 USES-SUPERSET|claim=P1|variant=extent|declared=A1,A2,A3,A4,A5|measured=A5|unused=A1,A2,A3,A4|note=a declared axiom the verdict does not need is information: the claim is weaker than its own declaration
@@ -630,20 +641,21 @@ USES-SUPERSET|claim=P4|variant=asis|declared=A1,A2,A3,A4,A5,A7,A8|measured=A3,A7
 USES-SUPERSET|claim=P5|variant=asis|declared=A1,A2,A3,A4,A5,A6,A7,A8|measured=A3,A7|unused=A1,A2,A4,A5,A6,A8|note=a declared axiom the verdict does not need is information: the claim is weaker than its own declaration
 `
 
-其余五行（P1 的 asis、P2、P3、P6、P7）实测是 `none`：**单独拆掉任何一条公理，它们的判定都不动。** 这五行不是「没有公理」的意思 —— 它们的意思是「这五条 claim 的判定不由单条公理决定」，可能因为它们的结论由求解器的模型直接读出，也可能因为它们的假设被别人的判定挡在前面。这两种情况在这一列里长得一样，所以这一列只敢说「单条拆掉不动」，不敢说「不需要任何公理」。
+其余六行（P1 的 asis、P2、P3、P6、P7、P8）实测是 `none`：**单独拆掉任何一条公理，它们的判定都不动。** 这六行不是「没有公理」的意思 —— 它们的意思是「这六条 claim 的判定不由单条公理决定」，可能因为它们的结论由求解器的模型直接读出，也可能因为它们的假设被别人的判定挡在前面。这两种情况在这一列里长得一样，所以这一列只敢说「单条拆掉不动」，不敢说「不需要任何公理」。
 
 这份宽声明不是错误，是**信息**：它说明登记表里的名单一直比实际需要宽一个数量级，而宽的那部分从来没有代价 —— 直到有人想删掉一条公理，才发现名单不能回答「删了会不会塌」。现在能回答了：删 A1、A2、A4、A6、A8 不会动任何 claim 的判定（它们本来就被判 vacuous，这里从另一侧确认了同一件事）；删 A3、A5、A7 会动，动的正是上表里点名的那几行。
 
-### 16.4 四个负控与一个反证
+### 16.4 七个自检格与一个反证
 
 `
-USESCHECK|case=uses-union-equals-discharged|expect=the union of the USES rows is exactly the set of discharged axioms, and the gap row says none/none|got=rc=0 rows=8 axioms=8 union-miss=none union-extra=none gap=none/none|verdict=PASS
+USESCHECK|case=uses-union-equals-discharged|expect=the union of the USES rows is exactly the set of discharged axioms, and the gap row says none/none|got=rc=0 rows=9 axioms=8 union-miss=none union-extra=none gap=none/none|verdict=PASS
 USESCHECK|case=injected-unused-axiom-is-a-gap|expect=an axiom declared discharged that no variant reads leaves every USES row alone and turns the gap red: the union is now MISSING it (missing= names the gap in the direction the set equality actually runs)|got=rc=1 rows-same=yes missing=AXI9 extra=none|verdict=PASS
 USESCHECK|case=declared-reader-misses-the-gap|expect=the same injected axiom with the declared reader is NOT red: rc=0 and the gap is not checked, which is what makes the measured gap a measurement|got=rc=0 gap=not-checked/not-checked reader=declared|verdict=PASS
+USESCHECK|case=summary-does-not-say-yes-when-unchecked|expect=the summary's gap= field says not-checked in the mode where nothing was checked, so the word yes only ever means a measured gap|got=rc=0 summary-gap=not-checked|verdict=PASS
 USESCHECK|case=declared-list-too-short|expect=a declared list missing an axiom the verdict uses is a conflict, not a note|got=rc=1 conflicts=1 names-claim=yes|verdict=PASS
 USESCHECK|case=declared-reader-misses-the-short-list|expect=the declared reader cannot notice that its own list is short: rc=0 and no conflict row|got=rc=0 conflicts=0|verdict=PASS
-USESCHECK|case=attribution-agrees-with-the-mutation-column|expect=every axiom a USES row names has a MUTATE row saying verdict-changed=yes, and the cost row adds up (runs = 1 + axioms, cells = claims x axioms)|got=agree=True runs=9 cells=64|verdict=PASS
-USESCHECK|summary|cases=6|pass=6|fail=0
+USESCHECK|case=attribution-agrees-with-the-mutation-column|expect=every axiom a USES row names has a MUTATE row saying verdict-changed=yes, and the cost row adds up (runs = 1 + axioms, cells = claims x axioms)|got=agree=True runs=9 cells=72|verdict=PASS
+USESCHECK|summary|cases=7|pass=7|fail=0
 `
 
 反证是中间那两行：`--uses-from-declared` 让 USES 直接抄 CONDITIONAL 名单。对同样的两条坏输入（一条没人读的 discharged 公理、一份被故意缩短的声明），它**两条都不红，rc=0**。一个抄名单的实现永远不会和自己的名单吵架 —— 所以那两格 PASS 不是「它做对了」，而是「它证明了另一条路是瞎的」。这条反证在 `USESCHECK` 里占两格，是这一节里唯一一处把「错误实现」当成读数印出来的地方。
@@ -653,9 +665,9 @@ USESCHECK|summary|cases=6|pass=6|fail=0
 - 第一版让 `--uses-declare-short` 在这条 claim 的声明里**随便弹掉一个元素**。实测 rc=0、`conflicts=0` 于是这一格红。原因不是工具没查，而是弹掉的那个公理本来就不被用到：声明里 45 条有 42 条是宽出来的，随机弹一条，最可能弹中的就是那条宽的。改成「弹掉一条**实测用到**的公理」之后才红。这就是 T13 那条纪律的第二次应用：负控必须选一个**机制坏掉就一定会变**的输入，而不是一个碰巧会变的输入。
 - 第二版才轮到方向上那个错（见 16.2）。两次都是**断言错、工具对**，而两次都是我先怀疑工具。
 
-### 16.5 成本：9 次跑，64 个格子
+### 16.5 成本：9 次跑，72 个格子
 
-`USES-COST` 说清楚了三件事：格子数 64（8 条 claim × 8 条公理）、实际跑数 9（1 次基线 + 8 次各拆一条）、整段 3.3 秒。64 个格子只花 9 次跑，因为**一次拆解同时给出全部 claim 的判定变化**：拆 A3 的那次跑，八条 claim 的判定都在输出里，归因只是把它们逐条取出来。所以「逐条 claim 归因」这件事没有额外成本，成本是「每条公理一次跑」。
+`USES-COST` 说清楚了三件事：格子数 72（9 条 claim × 8 条公理）、实际跑数 9（1 次基线 + 8 次各拆一条），整段几秒。72 个格子只花 9 次跑，因为**一次拆解同时给出全部 claim 的判定变化**：拆 A3 的那次跑，九条 claim 的判定都在输出里，归因只是把它们逐条取出来。所以「逐条 claim 归因」这件事没有额外成本，成本是「每条公理一次跑」。
 
 能不能只跑那 3 条 discharged 的？今天可以（省 5 次跑，约 2 秒）。不做，因为一条今天处于 asserted 的公理，明天补上证据、或者被别人的改动牵进某个判定时，它的 USES 行会**静静地不存在**——而「没有这一行」在读数里和「这一行是 none」长得一模一样。8 条公理的一次全跑比一个需要记得去扩的名单便宜。
 

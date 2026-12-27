@@ -45,6 +45,7 @@ PINNED = {
         479: "    if (g_cur_thread->sp >= 1023) return;",
         3026: "    Value *R = t->R;",
         3085: "                t->base = 0;",
+        3799: "            t->ip = ins.r2;",
         4034: "            if (!t->closure_env || ins.r2 < 0 || (size_t)ins.r2 >= im_closure_env_size(t->closure_env)) {",
         4068: "            if (fidx < 0 || fidx >= root->func_count || root->funcs[fidx] == NULL) {",
         4074: "            if (t->sp + 1 < argc) {",
@@ -567,6 +568,29 @@ PROPS = [
                     note="remove the check: argc = sp+2 reads stack[-1]"),
         ],
     ),
+    Prop(
+        "P8", "jump targets: ins.r2 is stored into t->ip with no range guard, so the next fetch can read outside code",
+        ("src/vm/vm.c", 3799),
+        "0",
+        "ins.r2 >= 0 && ins.r2 < t->code->count",
+        COMMON,
+        [
+            Variant("asis", "sat", "finding",
+                    note="witness ins.r2 = -1 (or count): t->ip becomes negative/one past the end, "
+                         "then the fetch at 3155 reads t->code->code[t->ip++] out of bounds; the "
+                         "same unchecked target is used by JUMP_IF_FALSE/TRUE at 3803/3808"),
+            Variant("candidate_guard", "unsat", "candidate-fix",
+                    guard="ins.r2 < 0 || ins.r2 >= t->code->count",
+                    note="candidate: reject a jump target outside the code array at the jump op"),
+            Variant("off_by_one", "sat", "mutant",
+                    guard="ins.r2 < 0 || ins.r2 > t->code->count",
+                    note="boundary control: allowing r2 == count still reaches one past the last instruction"),
+        ],
+        story="Second invariant added after P7: bytecode jump operands are attacker-controlled "
+              "like the register operands of P6, but no validator checks the target before the "
+              "executor stores it in t->ip; the interpreter-only path relies on the compiler "
+              "never emitting an out-of-range target, which is not a runtime invariant.",
+    ),
 ]
 
 
@@ -651,7 +675,9 @@ def git_blob_sha(root, path):
 # second pin, src/vm/vm.c:479, had been dropped from PINNED by the T5 re-pin: 32 of the 33
 # declared pins were being checked.  Restoring the pin adds one header line, so the model
 # fingerprint moves -- the model grew a checked pin, it did not change any constraint.
-SELF_CHECK_EXPECT_SHA256 = "dda5ff4a5fc75eb5"
+# T8 added P8 (jump-target bounds) and its pin at src/vm/vm.c:3799: one more pin, three
+# more variants; the clean script's sha256 is now 86374ba0c9b120fc (43233 bytes).
+SELF_CHECK_EXPECT_SHA256 = "86374ba0c9b120fc"
 
 
 def self_check_pins(root):
@@ -787,13 +813,13 @@ def guard_pins(props, pinned):
     return problems
 
 
-# tree=9c13615: 5 pinned files, 33 pinned lines.  This number is written DOWN, not
+# tree=9c13615: 5 pinned files, 33 pinned lines (34 after T8 added P8).  This number is written DOWN, not
 # counted from PINNED, because a table cannot prove its own completeness: walking
 # the table to check the table is exactly how the A4 hole survived -- the pin was
 # declared by the axiom and absent from the table, so every check that iterates the
 # table agreed with itself.  Moving this constant is a deliberate act, and the
 # reason goes in the same commit as the move.
-EXPECT_PIN_COUNT = 33
+EXPECT_PIN_COUNT = 34
 
 
 def declared_pins(axioms=None, props=None):
@@ -974,7 +1000,7 @@ def self_check_flag_modes(root):
         # Judge the FIELDS, not the prefix: this cell is about whether a measurement survived
         # --quiet, and pinning the exact opening of the line would turn any future field added to
         # the front of PINS into a false red here (it did, when role=declared was added).
-        has_pins = bool(re.search(r"^PINS\|.*\bfiles=5\|pins=33\|", text, re.M))
+        has_pins = bool(re.search(r"^PINS\|.*\bfiles=5\|pins=34\|", text, re.M))
         cases.append(("quiet-keeps-pins", "PINS still printed",
                       "PINS printed" if has_pins else "PINS swallowed",
                       has_pins and r.returncode == 0))

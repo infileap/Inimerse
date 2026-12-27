@@ -38,7 +38,8 @@ T1 页里 P4、P5 两条缺陷的读数是 **sat**（有反例）。main 上两�
     git rev-parse HEAD  = d064f8d21f515550a98db476bb965da6355cc69c（detached）
     git status          = 只有 M tools/z3bounds/gen_bounds_proof.py（本轮工具从 lane 树覆盖进来）
     src/ selfhost/      = 干净，未改（所以 §3 的 blob 是这棵树自己的内容）
-    python（WSL 侧）    = 无 z3，只用来做 pin 校验与生成脚本
+    python（WSL 侧，测量当时）= 无 z3，只用来做 pin 校验与生成脚本
+                          （现在本机 WSL 侧已有 z3 5.3.2，可直接跑；当时的两侧记录保留为历史构造）
     python（Windows 侧）= /mnt/c/Python314/python.exe，z3 5.3.2，CPython 3.14.7
     生成脚本            = /mnt/c/Users/Lenovo/AppData/Local/Temp/z3probe/bounds_proof.py
                           bytes=37591  sha256=434b93d1d0508758
@@ -223,8 +224,9 @@ T1 页不改写：它记录的是它那棵树上的事实。要判断"现在怎�
   靠的是"人盯着这几行"，不是形式化。
 - A8（`base` 非负且 1024 对齐）仍是 **asserted**。P4/P5 的 unsat 都是 proved-conditional 于它。
   如果 `base` 可以不对齐，最深可达 base 会比 2094080 更深，结论就要重算。
-- 没进 CTest：门禁跑的地方没有 z3（WSL 侧 `python3` 无 z3，只有 Windows 解释器有），
-  把这条注册进去会得到 SKIP。**skip 不是 pass**，所以这条命令暂时是 lane 内的工具，不是契约。
+- 没进 CTest：默认门禁环境不能假设有 z3（本机现在 WSL 与 Windows 侧都有 z3 5.3.2，
+  但这仍是可选解释器环境），把这条注册进去在没有 z3 的机器上会得到 SKIP。**skip 不是 pass**，
+  所以这条命令暂时是 lane 内的工具，不是契约。
 - 没有覆盖 host 侧的同名守卫（`src/vm/vm.c:2677` 与 2685-2686 也拿到了同样两个修复）[obs: 029bea6]，
   本页只复量执行体的那一处；host 侧要另开一轮。
 

@@ -25,16 +25,22 @@ proved-conditional 是这次补的第四个标签：P4/P5/P6 三条 sat 用它�
 
     ./tools/z3bounds/run_bounds_proof.sh
 
-它做三件事：逐行校验 pin（对不上就中止，退出码 2）、生成自包含的 z3 脚本、交给**带 z3 的 Windows 解释器**跑。
-末行读数必须是 `SUMMARY|variants=17|pass=17|fail=0`，退出码 0。
+它做三件事：逐行校验 pin（对不上就中止，退出码 2）、生成自包含的 z3 脚本、交给**带 z3 的解释器**跑
+（优先本机带 z3 的 POSIX `python3`；Windows 解释器作回退，可用 `PY_WIN` 覆盖）。
+末行读数必须是 `SUMMARY|variants=20|pass=20|fail=0`（T1 当时为 17；
+T8 加入第二条不变量 P8 的三个变体后为 20），退出码 0。
 
-- measured：本机 WSL 侧没有 z3；`/mnt/c/Python314/python.exe` 是 CPython 3.14.7 + z3 5.3.2。
-- measured：Windows 解释器只接受 **Windows 路径**参数（传 `/mnt/c/...` 会报 can not open file 加 UNC 路径），所以脚本用 `wslpath -w` 转换。
-- measured：17 个变体单次全部判定，耗时 0.001–0.006 s（timeout 20 s 未触发）。
+- measured：本机 WSL/Linux 侧 `python3` 已有 z3 5.3.2（`/usr/bin/python3`；包位于
+  `/home/sakiko/.local/lib/python3.14/site-packages/z3/`），Windows 侧 `/mnt/c/Python314/python.exe`
+  也有 z3 5.3.2；脚本默认选带 z3 的 POSIX 解释器，不再依赖 Windows 解释器。
+- measured：走 Windows 解释器时它只接受 **Windows 路径**参数（传 `/mnt/c/...` 会报 can not open file 加 UNC 路径），
+  所以 Windows 支路用 `wslpath -w` 转换。
+- measured：20 个变体（P1–P8）单次全部判定，耗时 0.001–0.006 s（timeout 20 s 未触发）。
 - measured：这条命令的可执行位在本克隆里是**索引事实，不是文件系统事实**——`core.fileMode=false`，所以 `chmod +x` 在文件系统上生效、在 git 里什么都不记录（`ls -l` 显示可执行，`ls-files -s` 仍是 100644），只有 `git add --chmod=+x` 才写库。本轮之前它正是 100644，即本页这句「一条命令」当时**跑不起来**（`Permission denied`），是我用 `bash` 代跑才没暴露。判据：带执行位的命令除按字面跑一遍，还要 `git ls-tree <tree> <path>` 核模式位。
 
 生成物是普通 z3py，可单独审阅：pin 表、公理表（每条公理旁边就是原文）、每个变体一段。
-本次生成的脚本 sha256 前 16 位 = `428494cc4c0c7829`，36876 字节（measured）。
+本次（P8 后）生成的脚本 sha256 前 16 位 = `86374ba0c9b120fc`，43233 字节
+（measured；T1 当时为 `428494cc4c0c7829`，36876 字节）。
 
 ## 2. 模型怎么建（决定读数的边界）
 
@@ -205,7 +211,7 @@ P5 比 P4 硬在入口：一行 .im 源码 `vm_exec(字典)` 就能把 `func_arg
 ## 7. 红线：两处会变红的地方
 
 1. **pin 漂移**（实测）：把 `src/vm/vm.c:4079`（`            if (t->frame_count >= t->frame_cap || t->base + VM_FRAME_REGS + 8 >= t->reg_cap) {`）里的 `+ 8` 换成 `+ VM_FRAME_REGS`（即候选补丁本身）后，在**副本**上跑生成器，得到 `PIN FAILED: src/vm/vm.c:4079 pin drift`，退出码 2，且**不生成**脚本。本页的读数因此不可能悄悄变成"针对另一份代码"。 [obs: HEAD]
-2. **变异不红就是测量失败**：每个 proved 命题的变异读数必须是 sat，每个 finding 的候选补丁必须是 unsat；17 个变体任一不符，脚本以退出码 1 结束（本次 0）。
+2. **变异不红就是测量失败**：每个 proved 命题的变异读数必须是 sat，每个 finding 的候选补丁必须是 unsat；20 个变体任一不符，脚本以退出码 1 结束（本次 0）。
 
 ## 8. 树号与改动清单
 

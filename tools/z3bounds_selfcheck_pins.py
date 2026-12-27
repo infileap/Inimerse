@@ -46,6 +46,9 @@ GENERATOR = os.path.join(ROOT, "tools", "z3bounds", "gen_bounds_proof.py")
 # expectations, so they are written down and compared for equality: a red here
 # first asks whether the model changed or the pin drifted, and only if it is
 # neither does it mean the tool broke.
+# T8 added P8 (jump-target bounds) and a 34th pin, so the current clean script's
+# sha256 is 86374ba0c9b120fc; this wrapper still reads the constant out of the
+# generator rather than carrying a second copy of the number.
 PIN_TREE = "c5d44de"
 EXPECT_SUMMARY = "SELFCHECK-PIN|summary|cases=5|pass=5|fail=0"
 CONSTANT_NAME = "SELF_CHECK_EXPECT_SHA256"

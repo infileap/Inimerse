@@ -29,7 +29,9 @@ import sys
 
 B = r'(?<![A-Za-z0-9_])'
 DISPATCH = re.compile(r'^\s*case\s+(OP_[A-Z0-9_]+)\s*:\s*goto\s+(L_[A-Z0-9_]+)\s*;\s*$')
-LABEL = re.compile(r'^\s*(L_[A-Z0-9_]+)\s*:\s*(\{)?\s*$')
+TABLE_DISPATCH = re.compile(r'^\s*\[(OP_[A-Z0-9_]+)\]\s*=\s*&&(L_[A-Z0-9_]+)\s*,\s*$')
+TABLE_HEAD = re.compile(r'^\s*static\s+void\s+\*g_ir_body\[[^\]]*\]\s*=')
+LABEL = re.compile(r'^\s*(L_[A-Z0-9_]+)\s*:')
 CASE_OP = re.compile(r'^\s*case\s+OP_[A-Z0-9_]+\s*:')
 CASE = re.compile(r'^\s*case\s+OP_')
 DEFAULT = re.compile(r'^\s*default\s*:')
@@ -84,6 +86,16 @@ def switch_spans(lines):
     """Brace-counted switch spans: [(start, end, head_text, dispatch_cases, disasm_cases)]."""
     out = []
     for i, raw in enumerate(lines):
+        if TABLE_HEAD.match(raw):
+            depth = 0
+            for j in range(i, len(lines)):
+                depth += lines[j].count('{') - lines[j].count('}')
+                if depth == 0 and j > i:
+                    body = lines[i:j + 1]
+                    d = sum(1 for l in body if TABLE_DISPATCH.match(l))
+                    out.append((i + 1, j + 1, raw.strip(), d, 0, 0))
+                    break
+            continue
         if not SWITCH.match(raw):
             continue
         depth = 0
@@ -127,7 +139,7 @@ def label_blocks(lines):
 def analyze(lines):
     dispatch = []
     for i, raw in enumerate(lines, 1):
-        m = DISPATCH.match(raw)
+        m = DISPATCH.match(raw) or TABLE_DISPATCH.match(raw)
         if m:
             dispatch.append((m.group(1), m.group(2), i))
     blocks = label_blocks(lines)
