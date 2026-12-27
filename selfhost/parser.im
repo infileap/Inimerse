@@ -730,6 +730,9 @@ func parse_case_stmt(p) {
         if is_kw(pk(p), "else") {
             adv(p)
             isdef = 1
+        } elif is_kw(pk(p), "_") {
+            adv(p)
+            isdef = 1
         } elif is_op(pk(p), "<") or is_op(pk(p), ">") or is_op(pk(p), "<=") or is_op(pk(p), ">=") or is_op(pk(p), "==") or is_op(pk(p), "!=") {
             cmp = pk(p)["v"]
             adv(p)
