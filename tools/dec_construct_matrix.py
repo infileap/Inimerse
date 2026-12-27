@@ -72,7 +72,7 @@ PROBES = [
     ("yield-statement", 'say "MARK=before"\nyield\nsay "MARK=after"\n', None),
     ("yield-in-loop", 'i = 0\nwhile i < 3 {\n    i = i + 1\n    yield\n    if i == 2 { break }\n    say "MARK=" + str(i)\n}\nsay "MARK=end"\n', None),
     ("restart-thread", 'thread worker_r:() {\n    say "MARK=worker"\n}\nrestart worker_r\nstop all\n', None),
-    ("member-meta", 'a = [1, 2]\nb = 3\nsay a.type\nsay a.range\nsay a.float\nsay a.str\nsay a.bool\nsay b.int\nsay b.range\nsay b.type\nsay "MARK=end"\n', None),
+    ("member-meta", 'a = [1, 2]\nb = 3\nsay a.type\nsay a.range\nsay a.float\nsay a.str\nsay a.bool\nsay a.declared\nsay b.int\nsay b.range\nsay b.type\nsay "MARK=end"\n', None),
     ("unless-else", 'unless false {\n    say "MARK=unless"\n}\nunless true {\n    say "MARK=bad"\n} else {\n    say "MARK=else"\n}\n', None),
     ("type-decls", 'int a = 1\nfloat b = 2.5\nstr s = "x"\nbool t = true\narray arr = [3, 4]\nint z\nsay "MARK=" + str(a) + "," + str(b) + "," + s + "," + str(t) + "," + str(arr[1]) + "," + str(z)\n', None),
     ("when-await", 'thread worker2:() {\n    say "MARK=w"\n}\nstart worker2\nstop all\n', None),
