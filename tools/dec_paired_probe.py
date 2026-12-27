@@ -298,6 +298,76 @@ COLLECTION_CASES = [
     ("dict-removed", "dict_removed"),
 ]
 
+# sum inputs.  C sum accepts arrays and sets only; a non-numeric element
+# throws "sum: non-numeric element", integer overflow throws numeric_overflow,
+# and any float switches the whole result to float.  C set enumeration is not
+# reachable through `for x in set` (compiler lowers for-in to len + index, and
+# indexing a set yields nil), so the helper converts sets with `list(v)`.
+# Set variables are initialized in sum_result_matrix.
+SUM_CASES = [
+    ("arr-empty", "[]"),
+    ("arr-int", "[1, 2, 3]"),
+    ("arr-float", "[1, 2.5]"),
+    ("arr-float-first", "[2.5, 3]"),
+    ("arr-neg", "[-5, 2]"),
+    ("arr-one-float", "[1.0]"),
+    ("arr-nonnum-str", '[1, "a"]'),
+    ("arr-nonnum-nil", "[1, nil]"),
+    ("arr-overflow", "[9223372036854775807, 1]"),
+    ("arr-overflow-float", "[9223372036854775807, 1, 0.5]"),
+    ("non-int", "5"),
+    ("non-str", '"x"'),
+    ("non-nil", "nil"),
+    ("non-bool", "true"),
+    ("set-small", "set_small"),
+    ("set-empty", "set_empty"),
+    ("set-interval", "set_interval"),
+    ("set-float", "set_float"),
+    ("set-inf", "set_inf"),
+]
+
+# Result constructors/check.  C uses top-N arity for supplied arguments; zero
+# argument calls read leftover stack/register state and are left unpinned.
+OK_CASES = [
+    ("nil", "nil"),
+    ("int", "7"),
+    ("str", '"x"'),
+    ("arr", "[1, 2]"),
+    ("dict", '{"a": 1}'),
+    ("bool", "true"),
+]
+
+ERR_CASES = [
+    ("nil", "nil"),
+    ("str", '"bad"'),
+    ("int", "7"),
+    ("arr", "[1, 2]"),
+    ("dict", '{"a": 1}'),
+]
+
+IS_OK_CASES = [
+    ("ok-int", "ok(7)"),
+    ("err-str", 'err("x")'),
+    ("dict-true", '{"ok": true, "value": 1}'),
+    ("dict-false", '{"ok": false}'),
+    ("dict-ok-int", '{"ok": 1}'),
+    ("dict-missing", '{"value": 1}'),
+    ("str", '"x"'),
+    ("nil", "nil"),
+    ("bool", "true"),
+]
+
+RESULT_VALUE_CASES = [
+    ("nil", "nil"),
+    ("int", "5"),
+    ("str", '"x"'),
+    ("dict-ok", '{"ok": true, "value": 7}'),
+    ("dict-fail", '{"ok": false, "value": 7}'),
+    ("dict-ok-missing", '{"ok": true}'),
+    ("dict-ok-int", '{"ok": 1, "value": 9}'),
+    ("dict-ok-nil", '{"ok": true, "value": nil}'),
+]
+
 # Bitwise inputs.  C integers are 64-bit signed; shifts are exact only while
 # the result fits, shl refuses negative/overflowing shifts, shr saturates at
 # width 64, and bit_not is ~x (with -1-... ranges).  Case labels are repeated
@@ -571,6 +641,29 @@ say "SR2|" + str(shr(-1, 100) == -1)
 say "SR3|" + str(shr(1, 64) == 0)
 say "SR4|" + str(shr(-1, 64) == -1)
 say "SR5|" + str(shr(8, 1, 2) == 0)
+say "SM1|" + str(sum([1, 2, 3]) == 6)
+say "SM2|" + str(sum([]) == 0)
+say "SM3|" + str(sum([1, 2.5]) == 3.5)
+say "SM4|" + str(sum(5) == nil)
+say "SM5|" + str(str(sum([1, 2, 3])) == "6")
+say "SM6|" + str(str(sum([1, 2.5])) == "3.5")
+r = ok(7)
+say "OK1|" + str(r["ok"] == true) + "|" + str(r["value"] == 7) + "|" + str(is_ok(r))
+say "OK2|" + str(ok(1, 2)["value"] == 2)
+e = err("bad")
+say "ER1|" + str(e["ok"] == false) + "|" + str(e["error"] == "bad") + "|" + str(is_ok(e))
+say "ER2|" + str(err(1, 2)["error"] == 2)
+say "IO1|" + str(is_ok(5) == false) + "|" + str(is_ok({"ok": false}) == false)
+say "IO2|" + str(is_ok({"ok": true, "value": 1}) == true) + "|" + str(is_ok({"ok": 1}) == false) + "|" + str(is_ok({"value": 1}) == false)
+say "IO3|" + str(is_ok(ok(7)) == true) + "|" + str(is_ok(ok(1), 2) == false) + "|" + str(is_ok(err("bad")) == false)
+say "RV1|" + str(result_value(ok(7)) == 7)
+say "RV2|" + str(result_value(err("bad")) == nil)
+say "RV3|" + str(result_value(5) == nil)
+say "RV4|" + str(result_value({"ok": true, "value": 9}) == 9)
+say "RV5|" + str(result_value({"ok": 1, "value": 9}) == nil)
+say "RV6|" + str(result_value({"value": 9}) == nil)
+say "RV7|" + str(result_value({"ok": true}) == nil)
+say "RV8|" + str(result_value(ok(1), ok(9)) == 9)
 '''
 
 ROUTE_EXPECTED = [
@@ -606,6 +699,12 @@ ROUTE_EXPECTED = [
     "BN1|true", "BN2|true", "BN3|true", "BN4|true",
     "SL1|true", "SL2|true", "SL3|true", "SL4|true",
     "SR1|true", "SR2|true", "SR3|true", "SR4|true", "SR5|true",
+    "SM1|true", "SM2|true", "SM3|true", "SM4|true", "SM5|true", "SM6|true",
+    "OK1|true|true|true", "OK2|true",
+    "ER1|true|true|false", "ER2|true",
+    "IO1|true|true", "IO2|true|true|true", "IO3|true|true|true",
+    "RV1|true", "RV2|true", "RV3|true", "RV4|true",
+    "RV5|true", "RV6|true", "RV7|true", "RV8|true",
 ]
 
 BANNER = re.compile(r"^\[(mod|infiverse|verse_dist)")
@@ -917,6 +1016,58 @@ while i < len(labels) {{
     return rows, rc, parse_errors(lines)
 
 
+def sum_result_matrix(sum_body, ok_body, err_body, is_ok_body,
+                      result_value_body, workdir, interp):
+    """Compare sum/result helpers with their C builtins, including errors."""
+    lines = []
+
+    def emit(row, label, cfn, sfn, arg):
+        lines.extend([
+            "try {",
+            "    c = %s(%s)" % (cfn, arg),
+            '    cs = str(c) + ":" + c.type',
+            "} catch (e) {",
+            '    cs = "E:" + str(e)',
+            "}",
+            "try {",
+            "    s = %s(%s)" % (sfn, arg),
+            '    ss = str(s) + ":" + s.type',
+            "} catch (e) {",
+            '    ss = "E:" + str(e)',
+            "}",
+            'same = "NE"',
+            'if cs == ss { same = "EQ" }',
+            'say "%s|%s|" + cs + "|" + ss + "|" + same' % (row, label),
+        ])
+
+    for label, expr in SUM_CASES:
+        emit("SUM", label, "sum", "script_sum_impl", expr)
+    for label, expr in OK_CASES:
+        emit("OK", label, "ok", "script_ok_impl", expr)
+    for label, expr in ERR_CASES:
+        emit("ERR", label, "err", "script_err_impl", expr)
+    for label, expr in IS_OK_CASES:
+        emit("ISOK", label, "is_ok", "script_is_ok_impl", expr)
+    for label, expr in RESULT_VALUE_CASES:
+        emit("RV", label, "result_value", "script_result_value_impl", expr)
+
+    prog = "\n".join(
+        (sum_body, ok_body, err_body, is_ok_body, result_value_body)) + """
+set_small = 1, 2, 3
+set_empty = Z[5~4]
+set_interval = Z[1~4]
+set_float = 1.5, 2.5
+set_inf = Z
+""" + "\n".join(lines)
+    got, rc = run_program(interp, prog, workdir)
+    rows = {"SUM": {}, "OK": {}, "ERR": {}, "ISOK": {}, "RV": {}}
+    for line in got:
+        parts = line.split("|")
+        if len(parts) == 5 and parts[0] in rows:
+            rows[parts[0]][parts[1]] = (parts[2], parts[3], parts[4])
+    return rows, rc, parse_errors(got)
+
+
 def bitwise_fn_matrix(shared_body, and_body, or_body, xor_body, not_body,
                       shl_body, shr_body, workdir, interp):
     """Compare the bitwise script helpers with their C builtins, including
@@ -1145,6 +1296,16 @@ def main():
     size_body = rename(slice_func(eval_src, "dec_size_impl"),
                        "dec_size_impl", "script_size_impl")
     size_body = rename(size_body, "dec_collection_len_impl", "script_collection_len_impl")
+    sum_body = rename(slice_func(eval_src, "dec_sum_impl"),
+                      "dec_sum_impl", "script_sum_impl")
+    ok_body = rename(slice_func(eval_src, "dec_ok_impl"),
+                     "dec_ok_impl", "script_ok_impl")
+    err_body = rename(slice_func(eval_src, "dec_err_impl"),
+                      "dec_err_impl", "script_err_impl")
+    is_ok_body = rename(slice_func(eval_src, "dec_is_ok_impl"),
+                        "dec_is_ok_impl", "script_is_ok_impl")
+    result_value_body = rename(slice_func(eval_src, "dec_result_value_impl"),
+                               "dec_result_value_impl", "script_result_value_impl")
 
     with tempfile.TemporaryDirectory() as tmp:
         # 1) as written -- does the engine load it at all?
@@ -1184,6 +1345,11 @@ def main():
         brows, brc, berr = bitwise_fn_matrix(
             bit_shared, bit_and_body, bit_or_body, bit_xor_body,
             bit_not_body, shl_body, shr_body, tmp, args.interp)
+
+        # 3b6) sum/result constructors: helper vs C builtin, same VM
+        slrows, slrc, slerr = sum_result_matrix(
+            sum_body, ok_body, err_body, is_ok_body, result_value_body,
+            tmp, args.interp)
 
         # 3c) entity_get/entity_set dict path: helper vs C builtin, same VM
         erows, erc, eerr = entity_matrix(
@@ -1305,6 +1471,18 @@ def main():
             print("    %-12s C=%r S=%r" % (k, cells[k][0], cells[k][1]))
     if berr:
         print("    bitwise probe errors: %s" % berr[0])
+    slverdicts = {}
+    for kind in ("SUM", "OK", "ERR", "ISOK", "RV"):
+        cells = slrows.get(kind) or {}
+        differ = [k for k, v in cells.items() if v[2] != "EQ"]
+        eq = len(cells) - len(differ)
+        slverdicts[kind] = "differs" if differ else ("agrees" if cells else "no-cells")
+        print("helper-vs-C %-5s                 : cases=%d equal=%d differ=%d  %s"
+              % (kind, len(cells), eq, len(differ), slverdicts[kind]))
+        for k in differ:
+            print("    %-12s C=%r S=%r" % (k, cells[k][0], cells[k][1]))
+    if slerr:
+        print("    sum/result probe errors: %s" % slerr[0])
     print("selfhost route C vs eval.im            : cases=%d  %s"
           % (len(ROUTE_EXPECTED), "agrees" if route_ok else "differs"))
     if not route_ok:
@@ -1340,6 +1518,7 @@ def main():
           "substr=%s chars=%s split=%s pop=%s route=%s "
           "ord=%s keys=%s has=%s len=%s count=%s size=%s "
           "bit_and=%s bit_or=%s bit_xor=%s bit_not=%s shl=%s shr=%s "
+          "sum=%s ok=%s err=%s is_ok=%s result_value=%s "
           "entity_dict_get=%s entity_dict_set=%s entity_route=%s entity_native=%s"
           % (args.ref, "yes" if loadable else "no", verdicts.get("STR"), verdicts.get("BOOL"),
              sverdicts.get("TRIM"), sverdicts.get("UPPER"), sverdicts.get("LOWER"),
@@ -1353,6 +1532,8 @@ def main():
              bverdicts.get("BITAND"), bverdicts.get("BITOR"),
              bverdicts.get("BITXOR"), bverdicts.get("BITNOT"),
              bverdicts.get("SHL"), bverdicts.get("SHR"),
+             slverdicts.get("SUM"), slverdicts.get("OK"),
+             slverdicts.get("ERR"), slverdicts.get("ISOK"), slverdicts.get("RV"),
              everdicts.get("EGET"), everdicts.get("ESET"),
              "agrees" if ent_route_ok else "differs",
              "agrees" if ent_native_ok else "differs"))
@@ -1368,6 +1549,12 @@ def main():
     print("  cannot catch/throw, so route coverage only checks non-throwing results.")
     print("  len/count/size set cases are helper-vs-C only: on the selfhost target route")
     print("  pure Z[...] literals are nil; mixed set literals parse-error and are tree-dependent.")
+    print("  sum set cases are likewise helper-vs-C only; sum error-message cases")
+    print("  (non-numeric element, numeric_overflow) are not on the target route because")
+    print("  the selfhost target has no try/catch, and result route cases pin top-N arity")
+    print("  on arrays/dicts/scalars rather than testing unconstructible sets/ranges.")
+    print("  sum's set path still calls host list(v): `list` was not migrated, because")
+    print("  `for x in set` is not usable (C lowers for-in to len + index; set indexing is nil).")
     return 0
 
 
