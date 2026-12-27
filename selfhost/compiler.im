@@ -461,6 +461,25 @@ func compile_stmt(ctx, s) {
     t = s["t"]
     if t == "assign" {
         name = s["n"]
+        if s["v"]["t"] == "nodef" {
+            lr = lookup_local(ctx, name)
+            if lr >= 0 {
+                emit(ctx, OP_LOADK_INT, lr, 0, 0)
+            } elif ctx["is_func"] and is_gdecl(name) {
+                r = alloc_reg(ctx)
+                emit(ctx, OP_LOADK_INT, r, 0, 0)
+                emit(ctx, OP_STORE_GLOBAL, global_idx(name), r, 0)
+            } elif ctx["is_func"] {
+                lr = alloc_local(ctx, name)
+                emit(ctx, OP_LOADK_INT, lr, 0, 0)
+            } else {
+                r = alloc_reg(ctx)
+                emit(ctx, OP_NEW_ARRAY, r, 0, 0)
+                emit(ctx, OP_STORE_GLOBAL, global_idx(name), r, 0)
+            }
+            release_temps(ctx)
+            return
+        }
         v = compile_expr(ctx, s["v"])
         lr = lookup_local(ctx, name)
         if lr >= 0 {

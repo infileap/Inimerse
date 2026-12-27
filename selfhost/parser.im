@@ -291,6 +291,14 @@ func parse_elif_chain(p) {
 
 func parse_stmt(p) {
     t = pk(p)
+    if is_kw(t, "int") or is_kw(t, "float") or is_kw(t, "str") or is_kw(t, "bool") or is_kw(t, "array") {
+        adv(p)
+        name = expect_ident(p)
+        if eat_op(p, "=") {
+            return {"t": "assign", "n": name, "v": parse_expr(p)}
+        }
+        return {"t": "assign", "n": name, "v": {"t": "nodef"}}
+    }
     if is_kw(t, "unless") {
         adv(p)
         cond = parse_expr(p)
