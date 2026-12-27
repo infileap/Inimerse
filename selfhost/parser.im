@@ -529,6 +529,22 @@ func parse_stmt(p) {
         mod = expect_ident(p)
         return {"t": "using", "m": mod}
     }
+    if is_kw(t, "block") {
+        adv(p)
+        expect_ident(p)
+        expect_op(p, "{")
+        while pk(p)["k"] != "eof" and !is_op(pk(p), "}") {
+            if is_kw(pk(p), "with") {
+                say "parse error: block with 暂不支持 第" + str(t["line"]) + "行"
+                break
+            }
+            expect_ident(p)
+            expect_op(p, "=")
+            parse_expr(p)
+        }
+        expect_op(p, "}")
+        return {"t": "using", "m": "gui"}
+    }
     if pk(p)["k"] == "id" and p["toks"][p["pos"] + 1]["k"] == "op" and p["toks"][p["pos"] + 1]["v"] == "." {
         nxt3 = p["toks"][p["pos"] + 2]
         if is_kw(nxt3, "wait") {
