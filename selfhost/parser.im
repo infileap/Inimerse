@@ -602,7 +602,7 @@ func parse_stmt(p) {
         expect_op(p, "=")
         return {"t": "const", "n": name, "v": parse_expr(p)}
     }
-    if is_kw(t, "record") {
+    if is_kw(t, "record") or is_kw(t, "recorded") {
         adv(p)
         if is_kw(pk(p), "default") {
             adv(p)
