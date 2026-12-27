@@ -363,11 +363,11 @@ func compile_expr(ctx, e) {
         # type/int/range/declared 这类成员编成同名内建调用)。这里只做 type:
         # 不接这一支时 `v = [1]; v.type` 会被下面那行编成常量 false,
         # 而 false 是个**合法读数**——程序照样跑完,读到的却是错的类型名。
-        if e["m"] == "type" {
+        if e["m"] == "type" or e["m"] == "range" or e["m"] == "float" or e["m"] == "str" or e["m"] == "bool" {
             o = compile_expr(ctx, e["o"])
             emit(ctx, OP_PUSH_REG, o, 0, 0)
             r = alloc_reg(ctx)
-            emit(ctx, OP_CALL_BUILTIN, r, add_str(ctx, "type"), 1)
+            emit(ctx, OP_CALL_BUILTIN, r, add_str(ctx, e["m"]), 1)
             return r
         }
         r = alloc_reg(ctx)
