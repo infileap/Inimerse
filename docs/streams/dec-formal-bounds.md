@@ -193,7 +193,7 @@ P5 比 P4 硬在入口：一行 .im 源码 `vm_exec(字典)` 就能把 `func_arg
     src/runtime/vm_exec_builtin.c:62  if (m > 1) { x = vm_array_get(vm, ins.ival - 1, 1); r1 = (x.type == VAL_INT) ? x.ival : 0; }
     src/runtime/vm_exec_builtin.c:63  if (m > 2) { x = vm_array_get(vm, ins.ival - 1, 2); r2 = (x.type == VAL_INT) ? x.ival : 0; }
 
-连 opcode 本身（:60）都不在枚举范围内做检查，这一条对 T2 也相关。
+连 opcode 本身（:61）都不在枚举范围内做检查，这一条对 T2 也相关。
 
 可达性：vm_exec 把外部字典直接装配成字节码（src/runtime/vm_exec_builtin.c:62 与 :84 两处都不做 band 检查），所以 func_argc、r1、r2 这些域在语言层面就可得。P5 的越界因此不需要任何深层调用：一帧、一次调用、一个字典值即可。
 
