@@ -86,12 +86,14 @@ PROBES = [
     ("member-meta-container-int", 'a = [1, 2]\nsay "MARK=" + str(a.int)\n', None),
     ("membership-in", 't = [1, 2, 3]\nsay "MARK=" + str(2 in t)\n', None),
     ("in-precedence", 'say "MARK=" + str(1 + 2 in [3]) + "," + str(not 1 in [true, 2])\n', None),
+    ("interval-literals", 'a = [1~5]\nb = (1~5]\nc = [1~5)\nd = (1~5)\ne = [~5]\nf = [5~]\ng = [~]\nh = [1~]\nsay "MARK=" + str(a) + "|" + str(b) + "|" + str(c) + "|" + str(d)\nsay "MARK=" + str(e) + "|" + str(f) + "|" + str(g) + "|" + str(h)\nsay "MARK=" + str(0 in e) + "," + str(5 in f) + "," + str(4 in b) + "," + str(4 in c) + "," + str(5 in c)\nsay "MARK=" + str(5 in [1~5]) + "," + str(4 in (1~5]) + "," + str(5.0 in (1~5)) + "," + str(5.5 in [5~])\nneg = -2 in Z-(~5)\nsay "MARK=" + str(neg)\nsay "MARK=" + str(2 in Z+[1~]) + "," + str(3 in Float2(3~10)) + "," + str(2.5 in (Float1(2.5~5)))\ntype Positive = [1~100]\nsay "MARK=" + str(42 in Positive) + "," + str(0 in Positive)\n', None),
     ("type-set-literal", 'type small = 1, 2, 3\nsay "MARK=" + str(small)\n', None),
     ("with-scope", 'with scope: "entity" {\n    say "MARK=ok"\n}\n', None),
     ("type-basic", 'type nums = [1, 2, 3]\nsay "MARK=" + str(nums)\n', None),
     ("case-basic", 'n = 2\ncase n {\n    1: say "MARK=no"\n    2: say "MARK=two"\n    else: say "MARK=other"\n}\n', None),
     ("case-compare", 'n = 3\ncase n {\n    1, 2: { say "MARK=small" }\n    < 5: { say "MARK=lt5" }\n    else: { say "MARK=other" }\n}\n', None),
     ("case-in", 's = [1, 2, 3]\ncase 2 {\n    1, 9: { say "MARK=no" }\n    in s: { say "MARK=in" }\n    else: { say "MARK=other" }\n}\n', None),
+    ("case-collection-patterns", 'type Positive = [1~100]\ncase 42 {\n    in Positive: say "MARK=positive=" + str(42)\n    _: say "MARK=other=" + str(0)\n}\ncase 7 {\n    in [0~10]: say "MARK=range=" + str(7)\n    _: say "MARK=range-other=" + str(0)\n}\ncase 999 {\n    in Positive: say "MARK=bad=" + str(999)\n    _: say "MARK=wildcard=" + str(999)\n}\n', None),
     ("case-match", 'case "abc123" {\n    match "^[a-z]+[0-9]+$": { say "MARK=match" }\n    else: { say "MARK=other" }\n}\n', None),
     ("case-wildcard", 'n = 7\ncase n {\n    1: { say "MARK=one" }\n    _: { say "MARK=any" }\n}\n', None),
     ("case-guard", 'n = 1\ncase n {\n    1 as v | v > 0: { say "MARK=" + str(v) }\n    else: { say "MARK=other" }\n}\n', None),
@@ -120,6 +122,8 @@ PROBES = [
 LIBX = 'func libx_value() {\n    return 41\n}\n'
 
 EXPECTED_OUTPUT = {
+    "interval-literals": "MARK=set(R interval)|set(R interval)|set(R interval)|set(R interval)\nMARK=set(R interval)|set(R interval)|set(R interval)|set(R interval)\nMARK=true,true,true,true,false\nMARK=true,true,false,true\nMARK=true\nMARK=true,false,false\nMARK=true,false",
+    "case-collection-patterns": "MARK=positive=42\nMARK=range=7\nMARK=wildcard=999",
     "case-else-guard": "MARK=big",
     "case-else-guard-fallthrough": "MARK=other\nMARK=big",
     "case-try-result": "MARK=ok=5\nMARK=err\nMARK=bare-err\nMARK=empty-ok\nMARK=guard=5\nMARK=wild",

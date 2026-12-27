@@ -117,3 +117,23 @@ python3 tools/z3bounds/extract_probe_table.py --bin "$PWD/build/inimerse" --dump
 ## 10. 后续读数：case-try、str parity、trim/upper/lower 与 structured-case（2026-12-27）
 
 在 §9 的 try/catch/finally 之后，主线又合入四批 selfhost 工作：`a942d348`（`str` 与 C 对齐）、`4725cf16`（`case try` Result 模式）、`8482e468`（`trim`/`upper`/`lower` 的 .im 实现）和 `6a0a5bbc`（结构化 `case` 模式）。最新读数为：构造矩阵 `probes=78 same=75 differ=0 c-fails=0 sh-fails=0 expected-differ=3`；pinned baseline `total=78 same=75 differ=3`，已用 `extract_probe_table.py --bin ./build/inimerse --root .` 实测 `CASES|total=78|same=75|differ=3` 与 `EXPECT|total=78|same=75|differ=3|status=match|source=pinned-baseline`；自举定点 stage1/again/stage2/image-text `0ee910de…`（13864 行 / 240465 B），INIMBC 镜像 `4ab69d31…`（5873 行 / 209197 B），C 前端生成的 INIMBC 镜像 206813 B。paired probe：`STR 23/23`、`BOOL 23/23`、`helper-vs-C TRIM/UPPER/LOWER 37/37`、route 11/11 agrees；`dec_equivalence`：`registry=471 recognised=66 dispatched=36 forwarded=30 reimplemented=6 independent=8`。边界：结构化 `case` 已实现（普通 `case` 非 try 顶层 dict 的深层 ident/list 自举递归绑定是相对 C 的语义超集）；`case try` 多 pattern / 非 ok(err) 单 pattern 分支未扩展，`case_collection_patterns` 因 selfhost `~` range 词法缺口无法解析；`line_refs` 门禁的红灯仍需单独处理。§9 及之前的数字保留为各轮历史读数。
+
+## 11. 后续读数：自举 `~` 区间字面量（2026-12-27）
+
+`selfhost/lexer.im` 词法化 `~`，`selfhost/parser.im` 解析与 C 相同的区间字面量形态（`[a~b]`、`(a~b)`、`[a~b)`、`(a~b]`、`[~b]`、`[a~]`、`[~]`、`[1~]`），`selfhost/compiler.im` 发射 `OP_SET_INTERVAL`（52）并按 C 的 `EXPR_SETINTERVAL` 默认 ±1e308 边界与 flag 位编码；`Z+`/`Z-` 命名集合、`Float1`/`Float2` 区间集合、`type` 集合与 `in` 成员/case 模式均与 C 同读数。新增矩阵探针 `interval-literals` 与 `case-collection-patterns`；`vtest/case_collection_patterns_v04.im` 在两个前端下输出同为 `coll positive-type=42` / `coll range-hit=7` / `coll wildcard-hit=999`（rc=0）。
+
+```
+python3 tools/dec_construct_matrix.py --bin "$PWD/build/inimerse"
+→ dec-constructs: probes=80 same=77 differ=0 c-fails=0 sh-fails=0 expected-differ=3
+```
+
+```
+python3 tools/z3bounds/extract_probe_table.py --bin "$PWD/build/inimerse" --root .
+→ VERDICTS|same=77|differ=3|c-fails=0|sh-fails=0|skip=0
+→ CASES|total=80|same=77|differ=3|from_source=tools/dec_construct_matrix.py:37
+→ EXPECT|total=80|same=77|differ=3|status=match|source=pinned-baseline
+```
+
+`tools/z3bounds/extract_probe_table.py` 的 `BASELINE` 从 `78/75/3` 更新为 `80/77/3`。自举定点：stage1 / stage1-rerun / stage2 / image-text `b5031db5aa7930e69e019abc985aa8f3ad3f0956224b573b04845ed7ff2b5873`（14923 行 / 258511 B），INIMBC 镜像 `bc5bf0f416ac3627342b4476d1024e0a8a47eb2f17c746d02d116e9025ab12fb`（6273 行 / 224983 B），C 前端生成的 INIMBC 镜像 222867 B；`image1 == image2`。
+
+边界：C 前端 `looks_like_interval` 在首个参数后只要前瞻中出现（含嵌套括号内）`~` 就按区间解析、`Z(...)` 内建集合名后紧跟 `(` 一律按区间解析，自举侧照抄该行为；`Z+[~2]` 这类 C 本身不接受的形态在两侧都不接受。自举编译器对超出 int32 的整数字面量仍只发 `OP_LOADK_INT`（C 在此范围改发 `OP_LOADK_I64`），因此超大整数字面量在开区间比较中与 C 不同，这是既有数字字面量缺口而非区间降级差异；自举 INIMBC writer 尚不支持浮点池，含默认 ±1e308 开边界的程序只能经 `vm_exec` 运行，不能经自举 `--emit-inimbc` 落盘。§10 及之前的数字保留为各轮历史读数。

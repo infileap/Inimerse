@@ -21,7 +21,7 @@ func is_alnum(c) {
 
 # 运算符表:多字符在前(优先匹配)
 ops = ["==", "!=", "<=", ">=", "..", "->", "+=", "-=", "*=", "/=", "++", "--",
-       "+", "-", "*", "/", "%", "<", ">", "=", "!",
+       "+", "-", "*", "/", "%", "<", ">", "=", "!", "~",
        "(", ")", "{", "}", "[", "]", ",", ";", ":", ".", "|"]
 
 func lex(src) {
@@ -75,7 +75,16 @@ func lex(src) {
             while pos < n and is_alnum(src[pos]) {
                 pos = pos + 1
             }
-            push(tokens, {"k": "id", "v": substr(src, bpos, pos - bpos), "line": line})
+            word = substr(src, bpos, pos - bpos)
+            # Z+/Z- 内建集合名: 与 C 前端一致，紧邻的 +/- 并入标识符
+            # (Z+= 不并入，避免吃掉复合赋值)
+            if word == "Z" and pos < n and (src[pos] == "+" or src[pos] == "-") {
+                if !(src[pos] == "+" and pos + 1 < n and src[pos + 1] == "=") {
+                    pos = pos + 1
+                    word = word + src[pos - 1]
+                }
+            }
+            push(tokens, {"k": "id", "v": word, "line": line})
         } elif is_digit(c) {
             # 数字
             bpos = pos
