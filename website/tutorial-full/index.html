@@ -260,14 +260,14 @@ body.nav-open{overflow:hidden}
   <p class="sub">从词法、类型、语句、表达式、闭包、错误处理，到模块、并发、GUI、内建函数、已移除语法与危险写法——按当前文档与实现整理，并用 Linux 构建逐条实跑。它既是教程，也是一份可以逐项打勾的语言审查底稿。</p>
   <div class="meta">
     <span class="m-strong">依据 docs/SYNTAX.md · API.md · TYPESET_V06.md · THREADS_V06.md · ERROR_CODES_V06.md · WASM.md</span>
-    <span>验证环境：Linux x86_64/POSIX · <code style="background:rgba(255,255,255,.16);border-color:rgba(255,255,255,.25);color:#ecfeff">./build/inimerse --no-mods</code> · 实测基线 commit <code>dd2bdd07</code></span>
+    <span>验证环境：Linux x86_64/POSIX · <code style="background:rgba(255,255,255,.16);border-color:rgba(255,255,255,.25);color:#ecfeff">./build/inimerse --no-mods</code> · 实测基线 commit <code>dd2bdd07</code>；import-as/循环包含修复复核 <code>702f17a0</code></span>
     <span>离线自包含：CSS 与 JS 全部内联</span>
   </div>
 </section>
 
 <section class="frontmatter" id="about">
   <h2 id="about-title">阅读说明</h2>
-  <p class="lead">本页面向需要<strong>学习、审查或检验 Inimerse</strong> 的读者。引擎自报版本为 0.5.2，本页实测基线为 commit <code>dd2bdd07</code>（见下）；文档中同时存在“已实现”“部分实现”“设计未实现”和“历史已修复”几类事实，本页把它们分开呈现，避免把设计意图当成现实行为。</p>
+  <p class="lead">本页面向需要<strong>学习、审查或检验 Inimerse</strong> 的读者。引擎自报版本为 0.5.2，本页实测基线为 commit <code>dd2bdd07</code>（见下；<code>import … as</code> 与循环包含修复复核于 <code>702f17a0</code>）；文档中同时存在“已实现”“部分实现”“设计未实现”和“历史已修复”几类事实，本页把它们分开呈现，避免把设计意图当成现实行为。</p>
 
   <div class="callout info">
     <span class="ct">本页的依据</span>
@@ -276,7 +276,7 @@ body.nav-open{overflow:hidden}
 
   <div class="callout info">
     <span class="ct">版本与实测基线</span>
-    <p>页面标题里的 “0.5.2” 是引擎自报版本：<code>./build/inimerse --version</code> 输出 <code>inimerse 0.5.2</code>（rc=0），<code>CMakeLists.txt</code> 的 <code>INIMERSE_PACKAGE_VERSION</code> 也是 <code>0.5.2</code>。但本页所有“实测/运行结果/退出码”的基线不是 0.5.2 标签，而是 commit <code>dd2bdd07</code>：<code>git describe --tags --always</code> 输出 <code>v0.5.2-2959-gdd2bdd07</code>（rc=0），环境为 Linux x86_64/POSIX、<code>--no-mods</code>。0.5.2 标签与当前树之间已有大量提交，因此文中的“0.5.2”只表示引擎自报版本；若旧文档或旧快照与当前树不符，以本页基线实测为准，既不把当前树的行为无条件归给 0.5.2 标签，也不把旧标签时代的行为当作当前树事实。</p>
+    <p>页面标题里的 “0.5.2” 是引擎自报版本：<code>./build/inimerse --version</code> 输出 <code>inimerse 0.5.2</code>（rc=0），<code>CMakeLists.txt</code> 的 <code>INIMERSE_PACKAGE_VERSION</code> 也是 <code>0.5.2</code>。但本页所有“实测/运行结果/退出码”的基线不是 0.5.2 标签，而是 commit <code>dd2bdd07</code>：<code>git describe --tags --always</code> 输出 <code>v0.5.2-2959-gdd2bdd07</code>（rc=0），环境为 Linux x86_64/POSIX、<code>--no-mods</code>。0.5.2 标签与当前树之间已有大量提交，因此文中的“0.5.2”只表示引擎自报版本；若旧文档或旧快照与当前树不符，以本页基线实测为准，既不把当前树的行为无条件归给 0.5.2 标签，也不把旧标签时代的行为当作当前树事实。本次更新把 <code>import … as</code> 与循环包含两项修复的复核基线标为 commit <code>702f17a0</code>；其它测量仍以 <code>dd2bdd07</code> 为准。</p>
   </div>
 
   <div class="callout ok">
@@ -288,7 +288,7 @@ body.nav-open{overflow:hidden}
     <div class="legend-item"><span class="badge b-ok">实测</span><span>本页“运行结果”默认就是 <code>--no-mods</code> 下的 stdout（错误信息在 stderr）；未特别说明时均为 Linux 结果。</span></div>
     <div class="legend-item"><span class="badge b-win">仅 Windows</span><span>包括 io_mod、gui_mod 的大部分内建、<code>file_exists</code>、<code>timer_ms</code>、<code>rand</code>、<code>key</code>、<code>window</code>、<code>build</code> 打包等。</span></div>
     <div class="legend-item"><span class="badge b-doc">文档</span><span>以 <code>docs/</code> 为准的行为说明或当前平台无法验证的特性（GUI 指令、WASM 后端、打包等）。</span></div>
-    <div class="legend-item"><span class="badge b-part">部分实现</span><span>例如集合生成式仅支持筛选形式、<code>case try</code> 的集合守卫有边界；命名空间 <code>import … as</code> 读取成员会崩溃，已改用 <span class="badge b-nov">不要用</span> 标记。</span></div>
+    <div class="legend-item"><span class="badge b-part">部分实现</span><span>例如集合生成式仅支持筛选形式、<code>case try</code> 的集合守卫有边界。</span></div>
     <div class="legend-item"><span class="badge b-hist">历史</span><span>仅作背景：例如 <code>be</code> 语句已被移除，旧版 <code>?.a</code>、<code>case … as</code> 曾有缺陷。</span></div>
     <div class="legend-item"><span class="badge b-nov">不要用</span><span>当前解析器的保留字、解析歧义或看似存在实际不可用的写法。</span></div>
   </div>
@@ -1663,7 +1663,7 @@ try {
 
 <section class="chapter" id="ch8" data-num="8" data-title="模块与工程结构">
 <h2><span class="ch-k">第 8 章</span>模块与工程结构<a class="anchor" href="#ch8">#</a></h2>
-<p class="lead">Inimerse 没有<strong>模块声明、导出表或私有作用域</strong>。多文件项目的实际机制是：<code>include</code> 和不带别名的 <code>import</code> 在编译期把另一个文件的定义并入同一个全局环境；<code>import "path" as ns</code> 是唯一的命名空间写法，但当前基线读取其成员会崩溃；<code>using</code> 虽被解析，当前却不参与模组装载。本章按当前基线 <code>dd2bdd07</code>（引擎自报 <code>0.5.2</code>，Linux/POSIX；模组相关命令注明是否加 <code>--no-mods</code>）逐条给出实测与边界；Windows 专属内容会明确标注“文档/源码”。</p>
+<p class="lead">Inimerse 没有<strong>模块声明、导出表或私有作用域</strong>。多文件项目的实际机制是：<code>include</code> 和不带别名的 <code>import</code> 在编译期把另一个文件的定义并入同一个全局环境；<code>import "path" as ns</code> 是唯一的命名空间写法，并在基线 <code>702f17a0</code> 起可正常读取成员与调用函数（§8.3）；<code>using</code> 虽被解析，当前却不参与模组装载。本章主体实测基线为 <code>dd2bdd07</code>，其中 import-as 与循环包含检测在 <code>702f17a0</code> 复核（引擎自报 <code>0.5.2</code>，Linux/POSIX；模组相关命令注明是否加 <code>--no-mods</code>）；Windows 专属内容会明确标注“文档/源码”。</p>
 
 <section class="sec" id="s8-1">
 <h3>8.1 单全局环境：include / import / using 的现状</h3>
@@ -1671,8 +1671,8 @@ try {
 <thead><tr><th>写法</th><th>当前行为（实测优先）</th><th>路径与边界</th></tr></thead>
 <tbody>
 <tr><td><code>include "lib/math.im"</code></td><td>在<strong>编译期</strong>把目标文件并入当前程序，目标中的全局赋值与函数直接可见；目标文件的顶层语句也按合并后的位置执行（实测输出 3.14159 / 25 / 27）</td><td>顶层相对<strong>主脚本所在目录</strong>，嵌套的 include 相对<strong>写着该 include 的文件所在目录</strong>；绝对路径原样使用。不提供“只导出某几个名字”的能力</td></tr>
-<tr><td><code>import "lib/math.im"</code></td><td>不带别名时与 <code>include</code> 等效，符号直接进当前全局环境（实测）</td><td>与 include 相同；文档称编译期递归解析、去重并检测循环包含，但循环行为见下</td></tr>
-<tr><td><code>import "lib/math.im" as m</code></td><td><span class="badge b-nov">不要用</span> 读取 <code>m.PI</code> 或调用 <code>m.square</code> 时以 <code>free(): invalid pointer</code> 中止（rc=134）；仅写 import 而不访问成员有时 rc=0，但不能依赖。详见 §8.3</td><td>设计意图是命名空间导入；修复前请用 include 或命名前缀。当前不提供可用的 <code>ns.member</code> 语义</td></tr>
+<tr><td><code>import "lib/math.im"</code></td><td>不带别名时与 <code>include</code> 等效，符号直接进当前全局环境（实测）</td><td>与 include 相同；文档称编译期递归解析、去重并检测循环包含（702f17a0 起循环会报错退出 1，见下）</td></tr>
+<tr><td><code>import "lib/math.im" as m</code></td><td><span class="badge b-ok">已修复</span> 基线 <code>702f17a0</code> 起可读取 <code>m.PI</code> 并调用 <code>m.square(5)</code>（实测输出 <code>3.14159</code>/<code>25</code>，rc=0）；嵌套别名导入同样可用。详见 §8.3</td><td>命名空间导入已可用；仍建议使用显式、稳定的路径。没有导出/私有作用域，也没有 <code>from ... import ...</code> 变体</td></tr>
 <tr><td><code>using 模组名</code> / <code>using thread</code></td><td>解析并记录名字；当前<strong>不触发装载，也不改变可见符号</strong>。写得对与写错的模组名都不报错（实测）</td><td>模组由引擎启动时按 §8.4 自动装载；不要在代码里用 <code>using</code>“启用”模组。语法见 <code>docs/SYNTAX.md §4.6</code></td></tr>
 </tbody></table></div>
 <p><strong>路径基准（实测）</strong>：主文件 <code>main.im</code> 的 <code>include "sub/a.im"</code> 以 main.im 所在目录为基准；<code>sub/a.im</code> 里再写 <code>include "b.im"</code> 时，只会在 <code>sub/b.im</code> 查找，放到主目录的 <code>b.im</code> 不会被找到。绝对路径（如 <code>include "/tmp/lib/z.im"</code>）不拼接目录。引擎会先进入主脚本所在目录，所以从仓库根目录运行 <code>demo/main.im</code> 时，顶层 include 仍相对于 demo 目录；但这不代表相对路径按当前工作目录解析。</p>
@@ -1680,9 +1680,9 @@ try {
 <ul>
 <li><strong>顶层语句</strong>按语句出现顺序执行；<code>say "before"; include "lib/say.im"; say "after"</code> 依次输出 before、被包含文件的语句、after。</li>
 <li><strong>函数/线程先收集</strong>：函数声明在程序执行前就进入声明表——实测 <code>say f(); include "lib/f.im"</code> 可以调用稍后包含进来的 <code>f</code>；线程定义也处同一收集阶段（源码）。这不代表全局变量可以前向读取。</li>
-<li><strong>去重</strong>：同一路径被 include 两次（或 include + 不带别名的 import）只执行一次——<code>main</code> 中两次 include 同一个文件时，文件顶层的 <code>say</code> 只打印一次。带别名的导入在去重键里另有别名维度，但目前 <code>as</code> 本身不可用。</li>
+<li><strong>去重</strong>：同一路径被 include 两次（或 include + 不带别名的 import）只执行一次——<code>main</code> 中两次 include 同一个文件时，文件顶层的 <code>say</code> 只打印一次。带别名的导入在去重键里另有别名维度（源码）；<code>as</code> 语法在基线 <code>702f17a0</code> 起可用。</li>
 <li><strong>名字冲突</strong>：没有重复定义错误。两个文件同名函数、或同一全局名被多次赋值时，后面的定义/赋值覆盖前面的（实测 <code>f=2</code>、<code>x=2</code>）；不能依靠“先定义的保护”。</li>
-<li><strong>循环包含</strong>：自包含、两个文件互相 include、以及互相 <code>import</code>（不带别名）当前都以段错误结束（rc=139），不是报错也不是跳过。这是已登记的内存安全缺陷（bug 任务），不是可依赖的错误行为。带别名的循环 import 会报 <code>[error] circular import: ...</code> 并退出（但 <code>as</code> 本身不可用）。因此<strong>修复前禁止写循环 include/import</strong>。文档 <code>docs/SYNTAX.md §4.6</code> 声称有“环检测”，与当前 include 实测不符；这是文档与实现的漂移点，不是设计行为。</li>
+<li><strong>循环包含</strong>：基线 <code>702f17a0</code> 起会检测路径环并报错退出 1，不再段错误。实测自包含报 <code>[error] circular include: 'self.im' -&gt; 'self.im'</code>，互相 include 报 <code>[error] circular include: 'b.im' -&gt; 'a.im' -&gt; 'b.im'</code>（均 rc=1）；带别名的循环 import 报 <code>[error] circular import: ...</code>、rc=1。现在与 <code>docs/SYNTAX.md §4.6</code> 的“环检测”说明一致；仍应在工程上<strong>避免循环依赖</strong>，不要依赖报错作为正常流程。</li>
 </ul>
 <div class="callout info"><span class="ct">文档状态说明</span><p><code>docs/SYNTAX.md §4.6</code> 列出 <code>import/include/using</code> 语法；<code>docs/API.md §11.3</code> 则把 import/include 的边界放在“未实现的 <code>.param</code> 提案”里。请以当前解析器/编译器的实际行为和本章实测为准，不要把 <code>docs/API.md</code> §11.3 的提案文字当作“模块功能未实现”。</p></div>
 </section>
@@ -1712,15 +1712,16 @@ say cube(3)</code></pre></div>
 </section>
 
 <section class="sec" id="s8-3">
-<h3>8.3 <code>import ... as</code>：设计中的命名空间导入与当前状态</h3>
-<p><code>docs/SYNTAX.md §4.6</code> 把 <code>import "path" as ns</code> 描述为带命名空间前缀的模块导入，并称多文件解析在编译期递归处理、去重、检测循环包含。但<strong>当前构建存在已登记的堆损坏缺陷，不是可用的命名空间实现，也不是可依赖的报错</strong>。最小复现：</p>
+<h3>8.3 <code>import ... as</code>：可用的命名空间导入（基线 702f17a0 已修复）</h3>
+<p><code>docs/SYNTAX.md §4.6</code> 把 <code>import "path" as ns</code> 描述为带命名空间前缀的模块导入，并称多文件解析在编译期递归处理、去重、检测循环包含。<strong>基线 <code>702f17a0</code> 已修复此前的堆损坏问题，可按设计使用</strong>。最小示例：</p>
 <div class="code" data-lang="Inimerse"><pre><code>import "lib/math.im" as m
-say m.PI</code></pre></div>
-<div class="code output" data-lang="终端（rc=134）"><pre><code>$ ./build/inimerse --no-mods as.im
-free(): invalid pointer</code></pre></div>
-<p>在本基线（Linux/POSIX，<code>dd2bdd07</code>）中，读取 <code>m.PI</code> 时 stderr 出现 <code>free(): invalid pointer</code>，进程退出码为 134；调用 <code>m.square(5)</code> 同样中止。只写 import 语句、不访问成员时，本页也见过 rc=0 的情况，但同一脚本重跑可能失败，因此<strong>不可依赖</strong>——不能用“这次没崩”判定可用。当前合并树上该问题仍存在，这是内存破坏缺陷，修复前不要在生产脚本中使用 <code>as</code>。</p>
-<div class="callout warn"><span class="ct">结论</span>
-<p>项目代码里请使用 <code>include</code> 或不带别名的 <code>import</code>；需要“命名空间”效果时用命名约定（如 <code>math_square</code>、<code>math_PI</code>）代替。<code>export</code> 不是关键字，也不存在 <code>from ... import ...</code> 变体；<code>as</code> 不是“更安全的 import”，而是当前会触发堆损坏的缺陷路径。</p></div>
+say m.PI
+say m.square(5)</code></pre></div>
+<div class="code output" data-lang="输出（rc=0）"><pre><code>3.14159
+25</code></pre></div>
+<p>在本基线（Linux/POSIX，<code>702f17a0</code>，<code>--no-mods</code>）下，用仓库测试夹具 <code>vtest/import_as_ns/main.im</code> 实测输出 <code>3.14159</code>/<code>25</code>、rc=0；被导入文件内部再写 <code>import ... as</code> 的嵌套别名导入也实测正常。读取成员与调用函数现在都是正常路径；旧版 <code>dd2bdd07</code> 下“只写 import、不访问成员可能 rc=0，访问成员则以 <code>free(): invalid pointer</code>（rc=134）中止”的行为已不再适用。</p>
+<div class="callout ok"><span class="ct">结论与边界</span>
+<p><code>import ... as</code> 是当前可用的命名空间机制，<code>ns.member</code> 与 <code>ns.func(...)</code> 都可正常使用；使用方式仍是写显式、稳定的相对或绝对路径（路径基准与 include 相同）。它不提供 <code>export</code>/<code>private</code> 或模块声明，也没有 <code>from ... import ...</code> 变体；工程上仍建议给跨文件符号加前缀，避免全局名冲突。</p></div>
 </section>
 
 <section class="sec" id="s8-4">
@@ -1764,7 +1765,7 @@ nil</code></pre></div>
 <li><strong>没有。</strong> 没有 <code>export</code>、<code>private</code>、<code>public</code>、<code>sealed</code> 关键字或模块声明语法；也没有模块级作用域。词法与解析器里没有这些结构的入口，<code>docs/API.md</code> 也明确说明 Eidos 子语言的可见性关键字未实现。</li>
 <li><strong>单全局环境。</strong> 所有顶层函数、线程、全局变量、集合/记录绑定都处在同一全局名字空间；<code>include</code> 和不带别名的 <code>import</code> 都是把文件定义并进来，不能只导出其中一部分。被包含文件的顶层语句也会执行。</li>
 <li><strong>声明先收集。</strong> 函数和线程定义可以被前面的代码调用；全局变量按顶层执行顺序赋值。名字冲突由后出现的定义/赋值覆盖（§8.1），不会报“重复定义”。</li>
-<li><strong>命名空间不是可用机制。</strong> 唯一相关语法是 <code>import ... as ns</code>，但当前读取 <code>ns.name</code> 会崩溃（§8.3）。因此实际项目中请按“扁平全局 + 命名前缀”组织。</li>
+<li><strong>命名空间通过 <code>import ... as ns</code> 提供。</strong> 该语法在基线 <code>702f17a0</code> 起可用（§8.3），可读取 <code>ns.name</code> 并调用 <code>ns.func(...)</code>；但它不改变“没有导出/私有作用域”的事实。实际项目仍建议用“命名空间别名 + 命名前缀”组织，并给每个导入写显式路径。</li>
 <li><strong>文档描述不等于当前保证。</strong> 文档中的“命名空间成员访问”“模块/包设计”属于设计意图；本页只把标为实测、源码或文档的内容当作相应级别的依据。</li>
 </ul>
 </section>
@@ -1837,12 +1838,12 @@ nil</code></pre></div>
 <section class="sec" id="s8-8">
 <h3>8.8 工程组织建议与检查表</h3>
 <ul>
-<li><strong>单文件优先</strong>：语言没有可用的命名空间/导出机制，文件数量增加会让全局名字冲突风险上升；小型脚本建议单文件，较大的项目才拆分。</li>
+<li><strong>单文件优先</strong>：语言没有导出/私有作用域，命名空间只有 <code>import ... as</code> 一种写法；文件数量增加会让全局名字冲突风险上升。小型脚本建议单文件，较大的项目才拆分，并给跨文件符号加前缀。</li>
 <li><strong>命名约定</strong>：给跨文件符号加前缀（如 <code>math_square</code>）；避免子文件里随意 <code>say</code> 或顶层打印，因为 include 会把顶层语句一起带进来。</li>
 <li><strong>路径</strong>：顶层 include 相对主脚本目录，嵌套 include 相对当前文件；绝对路径原样使用。从仓库根目录调用时要传对主脚本路径，不要用 <code>cd</code> 的副作用去猜 include 路径。</li>
-<li><strong>禁止循环包含</strong>：自包含/互相 include 以及不带别名的互相 import 当前以 rc=139 段错误退出；重复的同一文件 include 虽会被去重，但不能拿它代替对循环的检查。</li>
+<li><strong>避免循环包含</strong>：自包含、互相 include 或互相 import 会在基线 <code>702f17a0</code> 报 <code>[error] circular include/import</code> 并以 rc=1 退出，不再段错误。重复的同一文件 include 虽会被去重，但不能拿它代替对循环依赖的设计检查。</li>
 <li><strong>冲突处理</strong>：函数/全局重复定义或赋值不会报错，后者覆盖前者；用命名前缀、减少跨文件可变全局。</li>
-<li><strong>导入</strong>：首选 <code>include</code> 或不带别名的 <code>import</code>；不要用 <code>import ... as</code>（§8.3）。<code>using</code> 不装载模组，也不要把它当作“启用”语句。</li>
+<li><strong>导入</strong>：纯合并用 <code>include</code> 或不带别名的 <code>import</code>；需要命名空间时用 <code>import ... as</code>（基线 <code>702f17a0</code> 已修复，§8.3），但仍要给显式路径。三种导入方式都不解决全局名冲突。另：<code>using</code> 不装载模组，也不要把它当作“启用”语句。</li>
 <li><strong>模组</strong>：引擎只从当前工作目录的 <code>mods/</code> 自动扫描；Linux/POSIX 没有改变搜索路径的环境变量，加载顺序未排序。测试统一加 <code>--no-mods</code>，若要测试模组就显式设置工作目录并接受 stdout/stderr 混入提示。</li>
 <li><strong>版本</strong>：<code>const</code> 只阻止重新赋值（编译期报错），不是模块级常量表。</li>
 <li><strong>测试</strong>：检查退出码与 stderr；把 stderr 的异常原文纳入断言时注意地址 <code>ip=…</code> 可能变化。</li>
@@ -2098,12 +2099,12 @@ say "GUI ready"</code></pre></div>
 
 <section class="chapter" id="ch11" data-num="11" data-title="内建函数目录">
 <h2><span class="ch-k">第 11 章</span>内建函数目录<a class="anchor" href="#ch11">#</a></h2>
-<p class="lead">Inimerse 的内建函数是<strong>扁平命名</strong>的：没有命名空间语法，也没有 <code>namespace::func</code> 这样的成员调用；容器、字符串、数学、IO、线程、GUI、Verse 等能力都挂在一层全局名字上，靠前缀区分。本章先讲共同规则与当前构建的实测边界，再按类别给出代表性示例，最后附上从源码注册点扫描得到的 474 个名字总表。带 <span class="badge b-win">仅 Windows</span> 或 <span class="badge b-doc">文档</span> 标记的条目本页未在 Linux 实跑。</p>
+<p class="lead">Inimerse 的内建函数是<strong>扁平命名</strong>的：内建没有命名空间分组语法，也没有 <code>namespace::func</code> 这样的成员调用（模块级别的 <code>import ... as</code> 见 §8.3，不是内建分组）；容器、字符串、数学、IO、线程、GUI、Verse 等能力都挂在一层全局名字上，靠前缀区分。本章先讲共同规则与当前构建的实测边界，再按类别给出代表性示例，最后附上从源码注册点扫描得到的 474 个名字总表。带 <span class="badge b-win">仅 Windows</span> 或 <span class="badge b-doc">文档</span> 标记的条目本页未在 Linux 实跑。</p>
 
 <section class="sec" id="s11-1">
 <h3>11.1 共同规则与容易踩的坑</h3>
 <ul>
-<li><strong>平面命名，无命名空间。</strong>文档专门检查过 <code>window::</code>、<code>audio::</code>、<code>net::</code>、<code>thread::</code> 等写法，出现次数为零。调用就是 <code>名字(参数…)</code>，参数逗号分隔、括号必填。</li>
+<li><strong>平面命名，内建无命名空间分组。</strong>文档专门检查过 <code>window::</code>、<code>audio::</code>、<code>net::</code>、<code>thread::</code> 等写法，出现次数为零（模块别名导入是另一层机制，见 §8.3）。调用就是 <code>名字(参数…)</code>，参数逗号分隔、括号必填。</li>
 <li><strong>名字总数。</strong>对 <code>src/</code> 与 <code>mods/</code> 的注册点去重得到 <strong>474</strong> 个不同名字（字母序见 §11.14）。这个数是“源码里注册的名字”，其中包含只在 Windows 编译的模块（比如全部 <code>gui_*</code>、<code>ai_*</code>、<code>friend_*</code>、<code>oauth_*</code>、<code>udp_*</code>、<code>serial_*</code>、<code>spi_*</code>），不代表 Linux 运行时全部可调用。</li>
 <li><strong>不做参数个数校验。</strong>多给的参数通常被忽略，少的参数按 <code>nil</code> 处理；实测 <code>size(5, 5, 5)</code> 为 5、<code>count(7, 8)</code> 为 nil、<code>count(1, 2, 3)</code> 为 nil、<code>count(1, 2, Z[7~9])</code> 为 3（只读了它需要的那个参数）。<code>len(9)</code> 为 9、<code>len("hello")</code> 为 5，但 <code>len(42)</code> 直接返回 42 而不是 2——不要依赖这种非字符串转换。</li>
 <li><strong>类型规则分两类（文档 §7.1 D14）。</strong>会写状态的内建（<code>atomic_get/set/add</code>、锁等）对错误类型抛 <code>type_mismatch</code>；只产出值的内建（<code>chr</code>、<code>int</code>、<code>round</code>、<code>float</code> 等）对错误输入返回一个约定值，例如 <code>chr("A")</code> 得空串、<code>int("abc")</code> 得 0、<code>int("0x10")</code> 得 16。读状态时若槽位类型不符，有的返回 0 而不是报错。</li>
@@ -2576,7 +2577,7 @@ x y</code></pre></div>
 
 <section class="chapter" id="ch12" data-num="12" data-title="关键字、已移除语法与危险清单">
 <h2><span class="ch-k">第 12 章</span>关键字、已移除语法与危险清单<a class="anchor" href="#ch12">#</a></h2>
-<p class="lead">这一章是给审查者用的：先把词法表中的关键字与符号完整列出，再说明哪些写法已被移除、哪些只在外部工具里存在、哪些是“文档已经标明但实际依然容易踩”的当前行为。所有“实测”均来自 Linux/POSIX 基线 <code>dd2bdd07</code> + <code>--no-mods</code>；标“文档”的条目来自 <code>docs/SYNTAX.md</code>，本页未在 Windows 上验证。历史 bug 与当前限制分开写，避免把已修复的问题当成现状。</p>
+<p class="lead">这一章是给审查者用的：先把词法表中的关键字与符号完整列出，再说明哪些写法已被移除、哪些只在外部工具里存在、哪些是“文档已经标明但实际依然容易踩”的当前行为。所有“实测”均来自 Linux/POSIX 基线 <code>dd2bdd07</code> + <code>--no-mods</code>，其中 §8.1/§8.3 的循环包含与 <code>import ... as</code> 修复在 <code>702f17a0</code> 复核；标“文档”的条目来自 <code>docs/SYNTAX.md</code>，本页未在 Windows 上验证。历史 bug 与当前限制分开写，避免把已修复的问题当成现状。</p>
 
 <section class="sec" id="s12-1">
 <h3>12.1 关键字全表（词法表 111 个词素）</h3>
@@ -2657,7 +2658,7 @@ x y</code></pre></div>
 <section class="sec" id="s12-4">
 <h3>12.4 历史已修复问题（仅作背景）</h3>
 <div class="callout info"><span class="ct">这些不是当前缺陷</span>
-<p>旧版本或旧文档中出现过、当前构建已修复的行为，放在这里只为帮助读旧代码/旧文档时理解背景：<code>push</code> 调用的误编译问题（旧版 <code>push(a, f())</code> 一类写法曾被错误处理，现已修复）；<code>?.a</code> 安全成员访问曾不可用，现在可用（<code>d?.missing</code> 为 nil 是正常语义）；<code>case ... as 名字</code> 的别名绑定曾有问题，现在 <code>42 as whole</code> 正常；<code>chr(非整数)</code> 曾返回错误字符，现在统一返回空串（<code>chr("A")</code> 为空，实测）；对非名字表达式取 <code>.range/.declared</code> 曾导致崩溃，现在给出明确错误（如 <code>Error: '.bogus' on something that is not a name is not implemented</code>）。这些在审查当前代码时不应再当作风险点。</p></div>
+<p>旧版本或旧文档中出现过、当前构建已修复的行为，放在这里只为帮助读旧代码/旧文档时理解背景：<code>push</code> 调用的误编译问题（旧版 <code>push(a, f())</code> 一类写法曾被错误处理，现已修复）；<code>?.a</code> 安全成员访问曾不可用，现在可用（<code>d?.missing</code> 为 nil 是正常语义）；<code>case ... as 名字</code> 的别名绑定曾有问题，现在 <code>42 as whole</code> 正常；<code>chr(非整数)</code> 曾返回错误字符，现在统一返回空串（<code>chr("A")</code> 为空，实测）；对非名字表达式取 <code>.range/.declared</code> 曾导致崩溃，现在给出明确错误（如 <code>Error: '.bogus' on something that is not a name is not implemented</code>）。<code>import ... as</code> 读取成员/调用函数曾在 <code>dd2bdd07</code> 以 <code>free(): invalid pointer</code>（rc=134）中止（旧表 E25）；基线 <code>702f17a0</code> 已修复（<code>vtest/import_as_ns/main.im</code> 输出 <code>3.14159</code>/<code>25</code>、rc=0，§8.3）。循环 include/import 也曾以 rc=139 段错误退出；基线 <code>702f17a0</code> 起会检测路径环并报 <code>[error] circular include/import</code>、rc=1（§8.1）。这些在审查当前代码时不应再当作风险点。</p></div>
 </section>
 
 <section class="sec" id="s12-5">
@@ -2726,7 +2727,6 @@ x y</code></pre></div>
 <div class="table-wrap"><table>
 <thead><tr><th>编号</th><th>现象与结论</th><th>建议</th></tr></thead>
 <tbody>
-<tr><td>E25</td><td><span class="badge b-ok">实测</span>命名空间导入不稳定：<code>import "lib.im" as ns</code> 本身可能解析成功，但读取 <code>ns.value</code> 或调用 <code>ns.f(5)</code> 会触发 <code>free(): invalid pointer</code>（rc=134，基线 <code>dd2bdd07</code>），且结果时好时坏；同文件里普通 <code>include "lib.im"</code> 与不带 <code>as</code> 的 <code>import</code> 都能正常工作（实测值 10、函数 21）</td><td>需要多文件时优先用 <code>include</code> 并把名字取独特；不要依赖 <code>import … as</code> 的命名空间访问</td></tr>
 <tr><td>E26</td><td><span class="badge b-ok">实测</span>没有 <code>export</code>；模块符号通过 <code>include/import</code> 合入当前文件，命名冲突时后出现的定义/赋值覆盖先前的（§8.1）</td><td>函数/常量名加模块前缀；用 <code>mods/&lt;name&gt;/mod.st</code> 做打包模组</td></tr>
 <tr><td>E27</td><td><span class="badge b-ok">实测</span>默认（不带 <code>--no-mods</code>）从仓库根运行会加载世界模组并打印提示：stdout 有 <code>[mod] utils loaded</code>、<code>[mod] self-check init=42</code>，stderr 有 <code>[infiverse mod] loaded (16 worlds, world 0 active)</code> 与 <code>[verse_dist mod] VDP loaded (verse://&lt;hub&gt;/&lt;id&gt;)</code>；带 <code>--no-mods</code> 全部消失（<code>using utils</code> 本身不触发装载，见 §8.4）</td><td>脚本断言/测试时加 <code>--no-mods</code>；或在其它工作目录运行避免自动找到 mods</td></tr>
 <tr><td>E28</td><td><span class="badge b-ok">实测</span>线程不共享普通全局变量：子线程里改普通全局后，子线程读到 1、主线程读回仍是 0；跨线程共享须用 <code>atomic_*</code> 槽或 <code>send/recv</code></td><td>共享计数器用 <code>atomic_set("名", 0)</code>/<code>atomic_add("名", 1)</code>/<code>atomic_get("名")</code></td></tr>
@@ -2752,7 +2752,7 @@ x y</code></pre></div>
 <li><strong>类型标注只有冒号绑定会检查</strong>；<code>int x = "字符串"</code> 不报错。</li>
 <li><strong><code>|&gt;</code> 与 <code>&gt;&gt;</code> 不能混用；<code>-&gt;</code> 兼作 lambda 与 cast</strong>。</li>
 <li><strong>线程不共享普通全局</strong>，用字符串键的 <code>atomic_*</code> 或 <code>send/recv</code>。</li>
-<li><strong><code>import … as</code> 在本构建不可靠</strong>，多文件用 <code>include</code>。</li>
+<li><strong><code>import … as</code> 已可用（基线 702f17a0）</strong>：需要命名空间时可用它；纯合并用 <code>include</code>/无别名 <code>import</code>，并写显式路径。</li>
 <li><strong>测试时加 <code>--no-mods</code></strong>，否则 stdout/stderr 有模组装载提示；<code>--help</code>、<code>--emit-inimbc</code> 不存在；<code>--lint</code> 不报语法错。</li>
 <li><strong>写一个可能抛错的调用，单独包一个 <code>try</code></strong>；块内不要用 <code>;</code>。</li>
 </ol>
@@ -2956,7 +2956,7 @@ say cube(3)</code></pre></div>
 <ul>
 <li><code>include</code> 按相对路径读入文件并执行，被包含文件里的全局赋值与函数对主文件可见——当前是<strong>单全局环境</strong>，没有模块私有作用域（§8.1、§8.5）。</li>
 <li>被包含文件里没有 <code>say</code>，所以输出只来自主文件。</li>
-<li>不要用 <code>import "lib/math.im" as m</code>：本构建实测读取 <code>m.PI</code> 时会崩溃（<code>free(): invalid pointer</code>，rc=134，基线 <code>dd2bdd07</code>）；要么用 <code>include</code>，要么用不带 <code>as</code> 的 <code>import</code>（§8.1）。</li>
+<li>需要命名空间时可写 <code>import "lib/math.im" as m</code>（基线 <code>702f17a0</code> 已修复；实测 <code>m.PI</code> 为 3.14159、<code>m.square(5)</code> 为 25）；只用全局符号时用 <code>include</code> 或不带 <code>as</code> 的 <code>import</code>。路径仍建议写显式、稳定的相对或绝对路径（§8.1、§8.3）。</li>
 </ul>
 </section>
 
@@ -3177,10 +3177,10 @@ say time_ms() - t</code></pre></div>
 <div class="table-wrap"><table>
 <thead><tr><th>勾</th><th>特性/语法</th><th>状态</th><th>详见</th></tr></thead>
 <tbody>
-<tr><td>☐</td><td><code>include "path"</code> 与无 <code>as</code> 的 <code>import "path"</code>：单全局环境；嵌套路径、去重与冲突规则（循环包含会段错误）</td><td><span class="badge b-ok">实测</span></td><td><a href="#s8-1">§8.1</a>、<a href="#s13-7">§13.7</a></td></tr>
-<tr><td>☐</td><td><code>import "path" as ns</code>：本构建实测读取成员时崩溃（rc=134），不可依赖</td><td><span class="badge b-nov">不要用</span></td><td><a href="#s8-1">§8.1</a>、<a href="#s8-3">§8.3</a></td></tr>
+<tr><td>☐</td><td><code>include "path"</code> 与无 <code>as</code> 的 <code>import "path"</code>：单全局环境；嵌套路径、去重与冲突规则（循环包含会报 <code>[error] circular include/import</code> 并退出 1）</td><td><span class="badge b-ok">实测</span></td><td><a href="#s8-1">§8.1</a>、<a href="#s13-7">§13.7</a></td></tr>
+<tr><td>☐</td><td><code>import "path" as ns</code>：基线 <code>702f17a0</code> 已修复，读取成员/调用函数正常（<code>vtest/import_as_ns/main.im</code> 输出 3.14159/25）</td><td><span class="badge b-ok">实测</span></td><td><a href="#s8-1">§8.1</a>、<a href="#s8-3">§8.3</a></td></tr>
 <tr><td>☐</td><td><code>using 模块名</code>、<code>using thread</code> 被解析但当前不参与装载；<code>--no-mods</code> 禁用自动装载；mods 目录行为</td><td><span class="badge b-ok">实测</span></td><td><a href="#s8-1">§8.1</a>、<a href="#s8-4">§8.4</a></td></tr>
-<tr><td>☐</td><td>没有 <code>export</code>/<code>private</code>/<code>public</code> 或模块声明；<code>ns.member</code> 仅存在于 <code>import ... as</code> 且当前会崩溃</td><td><span class="badge b-ok">实测</span></td><td><a href="#s8-5">§8.5</a></td></tr>
+<tr><td>☐</td><td>没有 <code>export</code>/<code>private</code>/<code>public</code> 或模块声明；<code>ns.member</code> 由 <code>import ... as</code> 提供（基线 <code>702f17a0</code> 已修复）</td><td><span class="badge b-ok">实测</span></td><td><a href="#s8-5">§8.5</a></td></tr>
 <tr><td>☐</td><td>原生模组：<code>mods/&lt;name&gt;/mod.st</code>、<code>script</code>、<code>native_lib</code>、<code>mod_init</code>；<code>native</code> 关键字未实现</td><td><span class="badge b-doc">源码/文档</span></td><td><a href="#s8-6">§8.6</a></td></tr>
 <tr><td>☐</td><td>产物与包：<code>.inim</code>、<code>.imbuild</code>、<code>manifest.json</code>/<code>lock.json</code>、<code>.inim-cache</code>、<code>.vverse</code>；POSIX 已实测 <code>inim init/run</code>，<code>.imbuild</code> 打包仅 Windows</td><td><span class="badge b-part">部分实测</span></td><td><a href="#s8-7">§8.7</a></td></tr>
 <tr><td>☐</td><td>工程组织与检查表（单全局、命名冲突、嵌套 include 路径、避免循环包含、避免依赖 <code>using</code>）</td><td>建议</td><td><a href="#s8-8">§8.8</a></td></tr>
@@ -3243,7 +3243,7 @@ say time_ms() - t</code></pre></div>
 <tr><td>☐</td><td>符号表与不存在的运算符（无按位运算符、无 <code>**</code>、无 <code>%</code> 复合赋值等）</td><td><span class="badge b-ok">实测</span></td><td><a href="#s12-2">§12.2</a></td></tr>
 <tr><td>☐</td><td>已移除/仅外部工具/规划中的语法：<code>be</code>、后缀 <code>with</code>、<code>say@</code>、<code>eidos</code>、<code>@bits</code>、谓词集合、<code>export</code>、<code>native</code>、<code>FloatN</code> 迁移</td><td><span class="badge b-part">部分实现</span></td><td><a href="#s12-3">§12.3</a></td></tr>
 <tr><td>☐</td><td>历史已修复问题（仅作背景，不作为现行缺陷）</td><td><span class="badge b-hist">历史</span></td><td><a href="#s12-4">§12.4</a></td></tr>
-<tr><td>☐</td><td>当前危险/误导/冗余清单：类型值 D3–D14、解析语句 M1–M12、模块并发平台 E25–E37</td><td><span class="badge b-ok">实测</span></td><td><a href="#s12-5">§12.5</a></td></tr>
+<tr><td>☐</td><td>当前危险/误导/冗余清单：类型值 D3–D14、解析语句 M1–M12、模块并发平台 E26–E37</td><td><span class="badge b-ok">实测</span></td><td><a href="#s12-5">§12.5</a></td></tr>
 <tr><td>☐</td><td>“如果只记 10 条”</td><td><span class="badge b-ok">实测</span></td><td><a href="#s12-6">§12.6</a></td></tr>
 </tbody></table></div>
 
@@ -3331,7 +3331,7 @@ say time_ms() - t</code></pre></div>
 <li>集合差 <code>-</code> 在本构建返回 <code>nil</code>；<code>Z[1~5] * Z[3~8]</code> 作为独立表达式需加括号（<code>(Z[1~5]) * (Z[3~8])</code>）。</li>
 <li><code>Z</code>、<code>N</code>、<code>R</code> 是无限或连续集合，直接遍历会得不到成员或无穷；用 <code>count</code> 查基数，<code>count(Z)</code> 为 <code>nil</code>。</li>
 <li>线程不共享普通全局变量，共享必须用字符串键的 <code>atomic_*</code> 或消息；<code>atomic_*</code> 传标识符/数字会 <code>type_mismatch</code>。</li>
-<li><code>import "x.im" as ns</code> 的命名空间访问在本构建不可用（读取成员会崩溃）；<code>--help</code>、<code>--emit-inimbc</code> 不存在；<code>--lint</code> 不检查语法错误；<code>--err-json</code> 在参数首位行为异常。</li>
+<li><code>import "x.im" as ns</code> 的命名空间访问在基线 <code>702f17a0</code> 已修复；<code>--help</code>、<code>--emit-inimbc</code> 不存在；<code>--lint</code> 不检查语法错误；<code>--err-json</code> 在参数首位行为异常。</li>
 <li>不加 <code>--no-mods</code> 时，默认运行可能把模组装载提示打到 stdout/stderr；脚本断言请加。</li>
 </ol>
 </section>
@@ -3363,9 +3363,9 @@ say time_ms() - t</code></pre></div>
 <li><strong>网络与包管理</strong>：<code>inim-server/inim-client</code> 协议、<code>inim pack/install/publish</code>、<code>.vverse</code> 格式仅按文档概括，未联调。</li>
 <li><strong>GUI 构件细节</strong>：<code>gui_*</code> 共 129 个名字只按用途分组列举，未逐个验证参数顺序与语义；GUI 语句的长列表来自 <code>docs/SYNTAX.md</code> §4.8。</li>
 <li><strong>平台内部统计数</strong>：内建注册数、模组计数等仅写基线 <code>dd2bdd07</code> 源码注册点扫描的 474 个名字（含仅 Windows 注册，非 Linux 可调用全集）；不引用文档中的陈旧或互相矛盾的分项计数。</li>
-<li><strong>已修复历史问题</strong>：旧版的 <code>push</code> 误编译、<code>?.a</code> 失效、<code>case as</code>、<code>chr("A")</code> 等只放在 §12.4 作背景，不作为当前缺陷。</li>
+<li><strong>已修复历史问题</strong>：旧版的 <code>push</code> 误编译、<code>?.a</code> 失效、<code>case as</code>、<code>chr("A")</code>、<code>import ... as</code> 读取成员崩溃和循环 include/import 段错误等只放在 §12.4 作背景，不作为当前缺陷（导入两项的修复基线为 <code>702f17a0</code>）。</li>
 <li><strong>模型/语言规划项</strong>：谓词集合 <code>{x in Z | x &gt; 0}</code>、<code>@bits/@bytes</code>、<code>FloatN</code> 移至扩展库、静态类型推理、<code>eidos</code> 内建对象、<code>native</code> 关键字、<code>inim</code> 统一 CLI 等未实现或仅外部工具支持，见 §12.3。</li>
-<li><strong>与文档不一致处以实测为准</strong>：如守卫位置（§4.5）、集合差返回 <code>nil</code>（§3.9）、<code>import … as</code> 读取成员时崩溃（§8.3）、<code>--err-json</code> 参数首位异常（§7.7、§12.5 E32）；若换用其它构建或未来版本，请重新实测。</li>
+<li><strong>与文档不一致处以实测为准</strong>：如守卫位置（§4.5）、集合差返回 <code>nil</code>（§3.9）、<code>--err-json</code> 参数首位异常（§7.7、§12.5 E32）；若换用其它构建或未来版本，请重新实测。</li>
 </ul></div>
 </section>
 
@@ -3385,8 +3385,8 @@ cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
 cmake --build build -j"$(nproc)"
 ctest --test-dir build --output-on-failure -j4</code></pre></div>
 <ul>
-<li>本页验证环境：Linux x86_64/POSIX，引擎自报 <code>inimerse 0.5.2</code>，实测基线 commit <code>dd2bdd07</code>（<code>v0.5.2-2959-gdd2bdd07</code>），<code>./build/inimerse --no-mods</code>；模块提示与模组差异说明见 §1.6。</li>
-<li>复核方式：把每个示例片段存为 <code>.im</code> 运行，对照页面的“运行结果”；错误级片段（如 <code>type(x)</code>、<code>import … as</code>、<code>--help</code>）对照正文里的报错文本与退出码。</li>
+<li>本页验证环境：Linux x86_64/POSIX，引擎自报 <code>inimerse 0.5.2</code>，主体实测基线 commit <code>dd2bdd07</code>（<code>v0.5.2-2959-gdd2bdd07</code>），<code>import ... as</code> 与循环包含修复复核于 <code>702f17a0</code>，<code>./build/inimerse --no-mods</code>；模块提示与模组差异说明见 §1.6。</li>
+<li>复核方式：把每个示例片段存为 <code>.im</code> 运行，对照页面的“运行结果”；错误级片段（如 <code>type(x)</code>、<code>--help</code>、循环 include）对照正文里的报错文本与退出码。</li>
 <li>第 13 章 10 个完整程序均以 <code>--no-mods</code> 运行且退出码为 0；跨平台未验证项见 §14.7。</li>
 </ul>
 <p>如果只记得住一件事：<strong>把文档当规范，把实测当事实，对“未实现/仅 Windows/已修复”三类保持标注清楚。</strong>这三类混在一起，正是审查 Inimerse 时最容易误判的地方。</p>
