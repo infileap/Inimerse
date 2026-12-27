@@ -1178,8 +1178,8 @@ def main():
     print("  substr/chars/split/pop/ord/keys/has/len/count/size helper rows exclude calls with fewer")
     print("  arguments than the C builtin requires: C then returns without pushing and")
     print("  reads leftover stack/register state, so those calls have no pinned contract.")
-    print("  len/count/size set cases are helper-vs-C only: the selfhost target route cannot")
-    print("  construct set values (set literals/range literals evaluate to nil there).")
+    print("  len/count/size set cases are helper-vs-C only: on the selfhost target route")
+    print("  pure Z[...] literals are nil; mixed set literals parse-error and are tree-dependent.")
     return 0
 
 
