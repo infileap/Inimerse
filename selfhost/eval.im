@@ -452,6 +452,11 @@ func call_builtin(name, args) {
     if name == "bit_not" { return dec_bit_not_args(args) }
     if name == "shl" { return dec_shl_args(args) }
     if name == "shr" { return dec_shr_args(args) }
+    if name == "sum" { return dec_sum_args(args) }
+    if name == "ok" { return dec_ok_args(args) }
+    if name == "err" { return dec_err_args(args) }
+    if name == "is_ok" { return dec_is_ok_args(args) }
+    if name == "result_value" { return dec_result_value_args(args) }
     return nil
 }
 
@@ -930,4 +935,90 @@ func dec_shr_args(args) {
     n = len(args)
     if n < 2 { return nil }
     return dec_shr_impl(args[n - 2], args[n - 1])
+}
+
+# ---------- 第②步: sum + result constructors ----------
+# sum: array/set elements are int|float only; a non-numeric element throws
+# "sum: non-numeric element". A set that cannot be enumerated (size == nil)
+# yields nil. If any float is present, accumulate everything as a float;
+# otherwise keep the 64-bit integer sum and let overflow throw numeric_overflow.
+func dec_sum_impl(v) {
+    tp = v.type
+    seq = v
+    if tp == "set" {
+        seq = list(v)
+        if seq == nil { return nil }
+    } else if tp != "array" {
+        return nil
+    }
+    has_float = false
+    for x in seq {
+        t = x.type
+        if t == "float" {
+            has_float = true
+        } else if t != "int" {
+            throw "sum: non-numeric element"
+        }
+    }
+    if has_float {
+        total = 0.0
+        for x in seq { total = total + x }
+        return total
+    }
+    total = 0
+    for x in seq { total = total + x }
+    return total
+}
+
+func dec_sum_args(args) {
+    n = len(args)
+    if n < 1 { return nil }
+    return dec_sum_impl(args[n - 1])
+}
+
+# result constructors/check: represent results as dicts with bool "ok" plus
+# "value" (ok) or "error" (err). Top-N argument, matching host builtin arity.
+func dec_ok_impl(v) { return {"ok": true, "value": v} }
+func dec_err_impl(v) { return {"ok": false, "error": v} }
+
+func dec_ok_args(args) {
+    n = len(args)
+    if n < 1 { return nil }
+    return dec_ok_impl(args[n - 1])
+}
+
+func dec_err_args(args) {
+    n = len(args)
+    if n < 1 { return nil }
+    return dec_err_impl(args[n - 1])
+}
+
+func dec_is_ok_impl(v) {
+    if v.type != "dict" { return false }
+    flag = v["ok"]
+    if flag.type == "bool" {
+        if flag { return true }
+    }
+    return false
+}
+
+func dec_is_ok_args(args) {
+    n = len(args)
+    if n < 1 { return false }
+    return dec_is_ok_impl(args[n - 1])
+}
+
+# result_value: only a result dict whose "ok" is literally true exposes "value".
+func dec_result_value_impl(v) {
+    if v.type != "dict" { return nil }
+    flag = v["ok"]
+    if flag.type != "bool" { return nil }
+    if flag { return v["value"] }
+    return nil
+}
+
+func dec_result_value_args(args) {
+    n = len(args)
+    if n < 1 { return nil }
+    return dec_result_value_impl(args[n - 1])
 }
