@@ -84,6 +84,7 @@ PROBES = [
     ("when-await", 'thread worker2:() {\n    say "MARK=w"\n}\nstart worker2\nstop all\n', None),
     ("compound-assign", 'a = 2\na += 3\na *= 2\na -= 1\na /= 3\na++\na--\nsay "MARK=" + str(a)\narr = [1, 2]\narr[0] += 4\nsay "MARK=" + str(arr[0]) + "," + str(arr[1])\n', None),
     ("member-meta-container-int", 'a = [1, 2]\nsay "MARK=" + str(a.int)\n', None),
+    ("type-basic", 'type nums = [1, 2, 3]\nsay "MARK=" + str(nums)\n', None),
     ("record-basic", 'record hp = 10\nsay "MARK=" + str(hp)\n', None),
     ("declare-basic", 'declare { mem 1MB; threads 2; time 10ms; inst 1M; vram 2MB }\nu = usage()\nsay "MARK=" + str(u["mem_limit"]) + "," + str(u["threads_limit"]) + "," + str(u["time_limit"]) + "," + str(u["inst_limit"])\n', None),
     ("block-basic", 'func f() {\n    block Foo {\n        a = 1\n    }\n}\nsay "MARK=ok"\n', None),

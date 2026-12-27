@@ -555,6 +555,13 @@ func parse_stmt(p) {
         }
         return {"t": "tag", "n": name, "items": items}
     }
+    if is_kw(t, "type") {
+        adv(p)
+        name = expect_ident(p)
+        expect_op(p, "=")
+        val = parse_expr(p)
+        return {"t": "assign", "n": name, "v": val}
+    }
     if pk(p)["k"] == "id" and p["toks"][p["pos"] + 1]["k"] == "op" and p["toks"][p["pos"] + 1]["v"] == "." {
         nxt3 = p["toks"][p["pos"] + 2]
         if is_kw(nxt3, "wait") {
