@@ -153,6 +153,63 @@ def main():
         # out.inim sits next to app.inim, so the trailer relative paths (and
         # therefore the hash) match the in-dir build exactly
         if not (hOut == hA): raise AssertionError(f"out-of-dir build differs: {hOut} vs {hA}")
+
+        # Circular include/import graphs must end as a compile-time diagnostic,
+        # never as a signal (the old compiler recursed to a segfault here).
+        cycles = root / "cycles"
+        cycles.mkdir()
+        circular_cases = [
+            ("self-include", "self.im",
+             {"self.im": 'include "self.im"\nsay "x"\n'},
+             b"[error] circular include:", (b"self.im",)),
+            ("self-include-alt-path", "self_path.im",
+             {"self_path.im": 'include "./self_path.im"\nsay "x"\n'},
+             b"[error] circular include:", (b"self_path.im",)),
+            ("mutual-include", "ci_a.im",
+             {"ci_a.im": 'include "ci_b.im"\nsay "a"\n',
+              "ci_b.im": 'include "ci_a.im"\nsay "b"\n'},
+             b"[error] circular include:", (b"ci_a.im", b"ci_b.im")),
+            ("mutual-bare-import", "ii_a.im",
+             {"ii_a.im": 'import "ii_b.im"\nsay "a"\n',
+              "ii_b.im": 'import "ii_a.im"\nsay "b"\n'},
+             b"[error] circular import:", (b"ii_a.im", b"ii_b.im")),
+            ("mutual-aliased-import", "ia_a.im",
+             {"ia_a.im": 'import "ia_b.im" as b\nsay "a"\n',
+              "ia_b.im": 'import "ia_a.im" as a\nsay "b"\n'},
+             b"[error] circular import:", (b"ia_a.im", b"ia_b.im")),
+        ]
+        for name, entry, files, needle, names in circular_cases:
+            case_dir = cycles / name
+            case_dir.mkdir()
+            for fname, text in files.items():
+                (case_dir / fname).write_text(text, encoding="utf-8")
+            rc = run(engine, "run", entry, cwd=case_dir)
+            if rc.returncode != 1:
+                raise AssertionError(
+                    f"{name}: expected compile error rc=1, got {rc.returncode}: {rc.stderr!r}")
+            if needle not in rc.stderr:
+                raise AssertionError(f"{name}: missing {needle!r} in {rc.stderr!r}")
+            for fname in names:
+                if fname not in rc.stderr:
+                    raise AssertionError(f"{name}: diagnostic lacks {fname!r}: {rc.stderr!r}")
+
+        # A non-cyclic diamond of includes stays deduplicated and executable.
+        diamond = cycles / "valid-diamond"
+        diamond.mkdir()
+        (diamond / "shared.im").write_text(
+            'func shared_val() {\n    return 7\n}\n', encoding="utf-8")
+        (diamond / "left.im").write_text(
+            'include "shared.im"\nfunc left_val() {\n    return shared_val() + 1\n}\n',
+            encoding="utf-8")
+        (diamond / "right.im").write_text(
+            'include "shared.im"\nfunc right_val() {\n    return shared_val() + 2\n}\n',
+            encoding="utf-8")
+        (diamond / "app.im").write_text(
+            'include "left.im"\ninclude "right.im"\ninclude "shared.im"\n'
+            'say str(left_val()) + "," + str(right_val())\n', encoding="utf-8")
+        rc = run(engine, "run", "app.im", cwd=diamond)
+        if not (rc.returncode == 0 and b"8,9" in rc.stdout):
+            raise AssertionError(rc.stdout + rc.stderr)
     print("cli incremental: ok")
 
 

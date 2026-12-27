@@ -77,7 +77,7 @@ typedef struct Compiler {
     char **ns_visible;     /* 当前模块内可见的命名空间相对名（import as 声明） */
     int ns_visible_count;
     int ns_visible_cap;
-    struct ImportEntry { char *key; int state; Program *prog; } *imports; /* state: 0=进行中 1=已收集 2=已编译 */
+    struct ImportEntry { char *key; char *path; char *display; int state; Program *prog; } *imports; /* state: 0=进行中 1=已收集 2=已编译 */
     int import_count;
     int import_cap;
     int import_depth;      /* 递归深度防护 */

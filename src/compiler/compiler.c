@@ -156,6 +156,115 @@ static void dir_of(const char *path, char *out, size_t sz) {
     else out[0] = '\0';
 }
 
+/* Canonical identity for a resolved module path.  Cycle detection and the
+   import table compare these, never the spelling the source happened to use:
+   "./a.im", "a.im" and symlinks to the same file are one module. */
+static char *normalize_import_path(const char *path) {
+    size_t len = strlen(path);
+    char *out = malloc(len + 3);
+    if (!out) return NULL;
+    size_t i = 0, o = 0, tail_start = 0;
+    int rooted = 0;
+#ifdef _WIN32
+    if (len >= 2 && path[1] == ':') {
+        out[o++] = path[0]; out[o++] = path[1];
+        i = 2;
+        if (i < len && (path[i] == '/' || path[i] == '\\')) {
+            out[o++] = '/'; rooted = 1; i++; tail_start = o;
+        } else {
+            tail_start = o;
+        }
+    } else
+#endif
+    if (len > 0 && (path[0] == '/' || path[0] == '\\')) {
+        out[o++] = '/'; rooted = 1; i = 1; tail_start = o;
+    }
+    while (i < len) {
+        while (i < len && (path[i] == '/' || path[i] == '\\')) i++;
+        size_t start = i;
+        while (i < len && path[i] != '/' && path[i] != '\\') i++;
+        size_t clen = i - start;
+        if (clen == 0) continue;
+        if (clen == 1 && path[start] == '.') continue;
+        if (clen == 2 && path[start] == '.' && path[start + 1] == '.') {
+            if (o > tail_start) {
+                size_t j = o;
+                while (j > tail_start && out[j - 1] != '/') j--;
+                o = (j > tail_start) ? j - 1 : tail_start;
+            } else if (!rooted) {
+                if (o > tail_start) out[o++] = '/';
+                out[o++] = '.'; out[o++] = '.';
+            }
+            continue;
+        }
+        if (o > tail_start) out[o++] = '/';
+        memcpy(out + o, path + start, clen); o += clen;
+    }
+    if (o == 0) out[o++] = '.';
+    out[o] = '\0';
+    return out;
+}
+
+static char *canonical_import_path(const char *full) {
+#ifndef _WIN32
+    char *resolved = realpath(full, NULL);
+    if (resolved) return resolved;
+#endif
+    return normalize_import_path(full);
+}
+
+typedef struct {
+    char rel[512];
+    char ns[256];
+    int has_ns;
+    char *full;   /* resolved spelling, used for opening and diagnostics */
+    char *path;   /* canonical identity, used for cycle detection and keys */
+    char *key;    /* path + alias + current namespace */
+} ImportRef;
+
+static void import_ref_make(Compiler *comp, Stmt *s, ImportRef *r) {
+    memset(r, 0, sizeof(*r));
+    snprintf(r->rel, sizeof(r->rel), "%.*s", (int)s->importStmt.path.length, s->importStmt.path.start);
+    r->has_ns = (s->type == STMT_IMPORT && s->importStmt.ns.length > 0);
+    if (r->has_ns)
+        snprintf(r->ns, sizeof(r->ns), "%.*s", (int)s->importStmt.ns.length, s->importStmt.ns.start);
+    r->full = resolve_import_path(comp->cur_dir, r->rel);
+    r->path = canonical_import_path(r->full);
+    const char *ns = r->has_ns ? r->ns : "";
+    size_t need = strlen(r->path) + strlen(ns) + strlen(comp->cur_ns) + 3;
+    r->key = malloc(need);
+    snprintf(r->key, need, "%s\x01%s\x01%s", r->path, ns, comp->cur_ns);
+}
+
+static void import_ref_free(ImportRef *r) {
+    free(r->full); free(r->path); free(r->key);
+    r->full = r->path = r->key = NULL;
+}
+
+static int find_import_index(const Compiler *comp, const char *key) {
+    for (int i = 0; i < comp->import_count; i++)
+        if (strcmp(comp->imports[i].key, key) == 0) return i;
+    return -1;
+}
+
+static void report_circular_import(const Compiler *comp, int is_include,
+                                   const char *target_path, const char *fallback_rel) {
+    fprintf(stderr, "[error] circular %s: ", is_include ? "include" : "import");
+    int start = -1;
+    for (int i = 0; i < comp->import_count; i++)
+        if (comp->imports[i].state == 0 && comp->imports[i].path &&
+            strcmp(comp->imports[i].path, target_path) == 0) { start = i; break; }
+    if (start >= 0) {
+        for (int i = start; i < comp->import_count; i++)
+            if (comp->imports[i].state == 0 && comp->imports[i].display)
+                fprintf(stderr, "'%s' -> ", comp->imports[i].display);
+        fprintf(stderr, "'%s'\n", comp->imports[start].display);
+    } else {
+        fprintf(stderr, "'%s'\n", fallback_rel ? fallback_rel : target_path);
+    }
+    exit(1);
+}
+
 /* 鎴愬憳閾?a.b.c 鎵佸钩鍖栦负鐩稿鍚嶏紝瑕佹眰鏈€澶栧眰 object 鏄?IDENT 涓?鈭?褰撳墠妯″潡鍙鍛藉悕绌洪棿 */
 static int ns_flatten(const Compiler *comp, Expr *e, char *out, size_t sz) {
     char parts[8][128];
@@ -1877,21 +1986,16 @@ case STMT_WITH: {
 
         case STMT_IMPORT:
         case STMT_INCLUDE: {
-            /* 缂栬瘧鏈熼€掑綊瑙ｆ瀽瀛愭枃浠讹細鍐呰仈缂栬瘧瀛愭ā鍧楄鍙ワ紙鏂囨湰椤哄簭璇箟锛夈€?
-               绗竴閬?collect_decls 宸?parse 骞舵敹闆嗭紙imports[] 鏉＄洰锛夛紝杩欓噷澶嶇敤鍏?Program銆?*/
-            char rel[512], ns[256], key[1100];
-            snprintf(rel, sizeof(rel), "%.*s", (int)stmt->importStmt.path.length, stmt->importStmt.path.start);
-            ns[0] = 0;
-            int has_ns = (stmt->type == STMT_IMPORT && stmt->importStmt.ns.length > 0);
-            if (has_ns) snprintf(ns, sizeof(ns), "%.*s", (int)stmt->importStmt.ns.length, stmt->importStmt.ns.start);
-            char *full = resolve_import_path(comp->cur_dir, rel);
-            snprintf(key, sizeof(key), "%s\x01%s\x01%s", full, has_ns ? ns : "", comp->cur_ns);
-            int found = -1;
-            for (int k = 0; k < comp->import_count; k++)
-                if (strcmp(comp->imports[k].key, key) == 0) { found = k; break; }
-            if (found < 0) { free(full); break; }          /* 鏈敹闆嗭紙寮傚父锛屽拷鐣ワ級 */
-            if (comp->imports[found].state == 2) { free(full); break; }  /* 鑿卞舰渚濊禆锛氬凡缂栬瘧 */
-            if (comp->imports[found].state != 1) { free(full); break; }
+            /* 编译期递归解析子文件：内联编译子模块语句（文本顺序语义）。
+               第一遍 collect_decls 已 parse 并收集（imports[] 条目），这里复用其 Program。 */
+            ImportRef ref;
+            import_ref_make(comp, stmt, &ref);
+            int found = find_import_index(comp, ref.key);
+            if (found < 0 || comp->imports[found].state != 1) {
+                /* 未收集或已编译（菱形依赖）：跳过 */
+                import_ref_free(&ref);
+                break;
+            }
             comp->imports[found].state = 2;
             Program *sub = comp->imports[found].prog;
             char saved_ns[512], saved_dir[1024];
@@ -1899,12 +2003,12 @@ case STMT_WITH: {
             strcpy(saved_dir, comp->cur_dir);
             int saved_visible = comp->ns_visible_count;
             comp->import_depth++;
-            if (has_ns) {
-                strncat(comp->cur_ns, ns, sizeof(comp->cur_ns) - strlen(comp->cur_ns) - 1);
+            if (ref.has_ns) {
+                strncat(comp->cur_ns, ref.ns, sizeof(comp->cur_ns) - strlen(comp->cur_ns) - 1);
                 strncat(comp->cur_ns, ".", sizeof(comp->cur_ns) - strlen(comp->cur_ns) - 1);
-                comp->ns_visible_count = 0;   /* 瀛愭ā鍧楃嫭绔嬪彲瑙佸懡鍚嶇┖闂撮泦 */
+                comp->ns_visible_count = 0;   /* 子模块独立可见命名空间集 */
             }
-            dir_of(full, comp->cur_dir, sizeof(comp->cur_dir));
+            dir_of(ref.full, comp->cur_dir, sizeof(comp->cur_dir));
             int *breaks = NULL; int bcount = 0;
             for (int i = 0; i < sub->count; i++)
                 compile_stmt(comp, sub->stmts[i], &breaks, &bcount);
@@ -1913,15 +2017,15 @@ case STMT_WITH: {
             strcpy(comp->cur_ns, saved_ns);
             strcpy(comp->cur_dir, saved_dir);
             comp->ns_visible_count = saved_visible;
-            if (has_ns) {
-                /* import 瀹屾垚锛歯s 瀵瑰綋鍓嶆ā鍧楀彲瑙侊紙m.x / m.f() 鍙В鏋愶級 */
+            if (ref.has_ns) {
+                /* import 完成，ns 对当前模块可见（m.x / m.f() 可解析） */
                 if (comp->ns_visible_count >= comp->ns_visible_cap) {
                     comp->ns_visible_cap = comp->ns_visible_cap == 0 ? 8 : comp->ns_visible_cap * 2;
                     comp->ns_visible = realloc(comp->ns_visible, comp->ns_visible_cap * sizeof(char*));
                 }
-                comp->ns_visible[comp->ns_visible_count++] = strdup(ns);
+                comp->ns_visible[comp->ns_visible_count++] = strdup(ref.ns);
             }
-            free(full);
+            import_ref_free(&ref);
             break;
         }
 
@@ -2978,34 +3082,37 @@ void compiler_free(Compiler *comp) {
     for (int i = 0; i < comp->builtinCount; i++) free(comp->builtins[i].name);
     for (int i = 0; i < comp->usingCount; i++) free(comp->usingMods[i]);
     free(comp->usingMods);
-    for (int i = 0; i < comp->ns_visible_cap; i++) free(comp->ns_visible[i]);
+    for (int i = 0; i < comp->ns_visible_count; i++) free(comp->ns_visible[i]);
     free(comp->ns_visible);
-    for (int i = 0; i < comp->import_count; i++) free(comp->imports[i].key);
+    for (int i = 0; i < comp->import_count; i++) {
+        free(comp->imports[i].key);
+        free(comp->imports[i].path);
+        free(comp->imports[i].display);
+    }
     free(comp->imports);
     for (int i = 0; i < comp->dep_count; i++) free(comp->dep_paths[i]);
     free(comp->dep_paths);
     free(comp);
 }
 
-/* 閫掑綊瀹氫綅 import 瀛愭ā鍧楃殑 Program锛坘ey = 璺緞 + '\x01' + ns锛?*/
-static Program *find_import_prog(Compiler *comp, Stmt *s, char *key_out, size_t key_sz) {
-    char rel[512], ns[256], key[1100];
-    snprintf(rel, sizeof(rel), "%.*s", (int)s->importStmt.path.length, s->importStmt.path.start);
-    ns[0] = 0;
-    int has_ns = (s->type == STMT_IMPORT && s->importStmt.ns.length > 0);
-    if (has_ns) snprintf(ns, sizeof(ns), "%.*s", (int)s->importStmt.ns.length, s->importStmt.ns.start);
-    char *full = resolve_import_path(comp->cur_dir, rel);
-    snprintf(key, sizeof(key), "%s\x01%s\x01%s", full, has_ns ? ns : "", comp->cur_ns);
-    free(full);
-    if (key_out) snprintf(key_out, key_sz, "%s", key);
-    for (int k = 0; k < comp->import_count; k++)
-        if (strcmp(comp->imports[k].key, key) == 0) return comp->imports[k].prog;
-    return NULL;
-}
+typedef struct ProgFrame {
+    Program *prog;
+    struct ProgFrame *prev;
+} ProgFrame;
 
-/* 绗笁/鍥涢亶锛氶€掑綊缂栬瘧鍑芥暟浣?绾跨▼浣擄紙import 瀛愭ā鍧楅€掑綊锛屽懡鍚嶇┖闂村墠缂€/鐩綍鍒囨崲锛夈€?
-   which: 0=鍑芥暟浣?1=绾跨▼浣?*/
-static void compile_bodies(Compiler *comp, Program *prog, int which) {
+/* Third/fourth pass: compile function/thread bodies, following imports and
+   includes with the namespace prefix and directory switched.  The programme
+   stack makes a back edge impossible to recurse through. */
+static void compile_bodies(Compiler *comp, Program *prog, int which,
+                           ProgFrame *stack, const char *via_rel, int via_include) {
+    for (ProgFrame *f = stack; f; f = f->prev) {
+        if (f->prog == prog) {
+            fprintf(stderr, "[error] circular %s: '%s'\n",
+                    via_include ? "include" : "import", via_rel ? via_rel : "?");
+            exit(1);
+        }
+    }
+    ProgFrame here = { prog, stack };
     for (int i = 0; i < prog->count; i++) {
         Stmt *s = prog->stmts[i];
         if (which == 0 && s->type == STMT_FUNC)
@@ -3013,33 +3120,29 @@ static void compile_bodies(Compiler *comp, Program *prog, int which) {
         else if (which == 1 && s->type == STMT_THREAD_DEF)
             compile_thread_body(comp, s);
         else if (s->type == STMT_IMPORT || s->type == STMT_INCLUDE) {
-            char key[1100];
-            Program *sub = find_import_prog(comp, s, key, sizeof(key));
-            if (!sub) continue;
-            char rel[512], ns[256];
-            snprintf(rel, sizeof(rel), "%.*s", (int)s->importStmt.path.length, s->importStmt.path.start);
-            ns[0] = 0;
-            int has_ns = (s->type == STMT_IMPORT && s->importStmt.ns.length > 0);
-            if (has_ns) snprintf(ns, sizeof(ns), "%.*s", (int)s->importStmt.ns.length, s->importStmt.ns.start);
+            ImportRef ref;
+            import_ref_make(comp, s, &ref);
+            int idx = find_import_index(comp, ref.key);
+            Program *sub = idx >= 0 ? comp->imports[idx].prog : NULL;
+            if (!sub) { import_ref_free(&ref); continue; }
             char saved_ns[512], saved_dir[1024];
             strcpy(saved_ns, comp->cur_ns);
             strcpy(saved_dir, comp->cur_dir);
-            if (has_ns) {
-                strncat(comp->cur_ns, ns, sizeof(comp->cur_ns) - strlen(comp->cur_ns) - 1);
+            if (ref.has_ns) {
+                strncat(comp->cur_ns, ref.ns, sizeof(comp->cur_ns) - strlen(comp->cur_ns) - 1);
                 strncat(comp->cur_ns, ".", sizeof(comp->cur_ns) - strlen(comp->cur_ns) - 1);
             }
-            char *full = resolve_import_path(saved_dir, rel);
-            dir_of(full, comp->cur_dir, sizeof(comp->cur_dir));
-            free(full);
-            compile_bodies(comp, sub, which);
+            dir_of(ref.full, comp->cur_dir, sizeof(comp->cur_dir));
+            compile_bodies(comp, sub, which, &here, ref.rel,
+                           s->type == STMT_INCLUDE);
             strcpy(comp->cur_ns, saved_ns);
             strcpy(comp->cur_dir, saved_dir);
+            import_ref_free(&ref);
         }
     }
 }
 
-/* 绗竴閬嶆敹闆嗭細閫掑綊鏀堕泦鍑芥暟/绾跨▼鍚嶏紙import/include 閫掑綊锛屽懡鍚嶇┖闂村墠缂€鍒囨崲锛夈€?
-   imports 鏉＄洰 state: 0=杩涜涓?1=宸叉敹闆?2=宸茬紪璇?*/
+/* First pass: collect function and thread names across imports/includes. */
 static void collect_decls(Compiler *comp, Program *prog) {
     for (int i = 0; i < prog->count; i++) {
         Stmt *s = prog->stmts[i];
@@ -3061,30 +3164,24 @@ static void collect_decls(Compiler *comp, Program *prog) {
             copy_ident(tname, sizeof(tname), s->typeStmt.name.start, s->typeStmt.name.length, "type name");
             im_typeset_declare(tname, s->typeStmt.set);
         } else if (s->type == STMT_IMPORT || s->type == STMT_INCLUDE) {
-            char rel[512], ns[256], key[1100];
-            snprintf(rel, sizeof(rel), "%.*s", (int)s->importStmt.path.length, s->importStmt.path.start);
-            ns[0] = 0;
-            int has_ns = (s->type == STMT_IMPORT && s->importStmt.ns.length > 0);
-            if (has_ns) snprintf(ns, sizeof(ns), "%.*s", (int)s->importStmt.ns.length, s->importStmt.ns.start);
-            char *full = resolve_import_path(comp->cur_dir, rel);
-            snprintf(key, sizeof(key), "%s\x01%s\x01%s", full, has_ns ? ns : "", comp->cur_ns);
-            int found = -1;
-            for (int k = 0; k < comp->import_count; k++)
-                if (strcmp(comp->imports[k].key, key) == 0) { found = k; break; }
-            if (found >= 0) {
-                if (comp->imports[found].state == 0) {
-                    if (has_ns) {
-                        fprintf(stderr, "[error] circular import: '%s' as '%s'\n", rel, ns);
-                        exit(1);
-                    }
-                    /* include 鐜細闈欓粯璺宠繃锛堜繚鎸佹棫璇箟锛?*/
-                }
-                free(full);
-                continue;
+            ImportRef ref;
+            import_ref_make(comp, s, &ref);
+            /* A module that is still being collected is an ancestor on the
+               current recursion stack.  Reaching it again by any spelling,
+               alias or namespace is a compile-time dependency cycle. */
+            for (int k = 0; k < comp->import_count; k++) {
+                if (comp->imports[k].state == 0 && comp->imports[k].path &&
+                    strcmp(comp->imports[k].path, ref.path) == 0)
+                    report_circular_import(comp, s->type == STMT_INCLUDE,
+                                           ref.path, ref.rel);
             }
+            int found = find_import_index(comp, ref.key);
+            if (found >= 0) { import_ref_free(&ref); continue; }
             int entry_idx = comp->import_count;
             comp->imports = realloc(comp->imports, (comp->import_count + 1) * sizeof(*comp->imports));
-            comp->imports[entry_idx].key = strdup(key);
+            comp->imports[entry_idx].key = ref.key; ref.key = NULL;
+            comp->imports[entry_idx].path = ref.path; ref.path = NULL;
+            comp->imports[entry_idx].display = strdup(ref.full);
             comp->imports[entry_idx].state = 0;
             comp->imports[entry_idx].prog = NULL;
             comp->import_count++;
@@ -3093,41 +3190,39 @@ static void collect_decls(Compiler *comp, Program *prog) {
                 comp->dep_cap = comp->dep_cap ? comp->dep_cap * 2 : 8;
                 comp->dep_paths = realloc(comp->dep_paths, comp->dep_cap * sizeof(char*));
             }
-            comp->dep_paths[comp->dep_count++] = strdup(full);
-            char *src = inim_load_text(full);
+            comp->dep_paths[comp->dep_count++] = strdup(ref.full);
+            char *src = inim_load_text(ref.full);
             if (!src) {
-                fprintf(stderr, "閿欒: 鏃犳硶璇诲彇鏂囦欢 '%s'\n", full);
+                fprintf(stderr, "閿欒: 鏃犳硶璇诲彇鏂囦欢 '%s'\n", ref.full);
                 exit(1);
             }
             Program *sub = parse_program(src);
             if (!sub) {
-                fprintf(stderr, "閿欒: 鏃犳硶瑙ｆ瀽鏂囦欢 '%s'\n", full);
+                fprintf(stderr, "閿欒: 鏃犳硶瑙ｆ瀽鏂囦欢 '%s'\n", ref.full);
                 exit(1);
             }
-            /* 涓?free(src)锛欰ST StringView 鎸囧悜婧愮爜缂撳啿鍖猴紝闇€瀛樻椿鍒扮紪璇戝畬鎴?*/
+            /* Do not free(src): AST StringViews point into the source buffer. */
             comp->imports[entry_idx].prog = sub;
             char saved_ns[512], saved_dir[1024];
             strcpy(saved_ns, comp->cur_ns);
             strcpy(saved_dir, comp->cur_dir);
-            if (has_ns) {
-                strncat(comp->cur_ns, ns, sizeof(comp->cur_ns) - strlen(comp->cur_ns) - 1);
+            if (ref.has_ns) {
+                strncat(comp->cur_ns, ref.ns, sizeof(comp->cur_ns) - strlen(comp->cur_ns) - 1);
                 strncat(comp->cur_ns, ".", sizeof(comp->cur_ns) - strlen(comp->cur_ns) - 1);
             }
-            dir_of(full, comp->cur_dir, sizeof(comp->cur_dir));
+            dir_of(ref.full, comp->cur_dir, sizeof(comp->cur_dir));
             collect_decls(comp, sub);
             strcpy(comp->cur_ns, saved_ns);
             strcpy(comp->cur_dir, saved_dir);
             comp->imports[entry_idx].state = 1;
-            free(full);
+            import_ref_free(&ref);
         }
     }
 }
 
 void compiler_compile(Compiler *comp, Program *prog) {
     im_typeset_named_types_clear();
-    /* 绗竴閬嶏細閫掑綊鏀堕泦鎵€鏈夊嚱鏁板悕涓庣嚎绋嬪悕锛坕mport/include 閫掑綊锛屾敮鎸佸墠鍚戝紩鐢?閫掑綊锛?*/
     collect_decls(comp, prog);
-    /* 绗簩閬嶏細缂栬瘧涓荤▼搴忥紙璺宠繃鍑芥暟/绾跨▼瀹氫箟锛沵ain{} 锟?body 锟?compile_stmt 涓睍寮€锟?*/
     reset_regs();
     comp->curBC = comp->mainBC;
     comp->in_function = 0;
@@ -3165,9 +3260,9 @@ void compiler_compile(Compiler *comp, Program *prog) {
     free(top_breaks);
     resolve_labels(comp); /* main program labels */
     /* 绗笁閬嶏細缂栬瘧鍚勫嚱鏁颁綋锛堥€掑綊鍚?import 瀛愭ā鍧楋級 */
-    compile_bodies(comp, prog, 0);
+    compile_bodies(comp, prog, 0, NULL, NULL, 0);
     /* 绗洓閬嶏細缂栬瘧鍚勭嚎绋嬩綋锛堥€掑綊鍚?import 瀛愭ā鍧楋級 */
-    compile_bodies(comp, prog, 1);
+    compile_bodies(comp, prog, 1, NULL, NULL, 0);
     resolve_thread_gotos(comp); /* thread1 to A */
     /* store global names into main bytecode (for debug var / runtime) */
     if (comp->globalCount > 0) {
