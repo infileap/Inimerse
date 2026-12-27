@@ -109,6 +109,11 @@ PROBES = [
 
 LIBX = 'func libx_value() {\n    return 41\n}\n'
 
+EXPECTED_OUTPUT = {
+    "case-else-guard": "MARK=big",
+    "case-else-guard-fallthrough": "MARK=other\nMARK=big",
+}
+
 EXPECTED_DIFFER = {
     "member-meta-container-int": "int(array) is a route-local pool slot that depends on prior VM allocations (fresh VM 1 vs compiler-hosted run (observed 80/81/157)); not a lowering defect",
     "const-function-undeclared": "C compiles main before functions; a read of an unresolved global name compiles to LOAD_GLOBAL -1 (nil), while selfhost interns globals on lookup, so the function-level const store is visible. Same global-resolution ordering gap as global-decl-undeclared, not a const lowering defect",
@@ -155,6 +160,7 @@ def main() -> int:
     compiler = os.path.join(repo, "selfhost", "compiler.im")
 
     counts = {"same": 0, "differ": 0, "c-fails": 0, "sh-fails": 0, "skip": 0, "expected-differ": 0}
+    expected_output_ok = True
     import shutil
     with tempfile.TemporaryDirectory(prefix="dec-constructs-") as tmp:
         # The self-hosted compiler chdirs to its own script directory; run a
@@ -194,6 +200,11 @@ def main() -> int:
                 verdict = "expected-differ"
             counts[verdict] += 1
             print(f"construct {name}: {verdict}")
+            if name in EXPECTED_OUTPUT:
+                exp = EXPECTED_OUTPUT[name]
+                ok = out_c == exp and out_s == exp
+                expected_output_ok = expected_output_ok and ok
+                print(f"expected-output {name}: C={out_c!r} SH={out_s!r} expected={exp!r} status={'ok' if ok else 'UNEXPECTED'}")
             if verdict != "same":
                 print(f"  C  rc={rc_c} out={out_c!r}")
                 print(f"  SH rc={rc_s} out={out_s!r}")
@@ -223,7 +234,7 @@ def main() -> int:
             len(PROBES), counts["same"], counts["differ"], counts["c-fails"], counts["sh-fails"], counts["expected-differ"]
         )
     )
-    return 0 if counts["same"] + counts["expected-differ"] == len(PROBES) and c_ok and s_ok and rec_ok else 1
+    return 0 if counts["same"] + counts["expected-differ"] == len(PROBES) and c_ok and s_ok and rec_ok and expected_output_ok else 1
 
 
 if __name__ == "__main__":
