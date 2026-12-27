@@ -30,12 +30,13 @@ COMPILER_REL = os.path.join("selfhost", "compiler.im")
 
 # The baseline is a PINNED READING taken on the tree named in the page that
 # quotes it, not a value re-derived here.  A mismatch exits 1 and says so.
-BASELINE = {"total": 30, "same": 30, "differ": 0}
+BASELINE = {"total": 32, "same": 32, "differ": 0}
 
 # A non-same case must carry a why.  The two forms that used to differ
-# (repeat-count, do-until) are implemented in selfhost/parser.im and
-# selfhost/compiler.im, so today's baseline has no differing case; a new
-# difference is printed as unexplained=yes and counted, never silently absorbed.
+# (repeat-count, do-until) and the continue/unless forms are implemented in
+# selfhost/parser.im and selfhost/compiler.im, so today's baseline has no
+# differing case; a new difference is printed as unexplained=yes and counted,
+# never silently absorbed.
 WHY = {}
 
 

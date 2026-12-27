@@ -76,20 +76,20 @@ T3 的问题是：同一段源码过三个前端（C 前端、自举前端、将
 - 没做：CTest 注册（门禁处没有 z3，而且本表不是证明，注册即 SKIP，而 skip 不是 pass）；三前端等价命题本身；镜像侧的 op 覆盖对账（T2 §8 的 `MIRROR` 只给了读数）。
 - 二进制 provenance：`BIN` 行给了 sha 与大小，但**构建来源不写在二进制里**——它是从 `13e14f9` 的树外构建来的，这一点只能靠本页这句散文与上面的构建命令对上，不能靠 `strings` 验。
 
-## 8. 后续读数：repeat/do 已修（2026-12-27）
+## 8. 后续读数：repeat/do/continue/unless 已修（2026-12-27）
 
-`selfhost/parser.im` 现在解析 `repeat` 与 `do { } until`，`selfhost/compiler.im` 为二者生成计数循环与条件回跳；`docs/streams/dec-progress.md` 第 3 级的自举定点探针同批给出读数。
+`selfhost/parser.im` 现在解析 `repeat`、`do { } until`、`continue` 与 `unless`，`selfhost/compiler.im` 为循环生成计数循环/条件回跳并把 `continue` 补到各循环的增量起点，`unless` 解析为条件取反的 `if`；`docs/streams/dec-progress.md` 第 3 级的自举定点探针同批给出读数。
 
 ```
 python3 tools/dec_construct_matrix.py --bin "$PWD/build/inimerse"
-→ dec-constructs: probes=30 same=30 differ=0 c-fails=0 sh-fails=0
+→ dec-constructs: probes=32 same=32 differ=0 c-fails=0 sh-fails=0
 ```
 
 ```
 python3 tools/z3bounds/extract_probe_table.py --bin "$PWD/build/inimerse" --dump /tmp/z3work/probe_scripts
-→ VERDICTS|same=30|differ=0|c-fails=0|sh-fails=0|skip=0
-→ CASES|total=30|same=30|differ=0|from_source=tools/dec_construct_matrix.py:36
-→ EXPECT|total=30|same=30|differ=0|status=match|source=pinned-baseline|note=the baseline is a pinned reading,derived numbers above are measured
+→ VERDICTS|same=32|differ=0|c-fails=0|sh-fails=0|skip=0
+→ CASES|total=32|same=32|differ=0|from_source=tools/dec_construct_matrix.py:36
+→ EXPECT|total=32|same=32|differ=0|status=match|source=pinned-baseline|note=the baseline is a pinned reading,derived numbers above are measured
 ```
 
-`tools/z3bounds/extract_probe_table.py` 的 `BASELINE` 已从 `30/28/2` 更新为 `30/30/0`，`WHY` 表清空：同形差异再次出现时会成为 `unexplained`，而不是沿用旧解释。§4 的两个 `differ` 及其逐字证据保留为树 `13e14f9` 上的历史读数；§5 描述的 pinned baseline 是本次更新前的值。§6 末尾所说「那 2 条 differ 的判定」已随两条语句形态落地，不再是待判项。
+`tools/z3bounds/extract_probe_table.py` 的 `BASELINE` 已从 `30/28/2` 更新到 `30/30/0`，再随 `continue-loops`/`unless-else` 两个新探针更新为 `32/32/0`，`WHY` 表清空：同形差异再次出现时会成为 `unexplained`，而不是沿用旧解释。§4 的两个 `differ` 及其逐字证据保留为树 `13e14f9` 上的历史读数；§5 描述的 pinned baseline 是本次更新前的值。§6 末尾所说「那 2 条 differ 的判定」已随两条语句形态落地，不再是待判项。

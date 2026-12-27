@@ -63,6 +63,7 @@ g_funcs = []
     mctx = {"code": [], "strings": [], "floats": [], "locs": {}, "next_reg": 1, "local_peak": 1, "is_func": false}
 g_gdecl = []
 g_breaks = []
+g_conts = []
 g_tc = 0
 g_tc = 0
 g_loaded = []
@@ -456,7 +457,7 @@ func compile_index_set_chain(ctx, target, last_idx_expr, value) {
 }
 
 func compile_stmt(ctx, s) {
-    global g_breaks, g_tc
+    global g_breaks, g_conts, g_tc
     t = s["t"]
     if t == "assign" {
         name = s["n"]
@@ -520,6 +521,7 @@ func compile_stmt(ctx, s) {
         jf_pos = len(ctx["code"])
         emit(ctx, OP_JUMP_IF_FALSE, c, 0, 0)
         push(g_breaks, [])
+        push(g_conts, [])
         for st in s["b"] { compile_stmt(ctx, st) }
         emit(ctx, OP_JUMP, 0, lp, 0)
         end_pos = len(ctx["code"])
@@ -527,6 +529,10 @@ func compile_stmt(ctx, s) {
         bs = pop(g_breaks)
         for bp in bs {
             ctx["code"][bp][2] = end_pos
+        }
+        cs = pop(g_conts)
+        for cp in cs {
+            ctx["code"][cp][2] = lp
         }
         release_temps(ctx)
         return
@@ -543,7 +549,13 @@ func compile_stmt(ctx, s) {
         jf_pos = len(ctx["code"])
         emit(ctx, OP_JUMP_IF_FALSE, cmp, 0, 0)
         push(g_breaks, [])
+        push(g_conts, [])
         for st in s["b"] { compile_stmt(ctx, st) }
+        cont_pos = len(ctx["code"])
+        cs = pop(g_conts)
+        for cp in cs {
+            ctx["code"][cp][2] = cont_pos
+        }
         one = alloc_reg(ctx)
         emit(ctx, OP_LOADK_INT, one, 1, 0)
         emit(ctx, OP_ADD, cnt, cnt, one)
@@ -560,7 +572,13 @@ func compile_stmt(ctx, s) {
     if t == "dountil" {
         lp = len(ctx["code"])
         push(g_breaks, [])
+        push(g_conts, [])
         for st in s["b"] { compile_stmt(ctx, st) }
+        cont_pos = len(ctx["code"])
+        cs = pop(g_conts)
+        for cp in cs {
+            ctx["code"][cp][2] = cont_pos
+        }
         cond = compile_expr(ctx, s["c"])
         emit(ctx, OP_JUMP_IF_FALSE, cond, lp, 0)
         end_pos = len(ctx["code"])
@@ -590,7 +608,13 @@ func compile_stmt(ctx, s) {
         lv = alloc_local(ctx, s["v"])
         emit(ctx, OP_MOV, lv, v, 0)
         push(g_breaks, [])
+        push(g_conts, [])
         for st in s["b"] { compile_stmt(ctx, st) }
+        cont_pos = len(ctx["code"])
+        cs = pop(g_conts)
+        for cp in cs {
+            ctx["code"][cp][2] = cont_pos
+        }
         t2 = alloc_reg(ctx)
         emit(ctx, OP_LOADK_INT, t2, 1, 0)
         emit(ctx, OP_ADD, i, i, t2)
@@ -633,7 +657,13 @@ func compile_stmt(ctx, s) {
         jf_pos = len(ctx["code"])
         emit(ctx, OP_JUMP_IF_FALSE, t2, 0, 0)
         push(g_breaks, [])
+        push(g_conts, [])
         for st in s["b"] { compile_stmt(ctx, st) }
+        cont_pos = len(ctx["code"])
+        cs = pop(g_conts)
+        for cp in cs {
+            ctx["code"][cp][2] = cont_pos
+        }
         t3 = alloc_reg(ctx)
         emit(ctx, OP_MOV, t3, stp, 0)
         emit(ctx, OP_ADD, i, i, t3)
@@ -662,6 +692,14 @@ func compile_stmt(ctx, s) {
         emit(ctx, OP_JUMP, pos, 0, 0)
         if len(g_breaks) > 0 {
             push(g_breaks[len(g_breaks) - 1], pos)
+        }
+        return
+    }
+    if t == "continue" {
+        pos = len(ctx["code"])
+        emit(ctx, OP_JUMP, pos, 0, 0)
+        if len(g_conts) > 0 {
+            push(g_conts[len(g_conts) - 1], pos)
         }
         return
     }

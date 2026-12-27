@@ -65,6 +65,8 @@ PROBES = [
     # `repeat { } until cond` 两种写法都不存在(C 前端报 expected '':'')。
     ("repeat-count", 'i = 0\nrepeat 3 {\n    i = i + 1\n}\nsay "MARK=" + str(i)\n', None),
     ("do-until", 'i = 0\ndo {\n    i = i + 1\n} until i == 3\nsay "MARK=" + str(i)\n', None),
+    ("continue-loops", 's = 0\ni = 0\nwhile i < 4 {\n    i = i + 1\n    if i == 2 { continue }\n    s = s + i\n}\nfor x in [1, 2, 3, 4] {\n    if x == 2 { continue }\n    s = s + x\n}\ni = 0\nrepeat 4 {\n    i = i + 1\n    if i == 2 { continue }\n    s = s + i\n}\ni = 0\ndo {\n    i = i + 1\n    if i == 2 { continue }\n    s = s + i\n} until i == 4\nfor x in range(1, 5) {\n    if x == 2 { continue }\n    s = s + x\n}\nsay "MARK=" + str(s)\n', None),
+    ("unless-else", 'unless false {\n    say "MARK=unless"\n}\nunless true {\n    say "MARK=bad"\n} else {\n    say "MARK=else"\n}\n', None),
     ("when-await", 'thread worker2:() {\n    say "MARK=w"\n}\nstart worker2\nstop all\n', None),
 ]
 

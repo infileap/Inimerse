@@ -291,6 +291,18 @@ func parse_elif_chain(p) {
 
 func parse_stmt(p) {
     t = pk(p)
+    if is_kw(t, "unless") {
+        adv(p)
+        cond = parse_expr(p)
+        a = parse_block(p)
+        b = []
+        if eat(p, "elif") {
+            push(b, parse_elif_chain(p))
+        } elif eat(p, "else") {
+            b = parse_block(p)
+        }
+        return {"t": "if", "c": {"t": "un", "op": "!", "e": cond}, "a": a, "b": b}
+    }
     if is_kw(t, "if") {
         adv(p)
         cond = parse_expr(p)
@@ -376,6 +388,10 @@ func parse_stmt(p) {
     if is_kw(t, "break") {
         adv(p)
         return {"t": "break"}
+    }
+    if is_kw(t, "continue") {
+        adv(p)
+        return {"t": "continue"}
     }
     if is_kw(t, "say") {
         adv(p)
