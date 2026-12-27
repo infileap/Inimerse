@@ -30,14 +30,16 @@ COMPILER_REL = os.path.join("selfhost", "compiler.im")
 
 # The baseline is a PINNED READING taken on the tree named in the page that
 # quotes it, not a value re-derived here.  A mismatch exits 1 and says so.
-BASELINE = {"total": 44, "same": 43, "differ": 1}
+BASELINE = {"total": 46, "same": 43, "differ": 3}
 
-# A non-same case must carry a why.  The two forms that used to differ
-# (repeat-count, do-until) and the continue/unless forms are implemented in
-# selfhost/parser.im and selfhost/compiler.im, so today's baseline has no
-# differing case; a new difference is printed as unexplained=yes and counted,
-# never silently absorbed.
-WHY = {"member-meta-container-int": "int(array) is a route-local pool slot that depends on prior VM allocations (fresh VM 1 vs compiler-hosted run (observed 80/81/157)); not a lowering defect"}
+# A non-same case must carry a why.  The current baseline has three
+# expected-differ cases (all pinned above); a new difference is printed as
+# unexplained=yes and counted, never silently absorbed.
+WHY = {
+    "member-meta-container-int": "int(array) is a route-local pool slot that depends on prior VM allocations (fresh VM 1 vs compiler-hosted run (observed 80/81/157)); not a lowering defect",
+    "const-function-undeclared": "C compiles main before functions; a read of an unresolved global name compiles to LOAD_GLOBAL -1 (nil), while selfhost interns globals on lookup, so the function-level const store is visible. Same global-resolution ordering gap as global-decl-undeclared, not a const lowering defect",
+    "global-decl-undeclared": "C compiles main before functions; a read of an unresolved global name compiles to LOAD_GLOBAL -1 (nil), while selfhost interns globals on lookup, so the global statement's store is visible. Pre-existing global-resolution ordering gap, not caused by const or globals",
+}
 
 
 def sha8(text: str) -> str:

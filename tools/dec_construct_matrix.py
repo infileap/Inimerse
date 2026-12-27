@@ -77,6 +77,8 @@ PROBES = [
     ("unless-else", 'unless false {\n    say "MARK=unless"\n}\nunless true {\n    say "MARK=bad"\n} else {\n    say "MARK=else"\n}\n', None),
     ("const-decl", 'const answer = 40 + 2\nfinal label = "ok"\nsay "MARK=" + str(answer) + "," + label\n', None),
     ("const-function", 'k = 0\nfunc make_const() {\n    const k = 5\n}\nmake_const()\nsay "MARK=" + str(k)\n', None),
+    ("const-function-undeclared", 'func make_const() {\n    const k = 5\n}\nmake_const()\nsay "MARK=" + str(k)\n', None),
+    ("global-decl-undeclared", 'func set_global() {\n    global k\n    k = 5\n}\nset_global()\nsay "MARK=" + str(k)\n', None),
     ("type-decls", 'int a = 1\nfloat b = 2.5\nstr s = "x"\nbool t = true\narray arr = [3, 4]\nint z\nsay "MARK=" + str(a) + "," + str(b) + "," + s + "," + str(t) + "," + str(arr[1]) + "," + str(z)\n', None),
     ("when-await", 'thread worker2:() {\n    say "MARK=w"\n}\nstart worker2\nstop all\n', None),
     ("compound-assign", 'a = 2\na += 3\na *= 2\na -= 1\na /= 3\na++\na--\nsay "MARK=" + str(a)\narr = [1, 2]\narr[0] += 4\nsay "MARK=" + str(arr[0]) + "," + str(arr[1])\n', None),
@@ -87,6 +89,8 @@ LIBX = 'func libx_value() {\n    return 41\n}\n'
 
 EXPECTED_DIFFER = {
     "member-meta-container-int": "int(array) is a route-local pool slot that depends on prior VM allocations (fresh VM 1 vs compiler-hosted run (observed 80/81/157)); not a lowering defect",
+    "const-function-undeclared": "C compiles main before functions; a read of an unresolved global name compiles to LOAD_GLOBAL -1 (nil), while selfhost interns globals on lookup, so the function-level const store is visible. Same global-resolution ordering gap as global-decl-undeclared, not a const lowering defect",
+    "global-decl-undeclared": "C compiles main before functions; a read of an unresolved global name compiles to LOAD_GLOBAL -1 (nil), while selfhost interns globals on lookup, so the global statement's store is visible. Pre-existing global-resolution ordering gap, not caused by const or globals",
 }
 
 
