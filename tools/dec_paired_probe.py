@@ -269,6 +269,35 @@ HAS_CASES = [
     ("non-dict-nil", "nil", "nil"),
 ]
 
+# len/count/size inputs.  C len coerces scalars (int identity, float truncation,
+# other scalars 0); count/size accept collections only, and size returns nil for
+# negative int/float.  Set cases use variables initialized in collection_fn_matrix.
+COLLECTION_CASES = [
+    ("nil", "nil"),
+    ("true", "true"),
+    ("false", "false"),
+    ("zero", "0"),
+    ("one", "1"),
+    ("minus-one", "-1"),
+    ("zero-f", "0.0"),
+    ("one-five", "1.5"),
+    ("neg-f", "-2.9"),
+    ("empty-str", '""'),
+    ("str-a", '"a"'),
+    ("str-utf8", '"aé"'),
+    ("empty-arr", "[]"),
+    ("arr-12", "[1, 2, 3]"),
+    ("empty-dict", "{}"),
+    ("dict-a1", '{"a": 1}'),
+    ("dict-ab", '{"a": 1, "b": 2}'),
+    ("set-small", "set_small"),
+    ("set-empty", "set_empty"),
+    ("set-interval", "set_interval"),
+    ("set-infinite", "set_inf"),
+    ("set-big", "set_big"),
+    ("dict-removed", "dict_removed"),
+]
+
 # Entity property pairs.  The C builtin and the script helper must agree on
 # dicts (the script side walks `__base__`; C now also accepts dict templates),
 # while native entity handles are forwarded to C.  Each case is a
@@ -440,6 +469,32 @@ say "H4|" + str(has(17, "a") == false)
 say "H5|" + str(has({"a": 1}, "b", "a") == false)
 say "H6|" + str(has(17, {"a": 1}, "a") == true)
 say "H7|" + str(has({1: "x"}, 1.0) == true)
+say "L1|" + str(len(42) == 42)
+say "L2|" + str(len(-7) == -7)
+say "L3|" + str(len(3.9) == 3)
+say "L4|" + str(len("aé") == 3)
+say "L5|" + str(len([1, 2, 3]) == 3)
+say "L6|" + str(len({"a": 1, "b": 2}) == 2)
+say "L7|" + str(len(nil) == 0)
+say "L8|" + str(len(true) == 0)
+say "L9|" + str(len(1, 2, [3, 4]) == 2)
+say "C1|" + str(count(42) == nil)
+say "C2|" + str(count(3.9) == nil)
+say "C3|" + str(count("aé") == 3)
+say "C4|" + str(count([1, 2, 3]) == 3)
+say "C5|" + str(count({"a": 1, "b": 2}) == 2)
+say "C6|" + str(count(nil) == nil)
+say "C7|" + str(count(1, [2, 3]) == 2)
+say "S1|" + str(size(42) == 42)
+say "S2|" + str(size(-7) == nil)
+say "S3|" + str(size(3.9) == 3)
+say "S4|" + str(size(-2.9) == nil)
+say "S5|" + str(size("aé") == 3)
+say "S6|" + str(size([1, 2, 3]) == 3)
+say "S7|" + str(size({"a": 1, "b": 2}) == 2)
+say "S8|" + str(size(nil) == nil)
+say "S9|" + str(size(true) == nil)
+say "S10|" + str(size(1, [2, 3]) == 2)
 '''
 
 ROUTE_EXPECTED = [
@@ -464,6 +519,11 @@ ROUTE_EXPECTED = [
     "K1|true", "K2|true", "K3|true", "K4|true", "K5|true", "K6|true",
     "H1|true", "H2|true", "H3|true", "H4|true", "H5|true", "H6|true",
     "H7|true",
+    "L1|true", "L2|true", "L3|true", "L4|true", "L5|true", "L6|true",
+    "L7|true", "L8|true", "L9|true",
+    "C1|true", "C2|true", "C3|true", "C4|true", "C5|true", "C6|true", "C7|true",
+    "S1|true", "S2|true", "S3|true", "S4|true", "S5|true", "S6|true", "S7|true",
+    "S8|true", "S9|true", "S10|true",
 ]
 
 BANNER = re.compile(r"^\[(mod|infiverse|verse_dist)")
@@ -730,6 +790,51 @@ say "ESET|{label}|" + str(c) + "|" + str(s) + "|" + same
     return rows, rc, parse_errors(lines)
 
 
+def collection_fn_matrix(len_body, count_body, size_body, collection_body, workdir, interp):
+    """Compare len/count/size helpers with their C builtins."""
+    cases = COLLECTION_CASES
+    vals = ", ".join(expr for _, expr in cases)
+    labels = ", ".join('"%s"' % label for label, _ in cases)
+    prog = "\n".join((collection_body, len_body, count_body, size_body)) + """
+set_small = 1, 2, 3
+set_empty = Z[5~4]
+set_interval = Z[1~4]
+set_inf = Z
+set_big = Z[1~10000001]
+dict_removed = {{"a": 1, "b": 2}}
+remove(dict_removed, "a")
+vals = [{vals}]
+labels = [{labels}]
+i = 0
+while i < len(labels) {{
+    v = vals[i]
+    c = len(v)
+    z = script_len_impl(v)
+    same = "NE"
+    if c == z {{ same = "EQ" }}
+    say "LEN|" + labels[i] + "|" + str(c) + "|" + str(z) + "|" + same
+    c = count(v)
+    z = script_count_impl(v)
+    same = "NE"
+    if c == z {{ same = "EQ" }}
+    say "COUNT|" + labels[i] + "|" + str(c) + "|" + str(z) + "|" + same
+    c = size(v)
+    z = script_size_impl(v)
+    same = "NE"
+    if c == z {{ same = "EQ" }}
+    say "SIZE|" + labels[i] + "|" + str(c) + "|" + str(z) + "|" + same
+    i = i + 1
+}}
+""".format(vals=vals, labels=labels)
+    lines, rc = run_program(interp, prog, workdir)
+    rows = {"LEN": {}, "COUNT": {}, "SIZE": {}}
+    for line in lines:
+        parts = line.split("|")
+        if len(parts) == 5 and parts[0] in rows:
+            rows[parts[0]][parts[1]] = (parts[2], parts[3], parts[4])
+    return rows, rc, parse_errors(lines)
+
+
 def misc_fn_matrix(ord_body, keys_body, has_body, workdir, interp):
     """Compare ord/keys/has helpers with their C builtins."""
     ord_vals = ", ".join(v for _, v in ORD_CASES)
@@ -864,6 +969,17 @@ def main():
                        "dec_keys_impl", "script_keys_impl")
     has_body = rename(slice_func(eval_src, "dec_has_impl"),
                       "dec_has_impl", "script_has_impl")
+    collection_body = rename(slice_func(eval_src, "dec_collection_len_impl"),
+                             "dec_collection_len_impl", "script_collection_len_impl")
+    len_body = rename(slice_func(eval_src, "dec_len_impl"),
+                      "dec_len_impl", "script_len_impl")
+    len_body = rename(len_body, "dec_collection_len_impl", "script_collection_len_impl")
+    count_body = rename(slice_func(eval_src, "dec_count_impl"),
+                        "dec_count_impl", "script_count_impl")
+    count_body = rename(count_body, "dec_collection_len_impl", "script_collection_len_impl")
+    size_body = rename(slice_func(eval_src, "dec_size_impl"),
+                       "dec_size_impl", "script_size_impl")
+    size_body = rename(size_body, "dec_collection_len_impl", "script_collection_len_impl")
 
     with tempfile.TemporaryDirectory() as tmp:
         # 1) as written -- does the engine load it at all?
@@ -894,6 +1010,10 @@ def main():
         # 3b3) ord/keys/has: helper vs C builtin, same VM
         mrows, mrc, merr = misc_fn_matrix(
             ord_body, keys_body, has_body, tmp, args.interp)
+
+        # 3b4) len/count/size: helper vs C builtin, same VM
+        crows, crc, cerr = collection_fn_matrix(
+            len_body, count_body, size_body, collection_body, tmp, args.interp)
 
         # 3c) entity_get/entity_set dict path: helper vs C builtin, same VM
         erows, erc, eerr = entity_matrix(
@@ -991,6 +1111,18 @@ def main():
             print("    %-12s C=%r S=%r" % (k, cells[k][0], cells[k][1]))
     if merr:
         print("    misc-fn probe errors: %s" % merr[0])
+    cverdicts = {}
+    for kind in ("LEN", "COUNT", "SIZE"):
+        cells = crows.get(kind) or {}
+        differ = [k for k, v in cells.items() if v[2] != "EQ"]
+        eq = len(cells) - len(differ)
+        cverdicts[kind] = "differs" if differ else ("agrees" if cells else "no-cells")
+        print("helper-vs-C %-4s                  : cases=%d equal=%d differ=%d  %s"
+              % (kind, len(cells), eq, len(differ), cverdicts[kind]))
+        for k in differ:
+            print("    %-12s C=%r S=%r" % (k, cells[k][0], cells[k][1]))
+    if cerr:
+        print("    collection probe errors: %s" % cerr[0])
     print("selfhost route C vs eval.im            : cases=%d  %s"
           % (len(ROUTE_EXPECTED), "agrees" if route_ok else "differs"))
     if not route_ok:
@@ -1024,7 +1156,7 @@ def main():
     print("  dec-paired: ref=%s loadable=%s str=%s bool=%s trim=%s upper=%s lower=%s "
           "startswith=%s endswith=%s index=%s replace=%s "
           "substr=%s chars=%s split=%s pop=%s route=%s "
-          "ord=%s keys=%s has=%s "
+          "ord=%s keys=%s has=%s len=%s count=%s size=%s "
           "entity_dict_get=%s entity_dict_set=%s entity_route=%s entity_native=%s"
           % (args.ref, "yes" if loadable else "no", verdicts.get("STR"), verdicts.get("BOOL"),
              sverdicts.get("TRIM"), sverdicts.get("UPPER"), sverdicts.get("LOWER"),
@@ -1034,6 +1166,7 @@ def main():
              aoverdicts.get("SPLIT"), aoverdicts.get("POP"),
              "agrees" if route_ok else "differs",
              mverdicts.get("ORD"), mverdicts.get("KEYS"), mverdicts.get("HAS"),
+             cverdicts.get("LEN"), cverdicts.get("COUNT"), cverdicts.get("SIZE"),
              everdicts.get("EGET"), everdicts.get("ESET"),
              "agrees" if ent_route_ok else "differs",
              "agrees" if ent_native_ok else "differs"))
@@ -1042,9 +1175,11 @@ def main():
     print("  only on hand-picked dicts; the native rows show forwarding to C, not an")
     print("  independent implementation, and the selfhost target route cannot spawn")
     print("  native handles (native coverage uses call_builtin in a host program).")
-    print("  substr/chars/split/pop/ord/keys/has helper rows exclude calls with fewer")
+    print("  substr/chars/split/pop/ord/keys/has/len/count/size helper rows exclude calls with fewer")
     print("  arguments than the C builtin requires: C then returns without pushing and")
     print("  reads leftover stack/register state, so those calls have no pinned contract.")
+    print("  len/count/size set cases are helper-vs-C only: the selfhost target route cannot")
+    print("  construct set values (set literals/range literals evaluate to nil there).")
     return 0
 
 
