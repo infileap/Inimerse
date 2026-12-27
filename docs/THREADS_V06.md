@@ -30,7 +30,7 @@
 | 定义形 `thread name: {}` 与 `thread name(params) {}` | `src/parser/parser.c:1594` | [obs: HEAD]
 | `start` / `join` | `src/parser/parser.c:247` 把 `TOK_JOIN` 映成 `"join"` | [obs: HEAD]
 | `thread_await` / `thread_result` / `thread_release` | `src/mod/result_mod.c:232-234` | [obs: HEAD]
-| 三个原子 `atomic_add` / `atomic_get` / `atomic_set` | `src/runtime/runtime.c:1974-1976`、`src/runtime/runtime_posix.c:1348-1350` [obs: HEAD] |
+| 三个原子 `atomic_add` / `atomic_get` / `atomic_set` | `src/runtime/runtime.c:2015-2017`、`src/runtime/runtime_posix.c:1393-1395` [obs: HEAD] |
 | 真 OS 线程 | `src/platform/thread.c`（WIN32 `:20`/`:29`、POSIX `:58`/`:69`） |
 | 语言层读数 | `usage()` 的 `"threads"` 与 `"threads_limit"` |
 
@@ -52,7 +52,7 @@
 | **脚本级 `lock` / `unlock` / `send` / `recv`**（在共享的 `src/vm/vm.c` 里） | ✅ | ✅ |
 | **脚本级 `ai_lock` / `ai_unlock` / `ai_wait_task`**（`src/mod/io_mod.c:350-357`） | ❌ | ✅ | [obs: HEAD]
 | **脚本级 `gui_wait` / `gui_wait_broadcast`**（`src/mod/gui_mod.c:3707` / `:3827`） | ❌ | ✅ | [obs: HEAD]
-| **脚本级 `sleep_ms`**（`src/runtime/runtime_posix.c:1205`） | ✅ | ❌ | [obs: HEAD]
+| **脚本级 `sleep_ms`**（`src/runtime/runtime_posix.c:1323`） | ✅ | ❌ | [obs: HEAD]
 
 ★ `im_mutex_*` 全仓 **70 余处**（`src/vm/vm.c` 42、`src/runtime/runtime.c` 8、
 `src/headless_server_posix.c` 11、`src/child_proc.c` 3、`src/platform/platform.c` 4）。
@@ -117,8 +117,8 @@ vs `src/vm/vm.c:42-46`（5 个，**没有 TASK**，被 `#ifndef THREAD_FLAG_ENDL
 - 反方向：`L_LOAD_GLOBAL`（`src/vm/vm.c:3648-3660`）持分片锁（`:3649`）调 `vm_intern`， [obs: HEAD]
   而 `vm_intern`（`src/vm/vm.c:720`）`:724-725` 逐字 [obs: HEAD]
   `int need_lock = (vm->active_threads > 1); if (need_lock) VM_LOCK(vm);` ⇒ **分片 → `global_lock`**；
-- 三条违反点（在持 `global_lock` 时调 grow）：`src/runtime/runtime.c:1687`（`VM_LOCK` 在 `:1683`）、 [obs: HEAD]
-  `src/runtime/runtime.c:1781`、`src/runtime/runtime_posix.c:829`（`VM_LOCK` 在 `:824`）。 [obs: HEAD]
+- 三条违反点（在持 `global_lock` 时调 grow）：`src/runtime/runtime.c:1774`（`VM_LOCK` 在 `:1770`）、 [obs: HEAD]
+  `src/runtime/runtime.c:1868`（`VM_LOCK` 在 `:1864`）、`src/runtime/runtime_posix.c:894`（`VM_LOCK` 在 `:889`）。 [obs: HEAD]
 
 ★★ **那条不变量（`/* 独佔全部锁扩容（此时未持任何分片） */`）在 `src/vm/vm.c:2493`、`:3669`、`:4270` [obs: HEAD]
 写了三遍，而没有写在 `vm_global_grow` 自己的抬头里** —— 抬头只提「自己的分片」。
@@ -129,10 +129,10 @@ vs `src/vm/vm.c:42-46`（5 个，**没有 TASK**，被 `#ifndef THREAD_FLAG_ENDL
 **② POSIX 三个原子内建没有分片锁。**
 
 - `grep -c 'VM_GSHARD'` ⇒ `src/runtime/runtime.c` **8** / `src/runtime/runtime_posix.c` **0** / `src/vm/vm.c` **17**；
-- `src/runtime/runtime_posix.c:925-926`：`__sync_lock_test_and_set(&vm->globals[idx].val.ival, val);` [obs: HEAD]
+- `src/runtime/runtime_posix.c:991-992`：`__sync_lock_test_and_set(&vm->globals[idx].val.ival, val);` [obs: HEAD]
   紧跟 `vm->globals[idx].val.type = VAL_INT;` ⇒
   **同一个 `Value` 的两个字段，一个原子写、一个普通写 ⇒ 并发读者能看到「新 `ival` + 旧 `type`」**；
-- WIN32 对照（`src/runtime/runtime.c:1790` / `:1802`）在原子操作外**还拿分片互斥量**。 [obs: HEAD]
+- WIN32 对照（`src/runtime/runtime.c:1839` / `:1843`）在原子操作外**还拿分片互斥量**。 [obs: HEAD]
 
 ⇒ ★ **同一个保证，两侧用了两种机制**：WIN32 = 原语 + 互斥量（冗余，并制造上面那个 ABBA），
 POSIX = 只有原语（于是 `.type` 裸写）。★ **两处都不是「少写一行」，是「同一件事被决定了两次」。**
@@ -142,8 +142,8 @@ POSIX = 只有原语（于是 `.type` 裸写）。★ **两处都不是「少写
 ★ `docs/SYNTAX.md:393` 与 `:854`：`join(` 是内建函数，`join name` 是线程语句。
 ★ C 侧判据：`src/parser/parser.c:233` / `:247`，判别点在 `src/parser/parser.c:1652` [obs: HEAD]
 （`peek_next(p).type != TOK_LPAREN`）。
-★ 决定点数：`join(arr, sep)` **2 个**（`src/runtime/runtime.c:1880` 与 [obs: HEAD]
-`src/runtime/runtime_posix.c:1243`）；`thread_await`/`thread_result`/`thread_release` **1 个** [obs: HEAD]
+★ 决定点数：`join(arr, sep)` **2 个**（`src/runtime/runtime.c:310` 与 [obs: HEAD]
+`src/runtime/runtime_posix.c:417`）；`thread_await`/`thread_result`/`thread_release` **1 个** [obs: HEAD]
 （`src/mod/result_mod.c:232-234`——`vm_register_builtin(vm, "thread_result", result_thread_result);`、`vm_register_builtin(vm, "thread_await", result_thread_await);`、`vm_register_builtin(vm, "thread_release", result_thread_release);` 那三行，而该文件同时在 `CMakeLists.txt` 的两个平台清单里）。 [obs: HEAD]
 
 ### §2.7 一个我自己量错、由别人更正的读数
