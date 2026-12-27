@@ -82,14 +82,14 @@ T3 的问题是：同一段源码过三个前端（C 前端、自举前端、将
 
 ```
 python3 tools/dec_construct_matrix.py --bin "$PWD/build/inimerse"
-→ dec-constructs: probes=33 same=33 differ=0 c-fails=0 sh-fails=0
+→ dec-constructs: probes=34 same=34 differ=0 c-fails=0 sh-fails=0
 ```
 
 ```
 python3 tools/z3bounds/extract_probe_table.py --bin "$PWD/build/inimerse" --dump /tmp/z3work/probe_scripts
-→ VERDICTS|same=33|differ=0|c-fails=0|sh-fails=0|skip=0
-→ CASES|total=33|same=33|differ=0|from_source=tools/dec_construct_matrix.py:36
-→ EXPECT|total=33|same=33|differ=0|status=match|source=pinned-baseline|note=the baseline is a pinned reading,derived numbers above are measured
+→ VERDICTS|same=34|differ=0|c-fails=0|sh-fails=0|skip=0
+→ CASES|total=34|same=34|differ=0|from_source=tools/dec_construct_matrix.py:36
+→ EXPECT|total=34|same=34|differ=0|status=match|source=pinned-baseline|note=the baseline is a pinned reading,derived numbers above are measured
 ```
 
-`tools/z3bounds/extract_probe_table.py` 的 `BASELINE` 已从 `30/28/2` 更新到 `30/30/0`，再随 `continue-loops`/`unless-else` 两个新探针更新为 `32/32/0`，再随 `type-decls` 更新为 `33/33/0`，`WHY` 表清空：同形差异再次出现时会成为 `unexplained`，而不是沿用旧解释。§4 的两个 `differ` 及其逐字证据保留为树 `13e14f9` 上的历史读数；§5 描述的 pinned baseline 是本次更新前的值。§6 末尾所说「那 2 条 differ 的判定」已随两条语句形态落地，不再是待判项。
+`tools/z3bounds/extract_probe_table.py` 的 `BASELINE` 已从 `30/28/2` 更新到 `30/30/0`，再随 `continue-loops`/`unless-else` 两个新探针更新为 `32/32/0`，再随 `type-decls` 更新为 `33/33/0`，再随 `for-range-sugar` 更新为 `34/34/0`，`WHY` 表清空：同形差异再次出现时会成为 `unexplained`，而不是沿用旧解释。§4 的两个 `differ` 及其逐字证据保留为树 `13e14f9` 上的历史读数；§5 描述的 pinned baseline 是本次更新前的值。§6 末尾所说「那 2 条 differ 的判定」已随两条语句形态落地，不再是待判项。

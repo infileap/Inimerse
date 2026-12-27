@@ -361,6 +361,13 @@ func parse_stmt(p) {
             return {"t": "forrange", "v": var, "s": s, "e": e, "st": st, "b": b}
         }
         e = parse_expr(p)
+        if eat_op(p, "..") {
+            e2 = parse_expr(p)
+            st = {"t": "nil"}
+            if eat_op(p, "..") { st = parse_expr(p) }
+            b = parse_block(p)
+            return {"t": "forrange", "v": var, "s": e, "e": e2, "st": st, "b": b}
+        }
         b = parse_block(p)
         return {"t": "forarr", "v": var, "e": e, "b": b}
     }

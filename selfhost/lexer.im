@@ -79,7 +79,7 @@ func lex(src) {
         } elif is_digit(c) {
             # 数字
             bpos = pos
-            while pos < n and (is_digit(src[pos]) or src[pos] == ".") {
+            while pos < n and (is_digit(src[pos]) or (src[pos] == "." and !(pos + 1 < n and src[pos + 1] == "."))) {
                 pos = pos + 1
             }
             push(tokens, {"k": "num", "v": substr(src, bpos, pos - bpos), "line": line})
