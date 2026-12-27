@@ -6922,6 +6922,8 @@ IR-MIR-VERDICT|PASS|tree=aa53930...|accepted=86|refused=0|differ=0
 3. **集合键与集合约束是两条规则**（§10.128 的字典键比较走 `mv_key_eq`，本格的成员检查走 `mv_set_has`）：两者都不许互相「借」对方的答案，判据各自钉住。
 4. **`g_bound_used` 是程序级的**：这意味着一个只声明过一次约束的大程序，每个全局存储都多一次比较与一次分支。读数上没有可见成本（`mir_bind_plain_constraint` 是 0|0，其它三条的 256 字节是集合字面量本身），但没有为了省这几条指令去做逐全局的细粒度开关 —— 那会让「表是全局的」这条解释器的规则在发射器里变成第二个版本。
 
+**补记（2026-12-28，基于 `a7e06616` 的 `ir-mir-pin` 分支）。** 本节的表格与读数是 `aa53930` 那棵树上的历史记录。之后 `046ef414` 让解释器 `L_BIND` 拒绝非集合约束（在记表和初值检查之前抛 `type_mismatch`），而 MIR 发射器仍沿用「非集合不记约束、存储继续落地」的旧路径，于是 `--check-pin` 在 `a7e06616` 报 `IR-AOT-MIR-PROBLEM|mir_bind_plain_constraint`（解释器 rc=1、MIR rc=0 并印出 `9`）。这不是预期差异，而是发射器落后于解释器已定义的语义。修补在发射器 `OP_BIND` 记表之前先判断约束值是否为集合，非集合就抛 `type_mismatch` 并在 `emit_try_check` 后停下；初值越界的抛出同样移到赋值之前，使被捕获时不再写入。修补后该用例两侧都 rc=1、stdout 为空、stderr 为 `[exception] uncaught: type_mismatch`；`tools/aot_mir.test.py` 与 `tools/aot_mir_cover.test.py` 均 PASS，MIR 判据的 stderr 表也增加了这一行。上面的旧读数保留为历史，不再描述当前树。
+
 ## §10.136 `yield`：这条路线里它是一个 no-op，而「什么都不发」会变成一次拒译（aot-mir，A 类第二十五项）
 
 ### 一、来源与日期

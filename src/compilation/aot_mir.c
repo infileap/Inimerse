@@ -6984,28 +6984,36 @@ static int emit_one(Ctx *c, Buf *b, int i) {
         return 0;
     }
     case OP_BIND: {
-        /* THE DECLARATION.  L_BIND does two things and this arm does both, in
-           the interpreter's order: record the bound, then check the
-           initialiser -- with the SAME membership test a later store uses,
-           and with a DIFFERENT message (`initial value out of range`, not
-           type_mismatch), which is why the two cases come in pairs.
+        /* THE DECLARATION.  L_BIND does three things and this arm does them
+           in the interpreter's order: reject a constraint value that is not
+           a set (`x: 5` throws type_mismatch before anything is recorded,
+           so no store can run), record the bound, then check the initialiser
+           -- with the SAME membership test a later store uses, and with a
+           DIFFERENT message (`initial value out of range`, not type_mismatch),
+           which is why the throwing cases come in pairs.
            The table stores what the interpreter stores: the set's region
            index plus one, zero meaning "no bound" (vm->global_bound[g] in
-           src/vm/vm.c).  A constraint that is not a set records no bound
-           (L_BIND's `sidx = (R[setReg].type == VAL_SET) ? ... : -1`), so
-           `x: 5` leaves every store unchecked -- mir_bind_plain_constraint.
+           src/vm/vm.c).  The interpreter's non-set test runs before the
+           table write and before the initialiser; both stops are guarded by
+           emit_try_check so a try/catch sees the throw and none of the later
+           binding or assignment statements runs after a caught throw.
            w3 is -1 for a declaration without an initial value, and that is a
            compile-time operand, so the branch is C text chosen here rather
            than a run-time test: L_BIND's no-init path leaves the global nil. */
         int gid = r1, sreg = r2, init = w3;
-        buf_fmt(b, "    mv_bound[%d] = (v[%d].type == MV_SET) ? (int)v[%d].ival + 1 : 0;" NL,
+        buf_fmt(b, "    if (v[%d].type != MV_SET) { mv_throw(mv_str(\"type_mismatch\"));",
+                sreg);
+        emit_try_check(b, c, i);
+        buf_fmt(b, " }" NL);
+        buf_fmt(b, "    mv_bound[%d] = ((int)v[%d].ival >= 0) ? (int)v[%d].ival + 1 : 0;" NL,
                 gid, sreg, sreg);
         if (init >= 0) {
-            buf_fmt(b, "    if (mv_bound[%d] && !mv_set_has(mv_bound[%d] - 1, v[%d]))\n"
-                       "        mv_throw(mv_str(\"initial value out of range\"));" NL,
+            buf_fmt(b, "    if (mv_bound[%d] && !mv_set_has(mv_bound[%d] - 1, v[%d])) {"
+                       " mv_throw(mv_str(\"initial value out of range\"));",
                     gid, gid, init);
-            buf_fmt(b, "    %s = v[%d];", c->gnames[gid], init);
             emit_try_check(b, c, i);
+            buf_fmt(b, " }" NL);
+            buf_fmt(b, "    %s = v[%d];", c->gnames[gid], init);
         } else {
             buf_fmt(b, "    %s = mv_nil();", c->gnames[gid]);
         }

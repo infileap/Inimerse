@@ -799,12 +799,12 @@ ALLOCS_EXPECT = {
     # declaration builds, measured off each generated program's own
     # IR-MIR-ALLOCS line: one 256-byte pool block for a three-element set.
     # `mir_bind_plain_constraint` reads 0|0 because `x: 5` declares a
-    # constraint that is not a set -- no set literal, and the emitter records
-    # no bound (L_BIND's sidx == -1) -- so a nonzero count here would mean the
-    # route built a set the program never wrote.  The three throwing cases
-    # report `reported=no|why=rc=1` and no count is consulted, exactly like the
-    # throw pair above: their message is on stderr and their exit happens
-    # inside the run.
+    # constraint that is not a set -- it throws type_mismatch before any set
+    # literal exists -- so a nonzero count here would mean the route built a
+    # set the program never wrote.  The four throwing cases report
+    # `reported=no|why=rc=1` and no count is consulted, exactly like the throw
+    # pair above: their message is on stderr and their exit happens inside the
+    # run.
     "mir_bind_constrained_store": (1, 256),
     "mir_bind_initial_value": (1, 256),
     "mir_bind_int_probe_finds_float": (1, 256),
@@ -1160,6 +1160,10 @@ STDERR_EXPECT = {
     # satisfy both.
     "mir_bind_out_of_range_store": ("[exception] uncaught: type_mismatch",),
     "mir_bind_out_of_range_init": ("[exception] uncaught: initial value out of range",),
+    # A declaration whose constraint expression is not a set throws
+    # type_mismatch before the bound is recorded; the lowerer must not refuse
+    # the program or leave the later stores unchecked.
+    "mir_bind_plain_constraint": ("[exception] uncaught: type_mismatch",),
     "mir_mod_a_set_still_stops": ("[exception] uncaught: type_mismatch",),
     # the error falls OUTSIDE the try block, so it is uncaught: the reading must
     # carry the interpreter's own wording, not merely a non-zero exit.
@@ -1199,6 +1203,7 @@ STDERR_EXCLUDE = {
     "mir_throw_uncaught_cross": ("[exception] uncaught: boom",),
     "mir_bind_out_of_range_store": ("[exception] uncaught: initial value out of range",),
     "mir_bind_out_of_range_init": ("[exception] uncaught: type_mismatch",),
+    "mir_bind_plain_constraint": ("[exception] uncaught: initial value out of range",),
     "mir_finally_throw_after_catch_propagates": ("[exception] uncaught: boom",),
 }
 
@@ -3911,9 +3916,11 @@ say list(b)
     #                          passes the first and fails this one.
     #   mir_bind_plain_constraint
     #                          `x: 5` -- the declared expression is not a set,
-    #                          so the interpreter records NO bound (sidx == -1)
-    #                          and every store lands.  A route that only knows
-    #                          how to bind sets must not refuse this program.
+    #                          so the interpreter throws type_mismatch before
+    #                          recording a bound or running the store.  A route
+    #                          that only knows how to bind sets must set the
+    #                          same error (not refuse the program and not leave
+    #                          every store unchecked).
     ("mir_bind_constrained_store",
      'x: 1, 2, 3\n'
      'say x\n'
