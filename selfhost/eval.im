@@ -459,6 +459,8 @@ func call_builtin(name, args) {
     if name == "result_value" { return dec_result_value_args(args) }
     if name == "result_error" { return dec_result_error_args(args) }
     if name == "round" { return dec_round_args(args) }
+    if name == "unwrap_or" { return dec_unwrap_or_args(args) }
+    if name == "dict_has" { return dec_dict_has_args(args) }
     return nil
 }
 # ---------- 多文件 import(模拟宿主:展开时递归加载并去重) ----------
@@ -475,7 +477,6 @@ func join_path(dir, rel) {
     if dir == "" { return rel }
     return dir + rel
 }
-
 func expand_imports(stmts, path) {
     global _loaded
     dir = dir_of(path)
@@ -503,7 +504,6 @@ func parse_file(path) {
     stmts = parse(tokens)
     return expand_imports(stmts, path)
 }
-
 # ---------- 顶层入口 ----------
 func run_program(stmts) {
     global _globals
@@ -1334,4 +1334,96 @@ func dec_round_args(args) {
     n = len(args)
     if n < 2 { return nil }
     return dec_round_impl(args[n - 2], args[n - 1])
+}
+
+# ---------- 第②步: 纯逻辑内建(unwrap_or/dict_has) ----------
+func dec_unwrap_or_impl(r, fallback) {
+    if value_kind(r) != "dict" { return fallback }
+    ok = r["ok"]
+    if ok.type == "bool" {
+        if ok { return r["value"] }
+    }
+    return fallback
+}
+
+func dec_unwrap_or_args(args) {
+    n = len(args)
+    if n < 2 { return nil }
+    return dec_unwrap_or_impl(args[n - 2], args[n - 1])
+}
+
+func dec_dict_int_hash_impl(v) {
+    h = dec_bit_and_impl(v, 4294967295)
+    h = dec_bit_xor_impl(h, dec_shr_impl(h, 16))
+    return dec_dict_mul32_impl(h, 2654435761)
+}
+
+func dec_dict_mul32_impl(a, b) {
+    a = dec_bit_and_impl(a, 4294967295)
+    b = dec_bit_and_impl(b, 4294967295)
+    alo = dec_bit_and_impl(a, 65535)
+    ahi = dec_bit_and_impl(dec_shr_impl(a, 16), 65535)
+    blo = dec_bit_and_impl(b, 65535)
+    bhi = dec_bit_and_impl(dec_shr_impl(b, 16), 65535)
+    cross = alo * bhi + ahi * blo
+    return dec_bit_and_impl(cross * 65536 + alo * blo, 4294967295)
+}
+
+func dec_dict_hash_impl(k) {
+    kind = value_kind(k)
+    if kind == "int" { return dec_dict_int_hash_impl(k) }
+    if kind == "float" {
+        d = k
+        if d >= -2147483648.0 and d < 2147483648.0 {
+            t = int(d)
+            if d == t { return dec_dict_int_hash_impl(t) }
+        }
+        bits = float_bits(d)
+        lo = dec_bit_and_impl(bits, 4294967295)
+        hi = dec_bit_and_impl(dec_shr_impl(bits, 32), 4294967295)
+        return dec_dict_mul32_impl(dec_bit_xor_impl(lo, hi), 2654435761)
+    }
+    if kind == "bool" {
+        if k { return 2246822519 }
+        return 3266489917
+    }
+    if kind == "nil" { return 668265263 }
+    if kind == "string" {
+        h = 5381
+        for ch in dec_chars_impl(k) {
+            h = dec_bit_and_impl(h * 33 + dec_ord_impl(ch), 4294967295)
+        }
+        return h
+    }
+    return 0
+}
+
+func dec_dict_key_match_impl(a, b) {
+    ak = value_kind(a)
+    bk = value_kind(b)
+    if ak == "set" or bk == "set" { return false }
+    if ak == "function" or bk == "function" { return false }
+    if ak == "array" or ak == "dict" {
+        if ak != bk { return false }
+        return a == b
+    }
+    if bk == "array" or bk == "dict" { return false }
+    if ak != "int" and ak != "float" and ak != "bool" and ak != "nil" and ak != "string" { return false }
+    if bk != "int" and bk != "float" and bk != "bool" and bk != "nil" and bk != "string" { return false }
+    if a == b { return dec_dict_hash_impl(a) == dec_dict_hash_impl(b) }
+    return false
+}
+
+func dec_dict_has_impl(obj, key) {
+    if value_kind(obj) != "dict" { return false }
+    for sk in dec_keys_impl(obj) {
+        if dec_dict_key_match_impl(sk, key) { return true }
+    }
+    return false
+}
+
+func dec_dict_has_args(args) {
+    n = len(args)
+    if n < 2 { return false }
+    return dec_dict_has_impl(args[n - 2], args[n - 1])
 }
