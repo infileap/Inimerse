@@ -96,6 +96,7 @@ PROBES = [
     ("case-wildcard", 'n = 7\ncase n {\n    1: { say "MARK=one" }\n    _: { say "MARK=any" }\n}\n', None),
     ("case-guard", 'n = 1\ncase n {\n    1 as v | v > 0: { say "MARK=" + str(v) }\n    else: { say "MARK=other" }\n}\n', None),
     ("case-guard-bind", 'n = 5\ncase n {\n    x | x > 3: { say "MARK=" + str(x) }\n    else: { say "MARK=other" }\n}\n', None),
+    ("case-guard-comma", 'n = 5\ncase n {\n    1 as v | v > 0: { say "MARK=one" }\n    x | x > 3, x < 10: { say "MARK=" + str(x) }\n    else: { say "MARK=other" }\n}\n', None),
     ("recorded-basic", 'recorded hp = 10\nsay "MARK=" + str(hp)\n', None),
     ("record-basic", 'record hp = 10\nsay "MARK=" + str(hp)\n', None),
     ("declare-basic", 'declare { mem 1MB; threads 2; time 10ms; inst 1M; vram 2MB }\nu = usage()\nsay "MARK=" + str(u["mem_limit"]) + "," + str(u["threads_limit"]) + "," + str(u["time_limit"]) + "," + str(u["inst_limit"])\n', None),

@@ -760,6 +760,11 @@ func parse_case_stmt(p) {
         if is_op(pk(p), "|") {
             adv(p)
             guard = parse_expr(p)
+            while is_op(pk(p), ",") {
+                adv(p)
+                r = parse_expr(p)
+                guard = {"t": "bin", "op": "and", "l": guard, "r": r}
+            }
         }
         expect_op(p, ":")
         body = []
