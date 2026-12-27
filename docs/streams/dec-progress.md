@@ -177,7 +177,7 @@ cd /home/sakiko/inimerse && python3 tools/dec_paired_probe.py
 
 第 2 级的原始读数是 **26/33 同、7 异**，而这 7 个里有 5 个是同一个原因：**被编译程序的相对路径按 `compiler.im` 所在目录解析，而不是按目标文件所在目录解析**。同一条 `read_file("tests/prog1num.im")`，C 前端印 `len=0`（它的基准是脚本所在的 `selfhost/tests/`），编译后执行印 `len=15`（基准是 `selfhost/`）。修法在编译期：`compiler.im` 记住 `dir_of(tgt)`，对 `read_file`/`write_file`/`list_dir`/`mkdir`/`run_file` 的**常量**路径参数按目标目录重基。修完 26→31；剩下 3 个按名字显式跳过，三条理由都不是编译器的：`broadcast_test.im`、`cat_game.im` 开头是 `stage 600, 400`，属于 C 前端走 GUI 管线的那套 stage DSL —— 它没有字节码形态，比较的不是回归而是一个还没实现的特性；`hw_test.im` 里有一句真 `http_get("http://example.com")`，**同一个二进制连跑两次内容就不同**（字节数相同、内容不同），拿两次运行比它量的是网络。
 
-边界：第 2 级比的是**同一份源码在两个前端下的运行结果**，不是「两个前端在语义上等价」。它只覆盖 `selfhost/tests/` 这 30 个程序，超出这个语料库的语法今天没有读数。第 3 级（自编译定点）比第 2 级强得多：它要求编译器把自己编译一遍、且编译出来的编译器还能编译同一个程序；现在 `tools/dec_selfcompile_probe.py` 已把 C 前端生成的 INIMBC 镜像、`--emit` 文本与 `--emit-inimbc` 自举镜像三条路都跑到同一份字节（见上表）。
+边界：第 2 级比的是**同一份源码在两个前端下的运行结果**，不是「两个前端在语义上等价」。它只覆盖 `selfhost/tests/` 这 30 个程序，超出这个语料库的语法今天没有读数。第 3 级（自编译定点）比第 2 级强得多：它要求编译器把自己编译一遍、且编译出来的编译器还能编译同一个程序；现在 `tools/dec_selfcompile_probe.py` 已把 C 产物、`--emit` 文本与 `--emit-inimbc` 镜像三条路都跑到同一份字节（见上表）。
 
 ### 第 3 级的第一道门：自举词法器读不进编译器自己的源码（已修，`a1a1a9c` 之后）
 
