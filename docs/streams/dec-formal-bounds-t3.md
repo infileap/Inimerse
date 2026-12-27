@@ -134,6 +134,6 @@ python3 tools/z3bounds/extract_probe_table.py --bin "$PWD/build/inimerse" --root
 → EXPECT|total=80|same=77|differ=3|status=match|source=pinned-baseline
 ```
 
-`tools/z3bounds/extract_probe_table.py` 的 `BASELINE` 从 `78/75/3` 更新为 `80/77/3`。自举定点：stage1 / stage1-rerun / stage2 / image-text `b5031db5aa7930e69e019abc985aa8f3ad3f0956224b573b04845ed7ff2b5873`（14923 行 / 258511 B），INIMBC 镜像 `bc5bf0f416ac3627342b4476d1024e0a8a47eb2f17c746d02d116e9025ab12fb`（6273 行 / 224983 B），C 前端生成的 INIMBC 镜像 222867 B；`image1 == image2`。
+`tools/z3bounds/extract_probe_table.py` 的 `BASELINE` 从 `78/75/3` 更新为 `80/77/3`。自举定点：stage1 / stage1-rerun / stage2 / image-text `b5031db5aa7930e69e019abc985aa8f3ad3f0956224b573b04845ed7ff2b5873`（14923 行 / 258511 B），INIMBC 镜像 `bc5bf0f416ac3627342b4476d1024e0a8a47eb2f17c746d02d116e9025ab12fb`（6273 行 / 224983 B），C 前端生成的 INIMBC 镜像 222840 B；`image1 == image2`。C 前端 INIMBC 内嵌被编译模块的源文件绝对路径，字节数随 checkout 路径变化；222840 B 是主工作树 `/home/sakiko/inimerse` 上的实测值（隔离 worktree 的 222867 B 属于路径差异，不是独立基线）。
 
 边界：C 前端 `looks_like_interval` 在首个参数后只要前瞻中出现（含嵌套括号内）`~` 就按区间解析、`Z(...)` 内建集合名后紧跟 `(` 一律按区间解析，自举侧照抄该行为；`Z+[~2]` 这类 C 本身不接受的形态在两侧都不接受。自举编译器对超出 int32 的整数字面量仍只发 `OP_LOADK_INT`（C 在此范围改发 `OP_LOADK_I64`），因此超大整数字面量在开区间比较中与 C 不同，这是既有数字字面量缺口而非区间降级差异；自举 INIMBC writer 尚不支持浮点池，含默认 ±1e308 开边界的程序只能经 `vm_exec` 运行，不能经自举 `--emit-inimbc` 落盘。§10 及之前的数字保留为各轮历史读数。
