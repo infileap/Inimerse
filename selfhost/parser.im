@@ -555,6 +555,17 @@ func parse_stmt(p) {
         }
         return {"t": "tag", "n": name, "items": items}
     }
+    if is_kw(t, "with") {
+        adv(p)
+        while !is_op(pk(p), "{") {
+            expect_ident(p)
+            expect_op(p, ":")
+            parse_expr(p)
+            if !eat_op(p, ",") { break }
+        }
+        body = parse_block(p)
+        return {"t": "main", "b": body}
+    }
     if is_kw(t, "type") {
         adv(p)
         name = expect_ident(p)
