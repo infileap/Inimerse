@@ -468,10 +468,10 @@ func parse_stmt(p) {
         }
         return {"t": "start", "n": name, "a": args}
     }
-    if is_kw(t, "pause") or is_kw(t, "resume") or is_kw(t, "kill") {
+    if is_kw(t, "pause") or is_kw(t, "resume") or is_kw(t, "kill") or is_kw(t, "restart") {
         op = 1
         if t["v"] == "resume" { op = 2 }
-        if t["v"] == "kill" { op = 3 }
+        if t["v"] == "kill" { op = 3 } elif t["v"] == "restart" { op = 4 }
         adv(p)
         name = expect_ident(p)
         return {"t": "tctrl", "op": op, "n": name}
