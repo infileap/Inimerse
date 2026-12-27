@@ -352,8 +352,12 @@ func parse_stmt(p) {
             adv(p)
             adv(p)
             s = parse_expr(p)
-            expect_op(p, ",")
-            e = parse_expr(p)
+            e = s
+            if eat_op(p, ",") {
+                e = parse_expr(p)
+            } else {
+                s = {"t": "num", "v": "0"}
+            }
             st = {"t": "nil"}
             if eat_op(p, ",") { st = parse_expr(p) }
             expect_op(p, ")")
