@@ -497,6 +497,19 @@ func compile_stmt(ctx, s) {
         release_temps(ctx)
         return
     }
+    if t == "tag" {
+        r0 = alloc_reg(ctx)
+        emit(ctx, OP_LOADK_STRING, r0, add_str(ctx, s["n"]), 0)
+        emit(ctx, OP_PUSH_REG, r0, 0, 0)
+        for it in s["items"] {
+            r = alloc_reg(ctx)
+            emit(ctx, OP_LOADK_STRING, r, add_str(ctx, it), 0)
+            emit(ctx, OP_PUSH_REG, r, 0, 0)
+        }
+        emit(ctx, OP_CALL_BUILTIN, r0, add_str(ctx, "tag_register"), len(s["items"]) + 1)
+        release_temps(ctx)
+        return
+    }
     if t == "if" {
         c = compile_expr(ctx, s["c"])
         jf_pos = len(ctx["code"])

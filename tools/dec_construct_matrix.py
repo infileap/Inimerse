@@ -87,6 +87,7 @@ PROBES = [
     ("record-basic", 'record hp = 10\nsay "MARK=" + str(hp)\n', None),
     ("declare-basic", 'declare { mem 1MB; threads 2; time 10ms; inst 1M; vram 2MB }\nu = usage()\nsay "MARK=" + str(u["mem_limit"]) + "," + str(u["threads_limit"]) + "," + str(u["time_limit"]) + "," + str(u["inst_limit"])\n', None),
     ("block-basic", 'func f() {\n    block Foo {\n        a = 1\n    }\n}\nsay "MARK=ok"\n', None),
+    ("tag-basic", 'tag grp item1, item2\nsay "MARK=ok"\n', None),
 ]
 
 LIBX = 'func libx_value() {\n    return 41\n}\n'
