@@ -888,6 +888,16 @@ func compile_stmt(ctx, s) {
         emit(ctx, OP_RECORD, 0 - 1, store, 0)
         return
     }
+    if t == "declare" {
+        kinds = {"mem": 0, "threads": 1, "time": 2, "inst": 3, "vram": 4}
+        for it in s["i"] {
+            if has(kinds, it["k"]) {
+                emit(ctx, 48, kinds[it["k"]], add_float(ctx, it["v"]), 0)
+            }
+        }
+        release_temps(ctx)
+        return
+    }
 }
 
 # ---------- 程序编译 ----------

@@ -567,7 +567,7 @@ func parse_stmt(p) {
         return {"t": "record", "n": name, "v": parse_expr(p)}
     }
 
-    # 赋值 / 表达式语句
+    if is_kw(t, "declare") { return parse_declare(p) }
     e = parse_expr(p)
     if is_op(pk(p), "=") or is_op(pk(p), "+=") or is_op(pk(p), "-=") or is_op(pk(p), "*=") or is_op(pk(p), "/=") or is_op(pk(p), "++") or is_op(pk(p), "--") {
         return parse_assign_tail(p, e, t)
@@ -614,4 +614,52 @@ func parse_assign_tail(p, e, t) {
     }
     say "parse error: 赋值目标无效 第" + str(t["line"]) + "行"
     return {"t": "expr", "v": e}
+}
+
+func parse_declare(p) {
+    adv(p)
+    expect_op(p, "{")
+    items = []
+    while pk(p)["k"] != "eof" and !is_op(pk(p), "}") {
+        t = pk(p)
+        if is_op(t, ";") or is_op(t, ",") {
+            adv(p)
+        } elif t["k"] != "id" {
+            say "parse error: declare 需要名字 第" + str(t["line"]) + "行"
+            adv(p)
+        } else {
+            key = t["v"]
+            adv(p)
+            if pk(p)["k"] != "num" {
+                say "parse error: declare 需要数字 第" + str(t["line"]) + "行"
+                return {"t": "declare", "i": items}
+            }
+            val = float(pk(p)["v"])
+            adv(p)
+            unit = ""
+            if pk(p)["k"] == "id" {
+                unit = lower(pk(p)["v"])
+                adv(p)
+            }
+            nk = key
+            if key == "memv" { nk = "vram" }
+            if nk == "mem" or nk == "vram" {
+                if unit == "kb" { val = val * 1024 }
+                elif unit == "mb" { val = val * 1048576 }
+                elif unit == "gb" { val = val * 1073741824 }
+            } elif nk == "time" {
+                if unit == "ms" { val = val / 1000 }
+                elif unit == "m" { val = val * 60 }
+            } elif nk == "inst" {
+                if unit == "k" { val = val * 1000 }
+                elif unit == "m" { val = val * 1000000 }
+                elif unit == "g" { val = val * 1000000000 }
+            }
+            if nk == "mem" or nk == "threads" or nk == "time" or nk == "inst" or nk == "vram" {
+                push(items, {"k": nk, "v": val})
+            }
+        }
+    }
+    expect_op(p, "}")
+    return {"t": "declare", "i": items}
 }
