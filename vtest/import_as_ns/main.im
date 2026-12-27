@@ -1,0 +1,3 @@
+import "lib/math.im" as m
+say m.PI
+say m.square(5)
