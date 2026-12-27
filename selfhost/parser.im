@@ -734,6 +734,14 @@ func parse_case_stmt(p) {
             cmp = pk(p)["v"]
             adv(p)
             push(pats, parse_expr(p))
+        } elif is_kw(pk(p), "in") {
+            cmp = "in"
+            adv(p)
+            push(pats, parse_expr(p))
+        } elif is_kw(pk(p), "match") {
+            cmp = "match"
+            adv(p)
+            push(pats, parse_expr(p))
         } else {
             push(pats, parse_expr(p))
             while eat_op(p, ",") {

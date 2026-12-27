@@ -1292,20 +1292,29 @@ func compile_case(ctx, s) {
         } else {
             wins = []
             for pe in b["p"] {
-                pv = compile_expr(ctx, pe)
                 eq = alloc_reg(ctx)
-                if b["cmp"] == "<" {
-                    emit(ctx, OP_LT, eq, subj, pv)
-                } elif b["cmp"] == ">" {
-                    emit(ctx, OP_GT, eq, subj, pv)
-                } elif b["cmp"] == "<=" {
-                    emit(ctx, OP_LE, eq, subj, pv)
-                } elif b["cmp"] == ">=" {
-                    emit(ctx, OP_GE, eq, subj, pv)
-                } elif b["cmp"] == "!=" {
-                    emit(ctx, OP_NEQ, eq, subj, pv)
+                if b["cmp"] == "match" {
+                    emit(ctx, OP_PUSH_REG, subj, 0, 0)
+                    pv = compile_expr(ctx, pe)
+                    emit(ctx, OP_PUSH_REG, pv, 0, 0)
+                    emit(ctx, OP_CALL_BUILTIN, eq, add_str(ctx, "match"), 2)
                 } else {
-                    emit(ctx, OP_EQ, eq, subj, pv)
+                    pv = compile_expr(ctx, pe)
+                    if b["cmp"] == "<" {
+                        emit(ctx, OP_LT, eq, subj, pv)
+                    } elif b["cmp"] == ">" {
+                        emit(ctx, OP_GT, eq, subj, pv)
+                    } elif b["cmp"] == "<=" {
+                        emit(ctx, OP_LE, eq, subj, pv)
+                    } elif b["cmp"] == ">=" {
+                        emit(ctx, OP_GE, eq, subj, pv)
+                    } elif b["cmp"] == "!=" {
+                        emit(ctx, OP_NEQ, eq, subj, pv)
+                    } elif b["cmp"] == "in" {
+                        emit(ctx, OP_IN, eq, subj, pv)
+                    } else {
+                        emit(ctx, OP_EQ, eq, subj, pv)
+                    }
                 }
                 jw = len(ctx["code"])
                 emit(ctx, OP_JUMP_IF_TRUE, eq, 0, 0)
