@@ -113,3 +113,7 @@ python3 tools/z3bounds/extract_probe_table.py --bin "$PWD/build/inimerse" --dump
 `tools/z3bounds/extract_probe_table.py` 的 `BASELINE` 从 `68/65/3` 更新为 `73/70/3`；五个新探针均为 `same`，三个 expected-differ 不变（`WHY` 未改）。自举定点同轮读数为 `stage1=stage1-again=stage2=image-text=3e8b0e20…`（12616 行 / 218824 B），INIMBC 镜像 `ff87b907…`（5303 行 / 190452 B），C 产物 188746 B。
 
 边界：`ignore` 不进入 INIMBC（与 C writer 的 4 字段格式一致，读侧按 0 补；C 端 `bytecode.h` 已注明它是 runtime-only 字段）；`catch`/`finally` 的空块按 C 的语句数（而非子句有无）决定 `ignore` 与重抛尾；`try` 体内 `break`/`continue` 跳过 finally 与 `OP_TRY_END` 是 C 的既有行为，矩阵未覆盖悬挂异常栈；C 在 finally 内联路径对 `break`/`continue` 的编译期错误诊断未在自举侧复制。
+
+## 10. 后续读数：case-try、str parity 与 trim/upper/lower（2026-12-27）
+
+在 §9 的 try/catch/finally 之后，主线又合入三批 selfhost 工作：`a942d348`（`str` 与 C 对齐）、`4725cf16`（`case try` Result 模式）和 `8482e468`（`trim`/`upper`/`lower` 的 .im 实现）。最新读数为：构造矩阵 `probes=75 same=72 differ=0 c-fails=0 sh-fails=0 expected-differ=3`；pinned baseline `total=75 same=72 differ=3`；自举定点 stage1/again/stage2/image-text `677f5cb5…`（13102 行 / 227309 B），INIMBC 镜像 `455fb047…`（5486 行 / 197665 B），C 产物 195738 B。paired probe：`STR 23/23`、`BOOL 23/23`、`helper-vs-C TRIM/UPPER/LOWER 37/37`、route 11/11 agrees；`dec_equivalence`：`registry=471 recognised=66 dispatched=36 forwarded=30 reimplemented=6 independent=8`。边界：`case try` 的结构化 payload 模式仍缺；`line_refs` 门禁的红灯仍需单独处理。§9 及之前的数字保留为各轮历史读数。
