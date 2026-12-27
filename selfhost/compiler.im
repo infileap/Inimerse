@@ -335,7 +335,7 @@ func compile_expr(ctx, e) {
         elif op == "<" { emit(ctx, OP_LT, r, l, rv) }
         elif op == ">" { emit(ctx, OP_GT, r, l, rv) }
         elif op == "<=" { emit(ctx, OP_LE, r, l, rv) }
-        elif op == ">=" { emit(ctx, OP_GE, r, l, rv) }
+        elif op == ">=" { emit(ctx, OP_GE, r, l, rv) } elif op == "in" { emit(ctx, 53, r, l, rv) }
         return r
     }
     if t == "index" {

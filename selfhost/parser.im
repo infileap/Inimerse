@@ -103,7 +103,7 @@ cmp_ops = ["==", "!=", "<", ">", "<=", ">="]
 func parse_cmp(p) {
     e = parse_add(p)
     t = pk(p)
-    while t["k"] == "op" and contains(cmp_ops, t["v"]) {
+    while (t["k"] == "op" and contains(cmp_ops, t["v"])) or (t["k"] == "id" and t["v"] == "in") {
         op = t["v"]
         adv(p)
         r = parse_add(p)

@@ -30,16 +30,15 @@ COMPILER_REL = os.path.join("selfhost", "compiler.im")
 
 # The baseline is a PINNED READING taken on the tree named in the page that
 # quotes it, not a value re-derived here.  A mismatch exits 1 and says so.
-BASELINE = {"total": 53, "same": 49, "differ": 4}
+BASELINE = {"total": 53, "same": 50, "differ": 3}
 
-# A non-same case must carry a why.  The current baseline has four
+# A non-same case must carry a why.  The current baseline has three
 # expected-differ cases (all pinned above); a new difference is printed as
 # unexplained=yes and counted, never silently absorbed.
 WHY = {
     "member-meta-container-int": "int(array) is a route-local pool slot that depends on prior VM allocations (fresh VM 1 vs compiler-hosted run (observed 80/81/157)); not a lowering defect",
     "const-function-undeclared": "C compiles main before functions; a read of an unresolved global name compiles to LOAD_GLOBAL -1 (nil), while selfhost interns globals on lookup, so the function-level const store is visible. Same global-resolution ordering gap as global-decl-undeclared, not a const lowering defect",
     "global-decl-undeclared": "C compiles main before functions; a read of an unresolved global name compiles to LOAD_GLOBAL -1 (nil), while selfhost interns globals on lookup, so the global statement's store is visible. Pre-existing global-resolution ordering gap, not caused by const or globals",
-    "membership-in": "C parses `2 in [1, 2, 3]` as the IN operator and prints true; selfhost parser stops expression at `in` and prints the left operand (2). Membership operator lowering is an unimplemented selfhost gap, pinned here so the `type`/set-literal boundary is not hidden",
 }
 
 

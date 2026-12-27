@@ -98,7 +98,6 @@ EXPECTED_DIFFER = {
     "member-meta-container-int": "int(array) is a route-local pool slot that depends on prior VM allocations (fresh VM 1 vs compiler-hosted run (observed 80/81/157)); not a lowering defect",
     "const-function-undeclared": "C compiles main before functions; a read of an unresolved global name compiles to LOAD_GLOBAL -1 (nil), while selfhost interns globals on lookup, so the function-level const store is visible. Same global-resolution ordering gap as global-decl-undeclared, not a const lowering defect",
     "global-decl-undeclared": "C compiles main before functions; a read of an unresolved global name compiles to LOAD_GLOBAL -1 (nil), while selfhost interns globals on lookup, so the global statement's store is visible. Pre-existing global-resolution ordering gap, not caused by const or globals",
-    "membership-in": "C parses `2 in [1, 2, 3]` as the IN operator and prints true; selfhost parser stops expression at `in` and prints the left operand (2). Membership operator lowering is an unimplemented selfhost gap, pinned here so the `type`/set-literal boundary is not hidden",
 }
 
 
