@@ -55,6 +55,7 @@ OP_SEND = 43
 OP_RECV = 44
 OP_THROW = 59
 OP_YIELD = 63
+OP_IN = 53
 # ---------- 编译状态 ----------
 g_globals = {}
 g_funcs = []
@@ -69,7 +70,6 @@ g_tc = 0
 g_loaded = []
 g_thread_idx = {}
 g_mutex = {}
-
 func dir_of(path) {
     n = len(path)
     i = n - 1
@@ -335,7 +335,7 @@ func compile_expr(ctx, e) {
         elif op == "<" { emit(ctx, OP_LT, r, l, rv) }
         elif op == ">" { emit(ctx, OP_GT, r, l, rv) }
         elif op == "<=" { emit(ctx, OP_LE, r, l, rv) }
-        elif op == ">=" { emit(ctx, OP_GE, r, l, rv) } elif op == "in" { emit(ctx, 53, r, l, rv) }
+        elif op == ">=" { emit(ctx, OP_GE, r, l, rv) } elif op == "in" { emit(ctx, OP_IN, r, l, rv) }
         return r
     }
     if t == "index" {
