@@ -1061,6 +1061,7 @@ func compile_stmt(ctx, s) {
     }
     if t == "assign" and s["v"]["t"] == "nodef" {
         if not ctx["is_func"] {
+            const_assign_allowed(ctx, s["n"])
             atags = []
             if has(s, "tags") { atags = s["tags"] }
             if len(atags) > 0 or len(g_tag_stack) > 0 {
