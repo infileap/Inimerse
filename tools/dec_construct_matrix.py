@@ -84,6 +84,7 @@ PROBES = [
     ("when-await", 'thread worker2:() {\n    say "MARK=w"\n}\nstart worker2\nstop all\n', None),
     ("compound-assign", 'a = 2\na += 3\na *= 2\na -= 1\na /= 3\na++\na--\nsay "MARK=" + str(a)\narr = [1, 2]\narr[0] += 4\nsay "MARK=" + str(arr[0]) + "," + str(arr[1])\n', None),
     ("member-meta-container-int", 'a = [1, 2]\nsay "MARK=" + str(a.int)\n', None),
+    ("membership-in", 't = [1, 2, 3]\nsay "MARK=" + str(2 in t)\n', None),
     ("type-basic", 'type nums = [1, 2, 3]\nsay "MARK=" + str(nums)\n', None),
     ("record-basic", 'record hp = 10\nsay "MARK=" + str(hp)\n', None),
     ("declare-basic", 'declare { mem 1MB; threads 2; time 10ms; inst 1M; vram 2MB }\nu = usage()\nsay "MARK=" + str(u["mem_limit"]) + "," + str(u["threads_limit"]) + "," + str(u["time_limit"]) + "," + str(u["inst_limit"])\n', None),
@@ -97,6 +98,7 @@ EXPECTED_DIFFER = {
     "member-meta-container-int": "int(array) is a route-local pool slot that depends on prior VM allocations (fresh VM 1 vs compiler-hosted run (observed 80/81/157)); not a lowering defect",
     "const-function-undeclared": "C compiles main before functions; a read of an unresolved global name compiles to LOAD_GLOBAL -1 (nil), while selfhost interns globals on lookup, so the function-level const store is visible. Same global-resolution ordering gap as global-decl-undeclared, not a const lowering defect",
     "global-decl-undeclared": "C compiles main before functions; a read of an unresolved global name compiles to LOAD_GLOBAL -1 (nil), while selfhost interns globals on lookup, so the global statement's store is visible. Pre-existing global-resolution ordering gap, not caused by const or globals",
+    "membership-in": "C parses `2 in [1, 2, 3]` as the IN operator and prints true; selfhost parser stops expression at `in` and prints the left operand (2). Membership operator lowering is an unimplemented selfhost gap, pinned here so the `type`/set-literal boundary is not hidden",
 }
 
 
