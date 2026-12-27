@@ -20,6 +20,7 @@ import hashlib
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -151,6 +152,14 @@ def main() -> int:
     manifest = []
     rows = []
     with tempfile.TemporaryDirectory(prefix="t3-probe-") as tmp:
+        # The self-hosted compiler chdirs to its own script directory; run a
+        # copy so record persistence (save.dat) stays inside the temp dir and
+        # never dirties the work tree.
+        sh_dir = os.path.join(tmp, "selfhost")
+        os.makedirs(sh_dir)
+        for _name in ("compiler.im", "lexer.im", "parser.im"):
+            shutil.copy2(os.path.join(repo, "selfhost", _name), os.path.join(sh_dir, _name))
+        sh_compiler = os.path.join(sh_dir, "compiler.im")
         with open(os.path.join(tmp, "libx.im"), "w", encoding="utf-8") as fh:
             fh.write(libx)
         for name, src, _note in probes:
@@ -163,7 +172,7 @@ def main() -> int:
             s_sha = sha8(src)
             manifest.append({"case": name, "script_sha256": s_sha, "bytes": len(src.encode("utf-8"))})
             rc_c, out_c = run([binary, path], tmp, args.timeout)
-            rc_s, out_s = run([binary, compiler, path], tmp, args.timeout)
+            rc_s, out_s = run([binary, sh_compiler, path], tmp, args.timeout)
             if name in expect_fail:
                 spec = expect_fail[name]
                 ok = (rc_c == spec["rc"] and rc_s == spec["rc"]
