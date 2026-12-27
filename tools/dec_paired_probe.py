@@ -166,7 +166,7 @@ def parse_errors(lines):
     return [l for l in lines if "Error:" in l or "[exception]" in l]
 
 
-def materialize_selfhost(ref, dest):
+def stage_host_scripts(ref, dest):
     """Write the selfhost interpreter at `ref` under `dest` and return main.im."""
     for rel in ("selfhost/main.im", "selfhost/lexer.im", "selfhost/parser.im",
                 "selfhost/eval.im"):
@@ -284,7 +284,7 @@ def main():
         srows, src, serr = string_matrix(trim_body, case_body, tmp, args.interp)
 
         # 4) the same public names through both fronts: C vs selfhost eval
-        main_path = materialize_selfhost(args.ref, tmp)
+        main_path = stage_host_scripts(args.ref, tmp)
         c_route, c_route_rc = run_program(
             args.interp, ROUTE_PROGRAM, tmp, filename="route_probe.im")
         s_route, s_route_rc = run_program(
