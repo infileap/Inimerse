@@ -424,6 +424,26 @@ func call_builtin(name, args) {
     if name == "input" { return input("") }
     if name == "sqrt" { return sqrt(args[0]) }
     if name == "random" { return random() }
+    if name == "entity_get" {
+        n = len(args)
+        if n < 2 {
+            if n == 1 { return args[0] }
+            return nil
+        }
+        e = args[n - 2]
+        if e.type == "dict" { return dec_entity_get_impl(e, args[n - 1]) }
+        return entity_get(e, args[n - 1])
+    }
+    if name == "entity_set" {
+        n = len(args)
+        if n < 3 {
+            if n > 0 { return args[n - 1] }
+            return nil
+        }
+        e = args[n - 3]
+        if e.type == "dict" { return dec_entity_set_impl(e, args[n - 2], args[n - 1]) }
+        return entity_set(e, args[n - 2], args[n - 1])
+    }
     return nil
 }
 
@@ -543,4 +563,21 @@ func dec_replace_impl(s, o, nw) {
         }
     }
     return out
+}
+
+# ---------- 第②步: entity_get/entity_set 的字典路径 ----------
+# 原生实体句柄(int/float id)仍交给宿主 entity_get/entity_set; 字典值的
+# 原型链(__base__)语义由脚本实现。放在文件末尾，上方行号不漂移。
+func dec_entity_get_impl(e, key) {
+    cur = e
+    while true {
+        if has(cur, key) { return cur[key] }
+        if has(cur, "__base__") { cur = cur["__base__"] }
+        else { return nil }
+    }
+}
+
+func dec_entity_set_impl(e, key, value) {
+    e[key] = value
+    return value
 }

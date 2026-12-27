@@ -10,7 +10,7 @@ name the C builtin they are filed under.  That count is an upper bound, because
 last gap needs the only evidence that settles it: the same inputs, both sides,
 compared.
 
-The answer here is deliberately four-way, because the names fall into
+The answer here is deliberately five-way, because the names fall into
 different states and collapsing them would lose the finding:
 
   differs-today   the script copy cannot even be loaded by this engine
@@ -21,10 +21,14 @@ different states and collapsing them would lose the finding:
   agrees          after the same repair they agree on this matrix -- evidence,
                   not proof: a matrix can agree and the functions still differ
                   outside it
-  collision       the two definitions share a name and nothing else (different
-                  arity, different domain) -- `entity_get` here is a handle +
-                  fixed field set in C, a dict prototype walk in entity.im, and
-                  a global table lookup in verse_kernel.im
+  split           the public name is handled by script for one value kind and
+                  forwarded to the C builtin for another -- `entity_get` and
+                  `entity_set` now walk dict `__base__` chains in script and
+                  leave native entity handles to C.  Each side is probed
+                  separately: a helper-vs-C matrix on dicts and a route check
+                  on both fronts; the selfhost target route cannot create
+                  native handles, so native forwarding is checked through
+                  `call_builtin` in a host program.
 
 Usage
 -----
@@ -131,6 +135,72 @@ REPLACE_OP_CASES = [
     ("str-a-int", '"aba"', '"a"', "7"),
     ("nil-nil-nil", "nil", "nil", "nil"),
 ]
+
+# Entity property pairs.  The C builtin and the script helper must agree on
+# dicts (the script side walks `__base__`; C now also accepts dict templates),
+# while native entity handles are forwarded to C.  Each case is a
+# (label, dict literal, key) tuple for get and (label, dict literal, key,
+# value) for set.
+ENTITY_GET_CASES = [
+    ("self", '{"a": 1}', '"a"'),
+    ("missing", "{}", '"a"'),
+    ("proto", '{"a": 1, "__base__": {"b": 2}}', '"b"'),
+    ("shadow", '{"a": 1, "__base__": {"a": 2}}', '"a"'),
+    ("proto-miss", '{"__base__": {"b": 2}}', '"c"'),
+    ("deep", '{"__base__": {"__base__": {"c": 3}}}', '"c"'),
+    ("base-nil", '{"__base__": nil}', '"a"'),
+    ("int-key", '{"a": 1}', "1"),
+]
+
+ENTITY_SET_CASES = [
+    ("new-int", '{"a": 1}', '"b"', "2"),
+    ("replace", '{"a": 1}', '"a"', "5"),
+    ("nil-value", '{"a": 1}', '"a"', "nil"),
+    ("string-value", '{"a": 1}', '"a"', '"x"'),
+    ("child-proto", '{"a": 1, "__base__": {"b": 2}}', '"b"', "9"),
+    ("new-on-proto", '{"__base__": {"b": 2}}', '"c"', "3"),
+]
+
+# Entity behavior through the C frontend and the selfhost interpreter.  Only
+# dicts and invalid non-dict values can be constructed in the target language
+# on both routes; valid native handles need the host (see the native probe).
+ENTITY_ROUTE_PROGRAM = r'''
+d = {"a": 1, "__base__": {"b": 2}}
+say "ED1|" + str(entity_get(d, "a") == 1)
+say "ED2|" + str(entity_get(d, "b") == 2)
+say "ED3|" + str(entity_get(d, "z") == nil)
+d2 = {"a": 1, "__base__": {"a": 2}}
+say "ED4|" + str(entity_get(d2, "a") == 1)
+say "ED5|" + str(entity_get({"__base__": {"__base__": {"c": 3}}}, "c") == 3)
+say "ED6|" + str(entity_set(d, "a", 5) == 5)
+say "ED7|" + str(entity_get(d, "a") == 5)
+say "ED8|" + str(entity_get(d["__base__"], "a") == nil)
+say "ED9|" + str(entity_set(d, "x", "q") == "q")
+say "ED10|" + str(entity_get(d, "x") == "q")
+say "ED11|" + str(entity_get(0, "x") == nil)
+say "ED12|" + str(entity_set(0, "x", 1) == 0)
+say "ED13|" + str(entity_get(nil, "x") == nil)
+say "ED14|" + str(entity_set(nil, "x", 1) == 0)
+'''
+
+ENTITY_ROUTE_EXPECTED = ["ED%d|true" % i for i in range(1, 15)]
+
+# Native handles cannot be created by the selfhost target route (entity_spawn
+# is not dispatched there).  This host program imports the staged eval.im and
+# compares direct C calls against the selfhost `call_builtin` dispatch.
+ENTITY_NATIVE_PROGRAM = r'''
+import "selfhost/eval.im"
+entity_clear()
+h = entity_spawn(10, 20, 3)
+say "EN1|" + str(entity_get(h, "kind") == 3)
+say "EN2|" + str(call_builtin("entity_get", [h, "kind"]) == 3)
+say "EN3|" + str(entity_set(h, "x", 12) == 1)
+say "EN4|" + str(call_builtin("entity_set", [h, "x", 7]) == 1)
+say "EN5|" + str(call_builtin("entity_get", [h, "x"]) == 7)
+say "EN6|" + str(entity_get(h, "x") == 7)
+'''
+
+ENTITY_NATIVE_EXPECTED = ["EN%d|true" % i for i in range(1, 7)]
 
 # C front vs selfhost eval.im route, using the real builtin names
 # (`trim`/`upper`/`lower`/`bool`/`startswith`/`endswith`/`index`/`replace`).
@@ -352,6 +422,37 @@ while i < len(rlabels) {{
     return rows, rc, parse_errors(lines)
 
 
+def entity_matrix(get_body, set_body, workdir, interp):
+    """Compare the script dict helpers with the C entity_get/entity_set builtins."""
+    parts = [get_body, set_body]
+    for label, d, key in ENTITY_GET_CASES:
+        parts.append("""
+d0 = {d}
+c = entity_get(d0, {key})
+s = script_entity_get_impl(d0, {key})
+same = "NE"
+if c == s {{ same = "EQ" }}
+say "EGET|{label}|" + str(c) + "|" + str(s) + "|" + same
+""".format(d=d, key=key, label=label))
+    for label, d, key, value in ENTITY_SET_CASES:
+        parts.append("""
+d0 = {d}
+d1 = {d}
+c = entity_set(d0, {key}, {value})
+s = script_entity_set_impl(d1, {key}, {value})
+same = "NE"
+if c == s and entity_get(d0, {key}) == entity_get(d1, {key}) {{ same = "EQ" }}
+say "ESET|{label}|" + str(c) + "|" + str(s) + "|" + same
+""".format(d=d, key=key, value=value, label=label))
+    lines, rc = run_program(interp, "\n".join(parts), workdir)
+    rows = {"EGET": {}, "ESET": {}}
+    for line in lines:
+        parts = line.split("|")
+        if len(parts) == 5 and parts[0] in rows:
+            rows[parts[0]][parts[1]] = (parts[2], parts[3], parts[4])
+    return rows, rc, parse_errors(lines)
+
+
 def matrix(fns_text, workdir, interp):
     """Run the value matrix; return per-name dict of label -> (c_side, s_side, eq)."""
     vals = ", ".join(lit for _, lit in CASES)
@@ -395,7 +496,6 @@ def main():
         raise SystemExit("no interpreter at %s -- build it first (tools/gate.sh does)" % args.interp)
 
     eval_src = git_show(args.ref, "selfhost/eval.im")
-    entity_src = git_show(args.ref, "entity.im")
 
     truthy = slice_func(eval_src, "truthy")
     to_str = slice_func(eval_src, "to_str")
@@ -411,6 +511,10 @@ def main():
                         "dec_index_impl", "script_index_impl")
     replace_body = rename(slice_func(eval_src, "dec_replace_impl"),
                           "dec_replace_impl", "script_replace_impl")
+    entity_get_body = rename(slice_func(eval_src, "dec_entity_get_impl"),
+                             "dec_entity_get_impl", "script_entity_get_impl")
+    entity_set_body = rename(slice_func(eval_src, "dec_entity_set_impl"),
+                             "dec_entity_set_impl", "script_entity_set_impl")
 
     with tempfile.TemporaryDirectory() as tmp:
         # 1) as written -- does the engine load it at all?
@@ -433,6 +537,10 @@ def main():
             startswith_body, endswith_body, index_body, replace_body,
             tmp, args.interp)
 
+        # 3c) entity_get/entity_set dict path: helper vs C builtin, same VM
+        erows, erc, eerr = entity_matrix(
+            entity_get_body, entity_set_body, tmp, args.interp)
+
         # 4) the same public names through both fronts: C vs selfhost eval
         main_path = stage_host_scripts(args.ref, tmp)
         c_route, c_route_rc = run_program(
@@ -443,21 +551,21 @@ def main():
         route_ok = (c_route_rc == 0 and s_route_rc == 0
                     and c_route == ROUTE_EXPECTED and s_route == ROUTE_EXPECTED)
 
-        # 5) the collision pair: same name, different operation
-        ents = rename(slice_func(entity_src, "entity_get"), "entity_get", "script_entity_get") + "\n"
-        ent_lines, ent_rc = run_program(
-            args.interp,
-            ents + 'd = {"a": 1}\n'
-            'say "GET|" + str(entity_get(d, "a")) + "|" + str(script_entity_get(d, "a"))\n'
-            'say "SET|" + str(entity_set(d, "a", 5)) + "|" + str(script_entity_set(d, "a", 5))\n',
-            tmp)
-        entset = rename(slice_func(entity_src, "entity_set"), "entity_set", "script_entity_set") + "\n"
-        ent_lines2, _ = run_program(
-            args.interp,
-            ents + entset + 'd = {"a": 1}\n'
-            'say "GET|" + str(entity_get(d, "a")) + "|" + str(script_entity_get(d, "a"))\n'
-            'say "SET|" + str(entity_set(d, "a", 5)) + "|" + str(script_entity_set(d, "a", 5))\n',
-            tmp)
+        # 4b) entity_get/entity_set through both fronts on dicts and invalid
+        # values, using the real builtin names
+        ent_route_c, ent_route_c_rc = run_program(
+            args.interp, ENTITY_ROUTE_PROGRAM, tmp, filename="entity_route_probe.im")
+        ent_route_s, ent_route_s_rc = run_program(
+            args.interp, ENTITY_ROUTE_PROGRAM, tmp, entry=main_path,
+            filename="entity_route_probe.im")
+        ent_route_ok = (ent_route_c_rc == 0 and ent_route_s_rc == 0
+                        and ent_route_c == ENTITY_ROUTE_EXPECTED
+                        and ent_route_s == ENTITY_ROUTE_EXPECTED)
+
+        # 5) native handles: direct C builtin vs selfhost call_builtin dispatch
+        ent_native, ent_native_rc = run_program(
+            args.interp, ENTITY_NATIVE_PROGRAM, tmp, filename="entity_native_probe.im")
+        ent_native_ok = ent_native_rc == 0 and ent_native == ENTITY_NATIVE_EXPECTED
 
     print("dec-paired: ref=%s interp=%s" % (args.ref, args.interp))
     print("")
@@ -507,32 +615,46 @@ def main():
         print("    C  rc=%s lines=%r" % (c_route_rc, c_route))
         print("    SH rc=%s lines=%r" % (s_route_rc, s_route))
 
-    coll = {}
-    for line in ent_lines2:
-        parts = line.split("|")
-        if len(parts) == 3:
-            coll[parts[0]] = (parts[1], parts[2])
-    for op in ("GET", "SET"):
-        if op in coll:
-            c, s = coll[op]
-            same = "same" if c == s else "DIFFERENT OPERATIONS"
-            print("collision %-10s               : C=%s S=%s  %s (input: a dict)" % (op, c, s, same))
+    everdicts = {}
+    for kind in ("EGET", "ESET"):
+        cells = erows.get(kind) or {}
+        differ = [k for k, v in cells.items() if v[2] != "EQ"]
+        eq = len(cells) - len(differ)
+        everdicts[kind] = "differs" if differ else ("agrees" if cells else "no-cells")
+        print("helper-vs-C %-4s                  : cases=%d equal=%d differ=%d  %s"
+              % (kind, len(cells), eq, len(differ), everdicts[kind]))
+        for k in differ:
+            print("    %-12s C=%r S=%r" % (k, cells[k][0], cells[k][1]))
+    if eerr:
+        print("    entity dict probe errors: %s" % eerr[0])
+    print("entity route C vs eval.im              : cases=%d  %s"
+          % (len(ENTITY_ROUTE_EXPECTED), "agrees" if ent_route_ok else "differs"))
+    if not ent_route_ok:
+        print("    C  rc=%s lines=%r" % (ent_route_c_rc, ent_route_c))
+        print("    SH rc=%s lines=%r" % (ent_route_s_rc, ent_route_s))
+    print("entity native direct vs call_builtin   : cases=%d  %s"
+          % (len(ENTITY_NATIVE_EXPECTED), "agrees" if ent_native_ok else "differs"))
+    if not ent_native_ok:
+        print("    native rc=%s lines=%r" % (ent_native_rc, ent_native))
 
     print("")
     print("readings (verbatim):")
     print("  dec-paired: ref=%s loadable=%s str=%s bool=%s trim=%s upper=%s lower=%s "
-          "startswith=%s endswith=%s index=%s replace=%s route=%s entity_get=%s entity_set=%s"
+          "startswith=%s endswith=%s index=%s replace=%s route=%s "
+          "entity_dict_get=%s entity_dict_set=%s entity_route=%s entity_native=%s"
           % (args.ref, "yes" if loadable else "no", verdicts.get("STR"), verdicts.get("BOOL"),
              sverdicts.get("TRIM"), sverdicts.get("UPPER"), sverdicts.get("LOWER"),
              overdicts.get("STS"), overdicts.get("ETS"), overdicts.get("IDX"),
              overdicts.get("REP"),
              "agrees" if route_ok else "differs",
-             "collision" if coll.get("GET", ("", ""))[0] != coll.get("GET", ("", ""))[1] else "?",
-             "collision" if coll.get("SET", ("", ""))[0] != coll.get("SET", ("", ""))[1] else "?"))
+             everdicts.get("EGET"), everdicts.get("ESET"),
+             "agrees" if ent_route_ok else "differs",
+             "agrees" if ent_native_ok else "differs"))
     print("  boundary: `agrees` on a matrix is evidence, not proof -- the functions can still")
-    print("  differ outside it.  `different operations` is the opposite failure: the two")
-    print("  definitions share a name and nothing else, so counting one as an implementation")
-    print("  of the other inflates the dec-equivalence count by that much.")
+    print("  differ outside it.  The entity dict rows compare the script helper with C")
+    print("  only on hand-picked dicts; the native rows show forwarding to C, not an")
+    print("  independent implementation, and the selfhost target route cannot spawn")
+    print("  native handles (native coverage uses call_builtin in a host program).")
     return 0
 
 

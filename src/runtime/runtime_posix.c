@@ -999,6 +999,29 @@ static double posix_entity_arg(VM *vm, int index) {
     return v.type == VAL_INT ? (double)v.ival : v.type == VAL_FLOAT ? v.fval : 0;
 }
 
+/* Script-side entity_get also reads dict templates through the __base__ chain.
+ * Native handles keep the six SoA fields; dict values are the same property
+ * operation entity.im used to define in script. */
+static Value posix_entity_dict_get(VM *vm, Value obj, Value key) {
+    Value nil = { .type = VAL_NIL, .ival = 0, .sval = NULL, .ptr = NULL };
+    Value cur = obj;
+    while (cur.type == VAL_DICT && cur.ival > 0 && cur.ival - 1 < vm->arrayCount) {
+        int aidx = cur.ival - 1;
+        if (vm_dict_has(vm, aidx, &key)) {
+            Value found = vm_dict_get(vm, aidx, &key);
+            value_free(&cur);
+            return found;
+        }
+        Value base_key = { .type = VAL_STRING, .ival = 0, .sval = (char*)"__base__", .ptr = NULL };
+        if (!vm_dict_has(vm, aidx, &base_key)) break;
+        Value next = vm_dict_get(vm, aidx, &base_key);
+        value_free(&cur);
+        cur = next;
+    }
+    value_free(&cur);
+    return nil;
+}
+
 static int posix_entity_spawn(VM *vm) {
     int argc = vm_cur_sp(vm) + 1;
     if (argc < 3) return 0;
@@ -1057,38 +1080,60 @@ static int posix_entity_clear(VM *vm) {
 }
 
 static int posix_entity_set(VM *vm) {
-    int argc = vm_cur_sp(vm) + 1;
-    if (argc < 3) return 0;
-    int id = (int)posix_entity_arg(vm, argc - 3);
-    Value key = vm_cur_stack(vm)[argc - 2];
-    double value = posix_entity_arg(vm, argc - 1);
-    vm_cur_set_sp(vm, -1);
-    if (id < 0 || id >= vm->ent_count || vm->ent_hp[id] < 0 || key.type != VAL_STRING) { push_int(vm, 0); return 1; }
-    if (!strcmp(key.sval, "x")) { vm->ent_x[id] = (float)value; vm->ent_grid_dirty = 1; }
-    else if (!strcmp(key.sval, "y")) { vm->ent_y[id] = (float)value; vm->ent_grid_dirty = 1; }
-    else if (!strcmp(key.sval, "vx")) vm->ent_vx[id] = (float)value;
-    else if (!strcmp(key.sval, "vy")) vm->ent_vy[id] = (float)value;
-    else if (!strcmp(key.sval, "hp")) vm->ent_hp[id] = (int)value;
-    else if (!strcmp(key.sval, "kind")) vm->ent_kind[id] = (int)value;
-    else { push_int(vm, 0); return 1; }
-    push_int(vm, 1);
+    int n = vm->cur_argc;
+    if (n < 3) return 0;
+    int sp = vm_cur_sp(vm);
+    Value obj = vm_cur_stack(vm)[sp - 2];
+    Value key = vm_cur_stack(vm)[sp - 1];
+    Value val = vm_cur_stack(vm)[sp];
+    if (obj.type == VAL_DICT && obj.ival > 0 && obj.ival - 1 < vm->arrayCount) {
+        vm_dict_set(vm, obj.ival - 1, &key, &val);
+        Value out = { .type = VAL_NIL, .ival = 0, .sval = NULL, .ptr = NULL };
+        vm_value_assign(&out, &val);
+        vm_cur_set_sp(vm, sp - n);
+        if (!vm_push_value(vm, &out)) value_free(&out);
+        return 1;
+    }
+    double value = posix_entity_arg(vm, sp);
+    int id = (int)posix_entity_arg(vm, sp - 2);
+    int ok = 0;
+    if (id >= 0 && id < vm->ent_count && vm->ent_hp[id] >= 0 && key.type == VAL_STRING) {
+        if (!strcmp(key.sval, "x")) { vm->ent_x[id] = (float)value; vm->ent_grid_dirty = 1; ok = 1; }
+        else if (!strcmp(key.sval, "y")) { vm->ent_y[id] = (float)value; vm->ent_grid_dirty = 1; ok = 1; }
+        else if (!strcmp(key.sval, "vx")) { vm->ent_vx[id] = (float)value; ok = 1; }
+        else if (!strcmp(key.sval, "vy")) { vm->ent_vy[id] = (float)value; ok = 1; }
+        else if (!strcmp(key.sval, "hp")) { vm->ent_hp[id] = (int)value; ok = 1; }
+        else if (!strcmp(key.sval, "kind")) { vm->ent_kind[id] = (int)value; ok = 1; }
+    }
+    vm_cur_set_sp(vm, sp - n);
+    push_int(vm, ok);
     return 1;
 }
 
 static int posix_entity_get(VM *vm) {
-    int argc = vm_cur_sp(vm) + 1;
-    if (argc < 2) return 0;
-    int id = (int)posix_entity_arg(vm, argc - 2);
-    Value key = vm_cur_stack(vm)[argc - 1];
-    vm_cur_set_sp(vm, -1);
-    if (id < 0 || id >= vm->ent_count || vm->ent_hp[id] < 0 || key.type != VAL_STRING) { push_nil(vm); return 1; }
-    if (!strcmp(key.sval, "x")) push_float(vm, vm->ent_x[id]);
-    else if (!strcmp(key.sval, "y")) push_float(vm, vm->ent_y[id]);
-    else if (!strcmp(key.sval, "vx")) push_float(vm, vm->ent_vx[id]);
-    else if (!strcmp(key.sval, "vy")) push_float(vm, vm->ent_vy[id]);
-    else if (!strcmp(key.sval, "hp")) push_int(vm, vm->ent_hp[id]);
-    else if (!strcmp(key.sval, "kind")) push_int(vm, vm->ent_kind[id]);
-    else push_nil(vm);
+    int n = vm->cur_argc;
+    if (n < 2) return 0;
+    int sp = vm_cur_sp(vm);
+    Value obj = vm_cur_stack(vm)[sp - 1];
+    Value key = vm_cur_stack(vm)[sp];
+    if (obj.type == VAL_DICT) {
+        Value out = posix_entity_dict_get(vm, obj, key);
+        vm_cur_set_sp(vm, sp - n);
+        if (!vm_push_value(vm, &out)) value_free(&out);
+        return 1;
+    }
+    int id = (int)posix_entity_arg(vm, sp - 1);
+    Value out = { .type = VAL_NIL, .ival = 0, .sval = NULL, .ptr = NULL };
+    if (id >= 0 && id < vm->ent_count && vm->ent_hp[id] >= 0 && key.type == VAL_STRING) {
+        if (!strcmp(key.sval, "x")) { out.type = VAL_FLOAT; out.fval = vm->ent_x[id]; }
+        else if (!strcmp(key.sval, "y")) { out.type = VAL_FLOAT; out.fval = vm->ent_y[id]; }
+        else if (!strcmp(key.sval, "vx")) { out.type = VAL_FLOAT; out.fval = vm->ent_vx[id]; }
+        else if (!strcmp(key.sval, "vy")) { out.type = VAL_FLOAT; out.fval = vm->ent_vy[id]; }
+        else if (!strcmp(key.sval, "hp")) { out.type = VAL_INT; out.ival = vm->ent_hp[id]; }
+        else if (!strcmp(key.sval, "kind")) { out.type = VAL_INT; out.ival = vm->ent_kind[id]; }
+    }
+    vm_cur_set_sp(vm, sp - n);
+    vm_push_value(vm, &out);
     return 1;
 }
 

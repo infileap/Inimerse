@@ -14,6 +14,10 @@ This tool measures the gap in one place, mechanically, on a named tree:
     dispatched    selfhost/eval.im's call_builtin has a branch for the name
     forwarded     ... and that branch calls the same-name builtin -- the C code
                   still does the work; the branch only unpacks arguments
+    split         ... and the branch does both: one path calls the same-name
+                  builtin, another calls an eval.im helper that does not reach
+                  it.  Only part of the capability is script-side; neither
+                  `forwarded` nor `reimplemented` describes it honestly.
     indirect      ... and the branch reaches the same-name C builtin only through
                   an eval.im helper it calls or a meta-property that the C
                   frontend lowers to that builtin (`.type`, `.str`, ...); the C
@@ -23,10 +27,12 @@ This tool measures the gap in one place, mechanically, on a named tree:
                   script-side values and *other* builtins
 
 Only `reimplemented` is evidence of a capability the script side can carry on
-its own.  `forwarded` and `indirect` are the shapes that read like progress and
-are not: a dispatch table with 31 forwarding branches looks like 31 capabilities
-moved, and moves none.  `str` is the instructive `indirect` case: its helper
-formats strings/containers in script but still calls C `str` for int/float.
+its own.  `forwarded`, `split` and `indirect` are the shapes that read like
+progress and are not: a dispatch table with 31 forwarding branches looks like 31
+capabilities moved, and moves none.  `str` is the instructive `indirect` case:
+its helper formats strings/containers in script but still calls C `str` for
+int/float; `entity_get`/`entity_set` are the instructive `split` case: dict
+templates are walked in script while native entity handles still call C.
 
 The same-name tier is reported separately from `forwarded` because it fails in
 the opposite direction: a `func len(...)` in a test fixture shares the name and
@@ -130,6 +136,16 @@ def reaches_c_builtin(name, text, bodies, seen):
     return False
 
 
+def calls_script_helper(name, text, bodies):
+    """Does this text call an eval.im helper that does not reach the C builtin?"""
+    for m in CALL.finditer(text):
+        callee = m.group(1)
+        body = bodies.get(callee)
+        if body is not None and not reaches_c_builtin(name, body, bodies, {callee}):
+            return True
+    return False
+
+
 def main():
     ref = sys.argv[1] if len(sys.argv) > 1 else "HEAD"
     sha = git("rev-parse", ref).strip()
@@ -158,13 +174,17 @@ def main():
     recognised = sorted(c_set & literals)
     dispatched = [n for n, _ in branches if n in c_set]
     forwarded = []
+    split = []
     indirect = []
     reimplemented = []
     for n, b in branches:
         if n not in c_set:
             continue
         if calls_c_builtin(n, b, bodies):
-            forwarded.append(n)
+            if calls_script_helper(n, b, bodies):
+                split.append(n)
+            else:
+                forwarded.append(n)
         elif reaches_c_builtin(n, b, bodies, set()):
             indirect.append(n)
         else:
@@ -208,6 +228,8 @@ def main():
     print("recognised  (name as a .im literal)   : %d  %s" % (len(recognised), pct(len(recognised))))
     print("dispatched  (branch in call_builtin)  : %d  %s" % (len(dispatched), pct(len(dispatched))))
     print("forwarded   (branch calls same name)  : %d  %s" % (len(forwarded), pct(len(forwarded))))
+    print("split       (forward + script helper) : %d  %s  %s"
+          % (len(split), pct(len(split)), split))
     print("indirect    (same name via helper/meta) : %d  %s  %s"
           % (len(indirect), pct(len(indirect)), indirect))
     print("reimplemented (no same-name path)     : %d  %s  %s"
@@ -232,9 +254,9 @@ def main():
     print("")
     print("readings (copy these verbatim; they are only comparable on this tree):")
     print("  dec-equivalence: registry=%d recognised=%d dispatched=%d forwarded=%d "
-          "indirect=%d reimplemented=%d same_name=%d same_name_selfhost=%d same_name_modules=%d "
+          "split=%d indirect=%d reimplemented=%d same_name=%d same_name_selfhost=%d same_name_modules=%d "
           "same_name_fixtures=%d independent=%d"
-          % (total, len(recognised), len(dispatched), len(forwarded), len(indirect),
+          % (total, len(recognised), len(dispatched), len(forwarded), len(split), len(indirect),
              len(reimplemented), len(same_name), len(same_name_areas["selfhost"]),
              len(same_name_areas["modules"]), len(same_name_areas["fixtures"]),
              len(independent)))
