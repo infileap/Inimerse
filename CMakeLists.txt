@@ -2846,9 +2846,11 @@ set_tests_properties(bind_rejects_non_set_rc_runtime PROPERTIES WORKING_DIRECTOR
 # (rc=134): compiler_free walked ns_visible up to its capacity instead of its
 # populated count, freeing uninitialised slots.  The fixture is under
 # vtest/import_as_ns/ because the imported library must sit beside the main
-# script; declare both files together so the module path stays relative.
+# script.  The main script is `.imt`, not `.im`, for the same reason as
+# `nil_not_assignable_v07.imt`: the MIR censuses glob `vtest/*.im`, and a
+# fixture in that population would be reported as a baseline compile gap.
 add_test(NAME import_as_namespace_runtime
          COMMAND ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/gated_run.py
                  --shape "3.14159" --shape "25" --exit 0 --
-                 $<TARGET_FILE:inimerse> --no-mods ${CMAKE_SOURCE_DIR}/vtest/import_as_ns/main.im)
+                 $<TARGET_FILE:inimerse> --no-mods ${CMAKE_SOURCE_DIR}/vtest/import_as_ns/main.imt)
 set_tests_properties(import_as_namespace_runtime PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR} TIMEOUT 15 LABELS "language;modules")

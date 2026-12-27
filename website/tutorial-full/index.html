@@ -1719,7 +1719,7 @@ say m.PI
 say m.square(5)</code></pre></div>
 <div class="code output" data-lang="输出（rc=0）"><pre><code>3.14159
 25</code></pre></div>
-<p>在本基线（Linux/POSIX，<code>702f17a0</code>，<code>--no-mods</code>）下，用仓库测试夹具 <code>vtest/import_as_ns/main.im</code> 实测输出 <code>3.14159</code>/<code>25</code>、rc=0；被导入文件内部再写 <code>import ... as</code> 的嵌套别名导入也实测正常。读取成员与调用函数现在都是正常路径；旧版 <code>dd2bdd07</code> 下“只写 import、不访问成员可能 rc=0，访问成员则以 <code>free(): invalid pointer</code>（rc=134）中止”的行为已不再适用。</p>
+<p>在本基线（Linux/POSIX，<code>702f17a0</code>，<code>--no-mods</code>）下，用仓库测试夹具 <code>vtest/import_as_ns/main.imt</code> 实测输出 <code>3.14159</code>/<code>25</code>、rc=0；被导入文件内部再写 <code>import ... as</code> 的嵌套别名导入也实测正常。读取成员与调用函数现在都是正常路径；旧版 <code>dd2bdd07</code> 下“只写 import、不访问成员可能 rc=0，访问成员则以 <code>free(): invalid pointer</code>（rc=134）中止”的行为已不再适用。</p>
 <div class="callout ok"><span class="ct">结论与边界</span>
 <p><code>import ... as</code> 是当前可用的命名空间机制，<code>ns.member</code> 与 <code>ns.func(...)</code> 都可正常使用；使用方式仍是写显式、稳定的相对或绝对路径（路径基准与 include 相同）。它不提供 <code>export</code>/<code>private</code> 或模块声明，也没有 <code>from ... import ...</code> 变体；工程上仍建议给跨文件符号加前缀，避免全局名冲突。</p></div>
 </section>
@@ -2658,7 +2658,7 @@ x y</code></pre></div>
 <section class="sec" id="s12-4">
 <h3>12.4 历史已修复问题（仅作背景）</h3>
 <div class="callout info"><span class="ct">这些不是当前缺陷</span>
-<p>旧版本或旧文档中出现过、当前构建已修复的行为，放在这里只为帮助读旧代码/旧文档时理解背景：<code>push</code> 调用的误编译问题（旧版 <code>push(a, f())</code> 一类写法曾被错误处理，现已修复）；<code>?.a</code> 安全成员访问曾不可用，现在可用（<code>d?.missing</code> 为 nil 是正常语义）；<code>case ... as 名字</code> 的别名绑定曾有问题，现在 <code>42 as whole</code> 正常；<code>chr(非整数)</code> 曾返回错误字符，现在统一返回空串（<code>chr("A")</code> 为空，实测）；对非名字表达式取 <code>.range/.declared</code> 曾导致崩溃，现在给出明确错误（如 <code>Error: '.bogus' on something that is not a name is not implemented</code>）。<code>import ... as</code> 读取成员/调用函数曾在 <code>dd2bdd07</code> 以 <code>free(): invalid pointer</code>（rc=134）中止（旧表 E25）；基线 <code>702f17a0</code> 已修复（<code>vtest/import_as_ns/main.im</code> 输出 <code>3.14159</code>/<code>25</code>、rc=0，§8.3）。循环 include/import 也曾以 rc=139 段错误退出；基线 <code>702f17a0</code> 起会检测路径环并报 <code>[error] circular include/import</code>、rc=1（§8.1）。这些在审查当前代码时不应再当作风险点。</p></div>
+<p>旧版本或旧文档中出现过、当前构建已修复的行为，放在这里只为帮助读旧代码/旧文档时理解背景：<code>push</code> 调用的误编译问题（旧版 <code>push(a, f())</code> 一类写法曾被错误处理，现已修复）；<code>?.a</code> 安全成员访问曾不可用，现在可用（<code>d?.missing</code> 为 nil 是正常语义）；<code>case ... as 名字</code> 的别名绑定曾有问题，现在 <code>42 as whole</code> 正常；<code>chr(非整数)</code> 曾返回错误字符，现在统一返回空串（<code>chr("A")</code> 为空，实测）；对非名字表达式取 <code>.range/.declared</code> 曾导致崩溃，现在给出明确错误（如 <code>Error: '.bogus' on something that is not a name is not implemented</code>）。<code>import ... as</code> 读取成员/调用函数曾在 <code>dd2bdd07</code> 以 <code>free(): invalid pointer</code>（rc=134）中止（旧表 E25）；基线 <code>702f17a0</code> 已修复（<code>vtest/import_as_ns/main.imt</code> 输出 <code>3.14159</code>/<code>25</code>、rc=0，§8.3）。循环 include/import 也曾以 rc=139 段错误退出；基线 <code>702f17a0</code> 起会检测路径环并报 <code>[error] circular include/import</code>、rc=1（§8.1）。这些在审查当前代码时不应再当作风险点。</p></div>
 </section>
 
 <section class="sec" id="s12-5">
@@ -3178,7 +3178,7 @@ say time_ms() - t</code></pre></div>
 <thead><tr><th>勾</th><th>特性/语法</th><th>状态</th><th>详见</th></tr></thead>
 <tbody>
 <tr><td>☐</td><td><code>include "path"</code> 与无 <code>as</code> 的 <code>import "path"</code>：单全局环境；嵌套路径、去重与冲突规则（循环包含会报 <code>[error] circular include/import</code> 并退出 1）</td><td><span class="badge b-ok">实测</span></td><td><a href="#s8-1">§8.1</a>、<a href="#s13-7">§13.7</a></td></tr>
-<tr><td>☐</td><td><code>import "path" as ns</code>：基线 <code>702f17a0</code> 已修复，读取成员/调用函数正常（<code>vtest/import_as_ns/main.im</code> 输出 3.14159/25）</td><td><span class="badge b-ok">实测</span></td><td><a href="#s8-1">§8.1</a>、<a href="#s8-3">§8.3</a></td></tr>
+<tr><td>☐</td><td><code>import "path" as ns</code>：基线 <code>702f17a0</code> 已修复，读取成员/调用函数正常（<code>vtest/import_as_ns/main.imt</code> 输出 3.14159/25）</td><td><span class="badge b-ok">实测</span></td><td><a href="#s8-1">§8.1</a>、<a href="#s8-3">§8.3</a></td></tr>
 <tr><td>☐</td><td><code>using 模块名</code>、<code>using thread</code> 被解析但当前不参与装载；<code>--no-mods</code> 禁用自动装载；mods 目录行为</td><td><span class="badge b-ok">实测</span></td><td><a href="#s8-1">§8.1</a>、<a href="#s8-4">§8.4</a></td></tr>
 <tr><td>☐</td><td>没有 <code>export</code>/<code>private</code>/<code>public</code> 或模块声明；<code>ns.member</code> 由 <code>import ... as</code> 提供（基线 <code>702f17a0</code> 已修复）</td><td><span class="badge b-ok">实测</span></td><td><a href="#s8-5">§8.5</a></td></tr>
 <tr><td>☐</td><td>原生模组：<code>mods/&lt;name&gt;/mod.st</code>、<code>script</code>、<code>native_lib</code>、<code>mod_init</code>；<code>native</code> 关键字未实现</td><td><span class="badge b-doc">源码/文档</span></td><td><a href="#s8-6">§8.6</a></td></tr>
