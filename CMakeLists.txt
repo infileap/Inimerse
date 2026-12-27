@@ -2837,3 +2837,6 @@ set_tests_properties(bind_conservation_selfcheck PROPERTIES WORKING_DIRECTORY ${
 add_test(NAME bind_rejects_non_set_runtime
          COMMAND ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/gated_run.py --shape "ARRAY-REJECTED=type_mismatch.*NIL-REJECTED=type_mismatch" --exit 0 -- $<TARGET_FILE:inimerse> ${CMAKE_SOURCE_DIR}/vtest/bind_rejects_non_set_v06.im)
 set_tests_properties(bind_rejects_non_set_runtime PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR} TIMEOUT 15 LABELS "language;types;collection")
+add_test(NAME bind_rejects_non_set_rc_runtime
+         COMMAND ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/gated_run.py --shape "type_mismatch" --exit 1 -- $<TARGET_FILE:inimerse> ${CMAKE_SOURCE_DIR}/vtest/bind_rejects_non_set_rc_v06.im)
+set_tests_properties(bind_rejects_non_set_rc_runtime PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR} TIMEOUT 15 LABELS "language;types;collection")
