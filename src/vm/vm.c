@@ -6044,6 +6044,20 @@ static int extra_builtin_float_bits(VM *vm) {
     return 1;
 }
 
+/* Delete one key from a dict, with the same key lookup as remove.  This is
+ * deliberately only the deletion step: selfhost/eval.im's remove helper
+ * owns the type dispatch and array shifting. */
+static int extra_builtin_dict_delete(VM *vm) {
+    if (vm_cur_sp(vm) < 1) return 0;
+    Value key = vm_cur_stack(vm)[vm_cur_sp(vm)];
+    Value obj = vm_cur_stack(vm)[vm_cur_sp(vm) - 1];
+    int removed = 0;
+    if (obj.type == VAL_DICT && obj.ival > 0 && obj.ival - 1 < vm->arrayCount)
+        removed = vm_dict_remove(vm, obj.ival - 1, &key) ? 1 : 0;
+    pop(vm); pop(vm); push_bool(vm, removed != 0);
+    return 1;
+}
+
 void vm_register_extra_builtins(VM *vm) {
     vm_register_builtin(vm, "set_items", extra_builtin_set_items);
     vm_register_builtin(vm, "set_repr", extra_builtin_set_repr);
@@ -6052,4 +6066,5 @@ void vm_register_extra_builtins(VM *vm) {
     vm_register_builtin(vm, "fmt_float6", extra_builtin_fmt_float6);
     vm_register_builtin(vm, "value_kind", extra_builtin_value_kind);
     vm_register_builtin(vm, "float_bits", extra_builtin_float_bits);
+    vm_register_builtin(vm, "dict_delete", extra_builtin_dict_delete);
 }
