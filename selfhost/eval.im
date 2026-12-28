@@ -354,7 +354,7 @@ func eval_stmt(s, env) {
                 push(_gdecl, n)
             }
         }
-    } elif t == "import" {
+    } elif t == "tag" { dec_tag_stmt_register(s) } elif t == "import" {
         # 展开阶段已处理,此处忽略
     }
 }
@@ -461,6 +461,10 @@ func call_builtin(name, args) {
     if name == "round" { return dec_round_args(args) }
     if name == "unwrap_or" { return dec_unwrap_or_args(args) }
     if name == "dict_has" { return dec_dict_has_args(args) }
+    if name == "fmt_int" { return dec_fmt_int_args(args) }
+    if name == "tag_register" { return dec_tag_register_impl(args) }
+    if name == "tagged" { return dec_tagged_impl(args) }
+    if name == "tag_count" { return dec_tag_count_impl(args) }
     return nil
 }
 # ---------- 多文件 import(模拟宿主:展开时递归加载并去重) ----------
@@ -497,7 +501,6 @@ func expand_imports(stmts, path) {
     }
     return out
 }
-
 func parse_file(path) {
     src = read_file(path)
     tokens = lex(src)
@@ -511,14 +514,12 @@ func run_program(stmts) {
     _globals = [g, nil]
     exec_body(stmts, _globals)
 }
-
 func run_file(path) {
     global _loaded
     _loaded = []
     stmts = parse_file(path)
     run_program(stmts)
 }
-
 # ---------- 第②步: 纯逻辑内建(startswith/endswith/index/replace) ----------
 # 宿主 C 的这四个内建只读栈顶的 2/3 个实参；非字符串实参一律按空串处理。
 # 实现只依赖 len/substr/索引/字符串比较，不回调同名 C builtin。
@@ -532,7 +533,6 @@ func dec_startswith_impl(s, p) {
     if m > n { return false }
     return substr(s, 0, m) == p
 }
-
 func dec_endswith_impl(s, p) {
     if s.type != "string" { s = "" }
     if p.type != "string" { p = "" }
@@ -1447,4 +1447,101 @@ func dec_remove_args(args) {
     n = len(args)
     if n < 2 { return false }
     return dec_remove_impl(args[n - 2], args[n - 1])
+}
+
+_tag_state = []
+
+# ---------- 第②步: fmt_int / tag_register / tagged / tag_count ----------
+func dec_fmt_int_impl(v) {
+    if v.type != "int" { return nil }
+    if v == 0 { return "0" }
+    minv = -9223372036854775807 - 1
+    if v == minv { return "-9223372036854775808" }
+    neg = false
+    x = v
+    if x < 0 {
+        neg = true
+        x = -x
+    }
+    s = ""
+    digits = "0123456789"
+    while x > 0 {
+        r = x % 10
+        s = substr(digits, r, 1) + s
+        x = (x - r) / 10
+    }
+    if neg { s = "-" + s }
+    return s
+}
+
+func dec_fmt_int_args(args) {
+    n = len(args)
+    if n < 1 { return nil }
+    return dec_fmt_int_impl(args[n - 1])
+}
+
+func dec_tag_arg_str(v) {
+    if v.type != "string" { return "" }
+    return v
+}
+
+func dec_tag_trunc_impl(s) {
+    if len(s) > 63 { return substr(s, 0, 63) }
+    return s
+}
+
+func dec_tag_find_impl(tags, name) {
+    for t in tags {
+        if t["name"] == name { return t }
+    }
+    return nil
+}
+
+func dec_tag_register_impl(args) {
+    global _tag_state
+    n = len(args)
+    if n < 1 { return 0 }
+    if len(_tag_state) < 64 {
+        items = []
+        i = 1
+        while i < n and len(items) < 256 {
+            push(items, dec_tag_trunc_impl(dec_tag_arg_str(args[i])))
+            i = i + 1
+        }
+        name = dec_tag_trunc_impl(dec_tag_arg_str(args[0]))
+        push(_tag_state, {"name": name, "items": items})
+    }
+    return 1
+}
+
+func dec_tagged_impl(args) {
+    global _tag_state
+    n = len(args)
+    if n < 1 { return [] }
+    name = dec_tag_arg_str(args[n - 1])
+    t = dec_tag_find_impl(_tag_state, name)
+    if t == nil { return [] }
+    out = []
+    for x in t["items"] {
+        push(out, x)
+    }
+    return out
+}
+
+func dec_tag_count_impl(args) {
+    global _tag_state
+    n = len(args)
+    if n < 1 { return 0 }
+    name = dec_tag_arg_str(args[n - 1])
+    t = dec_tag_find_impl(_tag_state, name)
+    if t == nil { return 0 }
+    return len(t["items"])
+}
+
+func dec_tag_stmt_register(s) {
+    args = [s["n"]]
+    for it in s["items"] {
+        push(args, it)
+    }
+    dec_tag_register_impl(args)
 }

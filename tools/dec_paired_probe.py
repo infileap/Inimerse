@@ -518,6 +518,37 @@ REMOVE_CASES = [
     ("array-extra-right", "ca = [1, 2]\nsa = [1, 2]", "ca, 0, 9", "sa, 0, 9"),
 ]
 
+# fmt_int inputs.  C fmt_int only accepts int (returns nil otherwise) and
+# formats it as a signed 64-bit decimal string.
+FMT_INT_CASES = [
+    ("zero", "0"),
+    ("one", "1"),
+    ("neg-one", "-1"),
+    ("nine", "9"),
+    ("ten", "10"),
+    ("neg-ten", "-10"),
+    ("42", "42"),
+    ("neg42", "-42"),
+    ("intmax", "9223372036854775807"),
+    ("intmin", "-9223372036854775807 - 1"),
+    ("p2p31m1", "2147483647"),
+    ("neg2p31", "-2147483648"),
+    ("p2p32", "4294967296"),
+    ("p2p53p1", "9007199254740993"),
+    ("big", "123456789012345678"),
+    ("neg-big", "-123456789012345678"),
+    ("1e18", "1000000000000000000"),
+    ("str", '"42"'),
+    ("float", "1.0"),
+    ("bool", "true"),
+    ("nil", "nil"),
+    ("array", "[1, 2]"),
+    ("dict", "{}"),
+    ("extra", "1, 2"),
+    ("extra-neg", "-1, -2"),
+]
+
+# str-format inputs.  Top-level str uses %lld for ints and %.17g for floats;
 # str-format inputs.  Top-level str uses %lld for ints and %.17g for floats;
 # containers go through value_to_string (6-digit float format, depth-limited
 # expansion, 255-byte nested strings, 127-byte dict keys, 1024-byte output).
@@ -1101,6 +1132,31 @@ rr = remove(rd, kb)
 say "RM13|" + str(rr == false and len(rd) == 1)
 rr = remove(rd, ka)
 say "RM14|" + str(rr == true and len(rd) == 0)
+say "FMT1|" + str(fmt_int(0) == "0")
+say "FMT2|" + str(fmt_int(42) == "42")
+say "FMT3|" + str(fmt_int(-42) == "-42")
+say "FMT4|" + str(fmt_int(9223372036854775807) == "9223372036854775807")
+say "FMT5|" + str(fmt_int(-9223372036854775807 - 1) == "-9223372036854775808")
+say "FMT6|" + str(fmt_int(1, 2) == "2")
+say "FMT7|" + str(fmt_int("42") == nil)
+say "FMT8|" + str(fmt_int(1.0) == nil)
+tag grp a, b
+say "TG1|" + str(tag_count("grp") == 2)
+say "TG2|" + str(str(tagged("grp")) == "[a, b]")
+say "TG3|" + str(tag_register("x", "m", "n") == 1)
+say "TG4|" + str(tag_count("x") == 2)
+say "TG5|" + str(str(tagged("x")) == "[m, n]")
+say "TG6|" + str(tag_register("x", "z") == 1)
+say "TG7|" + str(tag_count("x") == 2)
+say "TG8|" + str(str(tagged("x")) == "[m, n]")
+say "TG9|" + str(tag_count(5, "x") == 2)
+say "TG10|" + str(tag_count("x", 5) == 0)
+say "TG11|" + str(str(tagged("x", 5)) == "[]")
+say "TG12|" + str(tag_register(5, "q") == 1)
+say "TG13|" + str(tag_count("") == 1)
+say "TG14|" + str(str(tagged("")) == "[q]")
+say "TG15|" + str(tag_count("missing") == 0)
+say "TG16|" + str(str(tagged("missing")) == "[]")
 '''
 
 ROUTE_EXPECTED = [
@@ -1166,6 +1222,12 @@ ROUTE_EXPECTED = [
     "RM5|true", "RM6|true", "RM7|true", "RM8|true",
     "RM9|true", "RM10|true", "RM11|true", "RM12|true",
     "RM13|true", "RM14|true",
+    "FMT1|true", "FMT2|true", "FMT3|true", "FMT4|true",
+    "FMT5|true", "FMT6|true", "FMT7|true", "FMT8|true",
+    "TG1|true", "TG2|true", "TG3|true", "TG4|true",
+    "TG5|true", "TG6|true", "TG7|true", "TG8|true",
+    "TG9|true", "TG10|true", "TG11|true", "TG12|true",
+    "TG13|true", "TG14|true", "TG15|true", "TG16|true",
 ]
 
 # C-only public str/list coverage for values the selfhost target route cannot
@@ -1853,6 +1915,123 @@ def remove_matrix(remove_body, workdir, interp):
     return rows, rc, parse_errors(got)
 
 
+def fmt_tag_matrix(fmt_body, tag_body, workdir, interp):
+    """Compare fmt_int/tag_* helpers with their C builtins.
+
+    The tag tables are process-global in C and `_tag_state` is global in the
+    script, so every registration/query is mirrored in the same order.  The
+    sequence covers duplicates, non-string arguments, 63-byte truncation,
+    64-tag/256-item caps and first-match lookup.
+    """
+    rows = {"FMTINT": {}, "TAG": {}}
+    lines = []
+    for label, expr in FMT_INT_CASES:
+        lines.extend([
+            "try {",
+            "    cr = fmt_int(%s)" % expr,
+            "} catch (e) {",
+            '    cr = "E:" + str(e)',
+            "}",
+            "try {",
+            "    sr = script_fmt_int_args([%s])" % expr,
+            "} catch (e) {",
+            '    sr = "E:" + str(e)',
+            "}",
+            'cs = str(cr) + ":" + cr.type',
+            'ss = str(sr) + ":" + sr.type',
+            'same = "NE"',
+            'if cs == ss { same = "EQ" }',
+            'say "FMTINT|%s|" + cs + "|" + ss + "|" + same' % label,
+        ])
+
+    def emit_tag(label, cexpr, sexpr):
+        lines.extend([
+            "try {",
+            "    cr = %s" % cexpr,
+            "} catch (e) {",
+            '    cr = "E:" + str(e)',
+            "}",
+            "try {",
+            "    sr = %s" % sexpr,
+            "} catch (e) {",
+            '    sr = "E:" + str(e)',
+            "}",
+            'cs = str(cr) + ":" + cr.type',
+            'ss = str(sr) + ":" + sr.type',
+            'same = "NE"',
+            'if cs == ss { same = "EQ" }',
+            'say "TAG|%s|" + cs + "|" + ss + "|" + same' % label,
+        ])
+
+    def q(fn, args):
+        return ('%s(%s)' % (fn, args), 'script_%s_impl([%s])' % (fn, args))
+
+    steps = [
+        ("count-missing",) + q("tag_count", '"missing"'),
+        ("tagged-missing",) + q("tagged", '"missing"'),
+        ("register-0", 'tag_register()', 'script_tag_register_impl([])'),
+        ("register-1",) + q("tag_register", '"g", "a", "b"'),
+        ("count-1",) + q("tag_count", '"g"'),
+        ("tagged-1",) + q("tagged", '"g"'),
+        ("register-2",) + q("tag_register", '"g", "c"'),
+        ("count-2",) + q("tag_count", '"g"'),
+        ("tagged-2",) + q("tagged", '"g"'),
+        ("register-empty",) + q("tag_register", '"e"'),
+        ("count-empty",) + q("tag_count", '"e"'),
+        ("tagged-empty",) + q("tagged", '"e"'),
+        ("register-nonstring",) + q(
+            "tag_register", '"ns", 5, "x", nil, true, ["a"]'),
+        ("count-nonstring",) + q("tag_count", '"ns"'),
+        ("tagged-nonstring",) + q("tagged", '"ns"'),
+        ("register-empty-name",) + q("tag_register", '5, "q"'),
+        ("count-empty-name",) + q("tag_count", '""'),
+        ("tagged-empty-name",) + q("tagged", '""'),
+        ("extra-count-left",) + q("tag_count", '5, "g"'),
+        ("extra-count-right",) + q("tag_count", '"g", 5'),
+        ("extra-tagged-left",) + q("tagged", '5, "g"'),
+        ("extra-tagged-right",) + q("tagged", '"g", 5'),
+    ]
+    longname = "L" * 80
+    longitem = "I" * 80
+    truncname = longname[:63]
+    truncitem = longitem[:63]
+    steps.extend([
+        ("register-long",) + q(
+            "tag_register", '"%s", "%s"' % (longname, longitem)),
+        ("tagged-long-full",) + q("tagged", '"%s"' % longname),
+        ("tagged-long-trunc",) + q("tagged", '"%s"' % truncname),
+        ("count-long-trunc",) + q("tag_count", '"%s"' % truncname),
+    ])
+    for i in range(60):
+        steps.append(("register-cap-%d" % i,) + q(
+            "tag_register", '"c%d", "v%d"' % (i, i)))
+    for name in ("c0", "c57", "c58", "c59"):
+        steps.append(("count-%s" % name,) + q("tag_count", '"%s"' % name))
+        steps.append(("tagged-%s" % name,) + q("tagged", '"%s"' % name))
+    bigitems = ", ".join('"i%d"' % i for i in range(257))
+    steps.extend([
+        ("register-big",) + q("tag_register", '"big", ' + bigitems),
+        ("count-big",) + q("tag_count", '"big"'),
+        ("len-big", 'len(tagged("big"))', 'len(script_tagged_impl(["big"]))'),
+        ("last-big", 'tagged("big")[255]', 'script_tagged_impl(["big"])[255]'),
+    ])
+    for label, cexpr, sexpr in steps:
+        emit_tag(label, cexpr, sexpr)
+
+    prog = "\n".join([
+        "_tag_state = []",
+        fmt_body,
+        tag_body,
+        "\n".join(lines),
+    ]) + "\n"
+    got, rc = run_program(interp, prog, workdir)
+    for line in got:
+        parts = line.split("|")
+        if len(parts) == 5 and parts[0] in rows:
+            rows[parts[0]][parts[1]] = (parts[2], parts[3], parts[4])
+    return rows, rc, parse_errors(got)
+
+
 def bitwise_fn_matrix(shared_body, and_body, or_body, xor_body, not_body,
                       shl_body, shr_body, workdir, interp):
     """Compare the bitwise script helpers with their C builtins, including
@@ -2134,6 +2313,15 @@ def main():
         ("dec_remove_impl", "dec_remove_args"))
     remove_body = remove_body.replace("dec_remove_impl", "script_remove_impl")
     remove_body = remove_body.replace("dec_remove_args", "script_remove_args")
+    fmt_int_body = "\n".join(
+        slice_func(eval_src, n) for n in
+        ("dec_fmt_int_impl", "dec_fmt_int_args"))
+    fmt_int_body = fmt_int_body.replace("dec_", "script_")
+    tag_body = "\n".join(
+        slice_func(eval_src, n) for n in
+        ("dec_tag_arg_str", "dec_tag_trunc_impl", "dec_tag_find_impl",
+         "dec_tag_register_impl", "dec_tagged_impl", "dec_tag_count_impl"))
+    tag_body = tag_body.replace("dec_", "script_")
 
     with tempfile.TemporaryDirectory() as tmp:
         # 1) as written -- does the engine load it at all?
@@ -2190,6 +2378,10 @@ def main():
 
         # 3b6d) remove: helper vs C builtin, same VM, including mutation
         rmrow, rmrc, rmerr = remove_matrix(remove_body, tmp, args.interp)
+
+        # 3b6e) fmt_int and tag_*: helper vs C builtin, same VM
+        ftrows, ftrc, fterr = fmt_tag_matrix(
+            fmt_int_body, tag_body, tmp, args.interp)
 
         # 3b7) join: helper vs C builtin, same VM
         jrows, jrc, jerr = join_fn_matrix(join_body, tmp, args.interp)
@@ -2381,6 +2573,18 @@ def main():
             print("    %-18s C=%r S=%r" % (k, v[0], v[1]))
     if rmerr:
         print("    remove probe errors: %s" % rmerr[0])
+    ftverdicts = {}
+    for kind in ("FMTINT", "TAG"):
+        cells = ftrows.get(kind) or {}
+        differ = [k for k, v in cells.items() if v[2] != "EQ"]
+        eq = len(cells) - len(differ)
+        ftverdicts[kind] = "differs" if differ else ("agrees" if cells else "no-cells")
+        print("helper-vs-C %-6s                : cases=%d equal=%d differ=%d  %s"
+              % (kind, len(cells), eq, len(differ), ftverdicts[kind]))
+        for k in differ:
+            print("    %-12s C=%r S=%r" % (k, cells[k][0], cells[k][1]))
+    if fterr:
+        print("    fmt_int/tag probe errors: %s" % fterr[0])
     jverdicts = {}
     cells = jrows or {}
     differ = [k for k, v in cells.items() if v[2] != "EQ"]
@@ -2461,7 +2665,7 @@ def main():
           "join=%s strfmt=%s list=%s set_route=%s "
           "push=%s round=%s result_error=%s type=%s type_route=%s "
           "unwrap_or=%s dict_has=%s "
-          "remove=%s "
+          "remove=%s fmt_int=%s tag=%s "
           "entity_dict_get=%s entity_dict_set=%s entity_route=%s entity_native=%s"
           % (args.ref, "yes" if loadable else "no", verdicts.get("STR"), verdicts.get("BOOL"),
              sverdicts.get("TRIM"), sverdicts.get("UPPER"), sverdicts.get("LOWER"),
@@ -2485,6 +2689,7 @@ def main():
              "agrees" if type_route_ok else "differs",
              udverdicts.get("UNWRAP"), udverdicts.get("DICTHAS"),
              rmverdict,
+             ftverdicts.get("FMTINT"), ftverdicts.get("TAG"),
              everdicts.get("EGET"), everdicts.get("ESET"),
              "agrees" if ent_route_ok else "differs",
              "agrees" if ent_native_ok else "differs"))
@@ -2535,6 +2740,13 @@ def main():
     print("  route rows cover the public wrapper.  Dict deletion uses the new low-level")
     print("  `dict_delete` primitive (same hash/equality as C remove's dict path); array")
     print("  shifting is script-side.  Zero/one-argument remove calls are unpinned.")
+    print("  fmt_int is pinned on ints and non-int values; it is helper-vs-C and routed")
+    print("  through both fronts.  tag_* uses a script module global `_tag_state`; the")
+    print("  matrix mirrors every C tag_register/tagged/tag_count call in the same order")
+    print("  and covers non-strings, 63-byte truncation, duplicate names, 64-tag/256-item")
+    print("  caps and extra arguments; the route covers the public calls plus a `tag`")
+    print("  statement on both fronts.  Zero-argument tagged/tag_count are unpinned:")
+    print("  C reads leftover stack state, while the helper returns []/0.")
     return 0
 
 
