@@ -177,6 +177,42 @@ WALK_CASES = [
     # second WALK row that exercises EXPECT_CLASH_ROWS.
     ("OP_EQ",          "say (1.5 + 2.5) == 4.0\nsay (1.5 + 2.5)\n",
                        ("refused", "one wasm local holds one value type")),
+    # OP_LT/OP_GT/OP_LE/OP_GE order numbers (int, bool and float) in the VM.
+    # Two intlike operands compare exactly as i64; a float operand makes the
+    # VM coerce both sides to double, so the rows include mixed int/float and
+    # bool/float pairs.  NaN is the non-IEEE corner: val_cmp returns 0, so
+    # LT/GT are false while LE/GE are true; the rows pin all four results.
+    # -0.0 and 0.0 compare equal (not less), as in the VM.
+    ("OP_LT",          "say 1 < 2\n",               "true"),
+    ("OP_LT",          "say 1.5 < 2.5\n",           "true"),
+    ("OP_LT",          "say 1 < 1.5\n",             "true"),
+    ("OP_LT",          "say true < 2\n",            "true"),
+    ("OP_LT",          "say (0.0 / 0.0) < 1.0\n",   "false"),
+    ("OP_LT",          "say -0.0 < 0.0\n",          "false"),
+    ("OP_GT",          "say 2 > 1\n",               "true"),
+    ("OP_GT",          "say 2.5 > 1.5\n",           "true"),
+    ("OP_GT",          "say 2 > 1.5\n",             "true"),
+    ("OP_GT",          "say false > 1\n",           "false"),
+    ("OP_GT",          "say (0.0 / 0.0) > 1.0\n",   "false"),
+    ("OP_GT",          "say 0.0 > -0.0\n",          "false"),
+    ("OP_LE",          "say 2 <= 2\n",              "true"),
+    ("OP_LE",          "say 1.5 <= 2.5\n",          "true"),
+    ("OP_LE",          "say 1 <= 1.5\n",            "true"),
+    ("OP_LE",          "say true <= 1\n",           "true"),
+    ("OP_LE",          "say (0.0 / 0.0) <= 1.0\n",  "true"),
+    ("OP_LE",          "say -0.0 <= 0.0\n",         "true"),
+    ("OP_LE",          "say 3 <= 2\n",              "false"),
+    ("OP_GE",          "say 2 >= 2\n",              "true"),
+    ("OP_GE",          "say 2.5 >= 1.5\n",          "true"),
+    ("OP_GE",          "say 2 >= 1.5\n",            "true"),
+    ("OP_GE",          "say false >= 0\n",          "true"),
+    ("OP_GE",          "say (0.0 / 0.0) >= 1.0\n",  "true"),
+    ("OP_GE",          "say 0.0 >= -0.0\n",         "true"),
+    ("OP_GE",          "say 1 >= 2\n",              "false"),
+    # Strings are orderable in the VM but have no kind in this MIR subset; the
+    # producer refuses before an ordering arm can be emitted.  The row records
+    # that boundary (the refusal names the subset, not the comparison).
+    ("OP_LT",          'say "a" < "b"\n',           ("refused", "outside this path's subset")),
     ("OP_ADD",         "say 1 + 2\n",               "3"),
     ("OP_SUB",         "say 10 - 4\n",              "6"),
     # The float form of the same opcode.  Without this case OP_ADD was "moved"

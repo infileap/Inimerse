@@ -2114,7 +2114,8 @@ static void mir_push_f64(MirCtx *c, double v)   { bput(c->w, W_F64_CONST); bf64(
    a later non-bool write so a following SAY cannot print a bool for the VM's
    integer or float. */
 static int op_writes_bool(int op) {
-    return op == OP_NOT || op == OP_EQ || op == OP_NEQ;
+    return op == OP_NOT || op == OP_EQ || op == OP_NEQ ||
+           op == OP_LT || op == OP_GT || op == OP_LE || op == OP_GE;
 }
 
 /* One wasm local holds one value type, and every instruction that writes a
@@ -2153,7 +2154,8 @@ static int claim_slot(MirCtx *c, int dst, int kind, int op) {
        its label back; without a per-instruction label the emitter cannot do
        that, so it refuses instead of letting a later SAY print a bool for
        what the VM calls an integer. */
-    if (c->kind[dst] == MIR_K_BOOL && op_writes_bool(c->kind_op[dst]) &&
+    if (c->kind[dst] == MIR_K_BOOL &&
+        (op_writes_bool(c->kind_op[dst]) || c->kind_op[dst] == OP_MOV) &&
         kind != MIR_K_BOOL) {
         snprintf(g_err, sizeof(g_err),
                  "wasm mir: register %d was made bool by %s, and %s "
@@ -2207,9 +2209,32 @@ static int mir_emit_one(MirCtx *c, const IrInsn *in) {
         /* A move is a write too: copying a float register into an integer slot
            is the same invalid module as a direct float store, reached by a
            longer route.  The source has to exist first -- a move from a
-           register nothing wrote used to read slot[-1]. */
+           register nothing wrote used to read slot[-1].  A move carries the
+           source's kind, and the compiler's chain comparisons copy their bool
+           result through OP_MOV; a bool moved into a register that first held
+           a float needs a fresh i64 local, the same transition OP_NOT uses. */
+        if (in->dst < 0 || in->dst >= MIR_MAX_REGS || c->slot[in->dst] < 0)
+            return 1;
         if (r2 < 0 || r2 >= MIR_MAX_REGS || c->slot[r2] < 0) return 1;
-        if (claim_slot(c, in->dst, c->kind[r2], op)) return 3;
+        {
+            int src_kind = c->kind[r2];
+            if (src_kind == MIR_K_BOOL && c->kind[in->dst] == MIR_K_FLOAT) {
+                g_kind_writes++;
+                if (c->next_extra >= c->int_total) {
+                    snprintf(g_err, sizeof(g_err),
+                             "wasm mir: OP_MOV needs a new bool local for "
+                             "register %d but none was reserved", in->dst);
+                    return 3;
+                }
+                c->slot[in->dst] = c->next_extra++;
+            } else if (claim_slot(c, in->dst, src_kind, op)) {
+                return 3;
+            }
+            if (src_kind == MIR_K_BOOL) {
+                c->kind[in->dst] = MIR_K_BOOL;
+                c->kind_op[in->dst] = OP_MOV;
+            }
+        }
         s1 = c->slot[in->dst]; s2 = c->slot[r2];
         bput(c->w, W_LOCAL_GET); bleb_u(c->w, (unsigned long)s2);
         bput(c->w, W_LOCAL_SET); bleb_u(c->w, (unsigned long)s1);
@@ -2342,6 +2367,68 @@ static int mir_emit_one(MirCtx *c, const IrInsn *in) {
         c->kind_op[dst] = op;
         return 0;
     }
+    case OP_LT: case OP_GT: case OP_LE: case OP_GE: {
+        /* The VM orders two numbers (int, bool or float) and two strings;
+           strings have no kind in this path's subset, so every operand here is
+           numeric.  Two intlike operands compare exactly as i64.  If either is
+           a float the VM coerces both through double; this emits the matching
+           f64 conversion.  NaN is the subtle part: the VM's val_cmp returns 0
+           for an unordered pair, so LT/GT are false but LE/GE are true.  LE
+           and GE are therefore lowered as !(a > b) and !(a < b), not f64.le /
+           f64.ge, whose NaN result would disagree. */
+        int dst = in->dst;
+        int fa, fb, dst_slot, sa, sb;
+        if (r2 < 0 || r2 >= MIR_MAX_REGS || r3 < 0 || r3 >= MIR_MAX_REGS ||
+            c->slot[r2] < 0 || c->slot[r3] < 0)
+            return 1;
+        if (dst < 0 || dst >= MIR_MAX_REGS || c->slot[dst] < 0) return 1;
+        fa = (c->kind[r2] == MIR_K_FLOAT);
+        fb = (c->kind[r3] == MIR_K_FLOAT);
+        sa = c->slot[r2];
+        sb = c->slot[r3];
+        if (c->kind[dst] == MIR_K_FLOAT) {
+            g_kind_writes++;
+            if (c->next_extra >= c->int_total) {
+                snprintf(g_err, sizeof(g_err),
+                         "wasm mir: %s needs a new bool local for register %d "
+                         "but none was reserved", vm_opcode_name(op), dst);
+                return 3;
+            }
+            dst_slot = c->next_extra++;
+            c->slot[dst] = dst_slot;
+        } else {
+            if (claim_slot(c, dst, MIR_K_BOOL, op)) return 3;
+            dst_slot = c->slot[dst];
+        }
+        bput(c->w, W_LOCAL_GET); bleb_u(c->w, (unsigned long)sa);
+        if (fa || fb) {
+            if (!fa) bput(c->w, W_F64_CONVERT_I64_S);
+            bput(c->w, W_LOCAL_GET); bleb_u(c->w, (unsigned long)sb);
+            if (!fb) bput(c->w, W_F64_CONVERT_I64_S);
+            if (op == OP_LT) {
+                bput(c->w, W_F64_LT);
+            } else if (op == OP_GT) {
+                bput(c->w, W_F64_GT);
+            } else if (op == OP_LE) {
+                bput(c->w, W_F64_GT);
+                bput(c->w, W_I32_EQZ);
+            } else {
+                bput(c->w, W_F64_LT);
+                bput(c->w, W_I32_EQZ);
+            }
+        } else {
+            bput(c->w, W_LOCAL_GET); bleb_u(c->w, (unsigned long)sb);
+            if (op == OP_LT) bput(c->w, W_I64_LT_S);
+            else if (op == OP_GT) bput(c->w, W_I64_GT_S);
+            else if (op == OP_LE) bput(c->w, W_I64_LE_S);
+            else bput(c->w, W_I64_GE_S);
+        }
+        bput(c->w, W_I64_EXTEND_I32_S);
+        bput(c->w, W_LOCAL_SET); bleb_u(c->w, (unsigned long)dst_slot);
+        c->kind[dst] = MIR_K_BOOL;
+        c->kind_op[dst] = op;
+        return 0;
+    }
     case OP_ADD: case OP_SUB: case OP_MUL: {
         /* The mnemonic does not decide the instruction -- the operand KINDS do.
            `say 1.5 + 2.5` dumps as LOADK_FLOAT, LOADK_FLOAT, OP_ADD and this
@@ -2460,7 +2547,7 @@ static int mir_emit_one(MirCtx *c, const IrInsn *in) {
    reads it from here instead of restating the list in its own file: two copies
    of "what can this lowering emit" is the defect this batch is about. */
 static const char *kMirCases =
-    "OP_LOADK_INT,OP_LOADK_BOOL,OP_LOADK_FLOAT,OP_LOADK_I64,OP_MOV,OP_NEG,OP_NOT,OP_EQ,OP_NEQ,OP_ADD,OP_SUB,OP_MUL,OP_DIV,OP_SAY,OP_STOP,OP_HALT";
+    "OP_LOADK_INT,OP_LOADK_BOOL,OP_LOADK_FLOAT,OP_LOADK_I64,OP_MOV,OP_NEG,OP_NOT,OP_EQ,OP_NEQ,OP_LT,OP_GT,OP_LE,OP_GE,OP_ADD,OP_SUB,OP_MUL,OP_DIV,OP_SAY,OP_STOP,OP_HALT";
 
 const char *wasm_mir_cases(void) { return kMirCases; }
 
@@ -2529,7 +2616,14 @@ int wasm_compile_mir(const IrModule *m, const char *output_path) {
             case OP_LOADK_BOOL:  c.kind[d] = MIR_K_BOOL;  break;
             case OP_NOT:         c.kind[d] = MIR_K_BOOL;  break;
             case OP_EQ: case OP_NEQ:
+            case OP_LT: case OP_GT: case OP_LE: case OP_GE:
                                  c.kind[d] = MIR_K_BOOL;  break;
+            case OP_MOV: {
+                int s = (int)ir_insn_r2(in);
+                c.kind[d] = (s >= 0 && s < MIR_MAX_REGS) ? c.kind[s]
+                                                         : MIR_K_INT;
+                break;
+            }
             case OP_DIV: {
                 int a = (int)ir_insn_r2(in);
                 int b = (int)ir_insn_r3(in);
@@ -2587,14 +2681,29 @@ int wasm_compile_mir(const IrModule *m, const char *output_path) {
            exact. */
         {
             int boolized[MIR_MAX_REGS];
+            int scan_bool[MIR_MAX_REGS];
             memset(boolized, 0, sizeof(boolized));
+            for (int r = 0; r < MIR_MAX_REGS; r++)
+                scan_bool[r] = (c.kind[r] == MIR_K_BOOL);
             for (int i = 0; i < fn->ninsns; i++) {
                 const IrInsn *in = &fn->insns[i];
                 int d = in->dst;
-                if (!op_writes_bool(in->op) || d < 0 || d >= MIR_MAX_REGS) continue;
-                if (assigned[d] && c.kind[d] == MIR_K_FLOAT && !boolized[d]) {
+                int s = (int)ir_insn_r2(in);
+                int writes_bool = op_writes_bool(in->op) ||
+                    (in->op == OP_MOV && s >= 0 && s < MIR_MAX_REGS &&
+                     scan_bool[s]);
+                if (writes_bool && d >= 0 && d < MIR_MAX_REGS &&
+                    assigned[d] && c.kind[d] == MIR_K_FLOAT && !boolized[d]) {
                     extra_int++;
                     boolized[d] = 1;
+                }
+                if (d >= 0 && d < MIR_MAX_REGS) {
+                    if (in->op == OP_MOV) {
+                        if (s >= 0 && s < MIR_MAX_REGS)
+                            scan_bool[d] = scan_bool[s];
+                    } else if (writes_bool) {
+                        scan_bool[d] = 1;
+                    }
                 }
             }
         }
