@@ -94,6 +94,14 @@ WALK_CASES = [
     ("OP_LOADK_INT",   "say 7\n",                   "7"),
     ("OP_LOADK_BOOL",  "say true\n",                "true"),
     ("OP_LOADK_FLOAT", "say 1.5\n",                 "1.5"),
+    # OP_LOADK_I64 carries one literal as two words in r2/r3.  The max int64
+    # has a negative low word, so this row also catches a lowering that sign
+    # extends a half instead of rebuilding the pair through unsigned words.
+    ("OP_LOADK_I64",   "say 9223372036854775807\n", "9223372036854775807"),
+    # A negative literal is built as a positive OP_LOADK_I64 followed by OP_NEG;
+    # that the result prints with its sign shows the pair and the i64 negate
+    # agree with the interpreter.
+    ("OP_LOADK_I64",   "say -5000000000\n",         "-5000000000"),
     # OP_MOV is drivable at top level: unary plus on a non-temporary operand
     # allocates a register and copies the operand into it (EXPR_UNARY in
     # src/compiler/compiler.c, the `else emit(OP_MOV, r, operand)` arm), so

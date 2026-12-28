@@ -2162,6 +2162,19 @@ static int mir_emit_one(MirCtx *c, const IrInsn *in) {
         mir_push_f64(c, c->m->kfloat[r2]);
         bput(c->w, W_LOCAL_SET); bleb_u(c->w, (unsigned long)c->slot[in->dst]);
         return 0;
+    case OP_LOADK_I64: {
+        /* Both halves are unsigned 32-bit parts in the VM: the low word is r2
+           and the high word is r3 even when the literal is negative, so each
+           half has to be widened through unsigned int before the sign reaches
+           the i64 local. */
+        unsigned long long bits =
+            (unsigned long long)(unsigned int)r2 |
+            ((unsigned long long)(unsigned int)r3 << 32);
+        if (claim_slot(c, in->dst, MIR_K_INT, op)) return 3;
+        mir_push_i64(c, (long long)bits);
+        bput(c->w, W_LOCAL_SET); bleb_u(c->w, (unsigned long)c->slot[in->dst]);
+        return 0;
+    }
     case OP_MOV:
         /* A move is a write too: copying a float register into an integer slot
            is the same invalid module as a direct float store, reached by a
@@ -2271,7 +2284,7 @@ static int mir_emit_one(MirCtx *c, const IrInsn *in) {
    reads it from here instead of restating the list in its own file: two copies
    of "what can this lowering emit" is the defect this batch is about. */
 static const char *kMirCases =
-    "OP_LOADK_INT,OP_LOADK_BOOL,OP_LOADK_FLOAT,OP_MOV,OP_NEG,OP_ADD,OP_SUB,OP_MUL,OP_SAY,OP_HALT";
+    "OP_LOADK_INT,OP_LOADK_BOOL,OP_LOADK_FLOAT,OP_LOADK_I64,OP_MOV,OP_NEG,OP_ADD,OP_SUB,OP_MUL,OP_SAY,OP_HALT";
 
 const char *wasm_mir_cases(void) { return kMirCases; }
 
