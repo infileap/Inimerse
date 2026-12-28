@@ -381,6 +381,56 @@ RESULT_ERROR_CASES = [
     ("dict-ok-false-value", '{"ok": false, "value": 7}'),
 ]
 
+UNWRAP_OR_CASES = [
+    ("dict-ok", '{"ok": true, "value": 7}, 9'),
+    ("dict-ok-str", '{"ok": true, "value": "x"}, 9'),
+    ("dict-ok-nil", '{"ok": true, "value": nil}, 9'),
+    ("dict-ok-missing", '{"ok": true}, 9'),
+    ("dict-false", '{"ok": false}, 9'),
+    ("dict-false-value", '{"ok": false, "value": 8}, 9'),
+    ("dict-ok-int1", '{"ok": 1, "value": 8}, 9'),
+    ("dict-ok-strtrue", '{"ok": "true", "value": 8}, 9'),
+    ("dict-missing-ok", '{"value": 8}, 9'),
+    ("nil", "nil, 9"),
+    ("int", "5, 9"),
+    ("str", '"x", 9'),
+    ("bool", "true, 9"),
+    ("array", "[1], 9"),
+    ("err-str", 'err("bad"), 9'),
+    ("ok-int", "ok(7), 9"),
+    ("nested-ok", 'ok({"ok": true, "value": 3}), 9'),
+]
+
+DICT_HAS_CASES = [
+    ("dict-a1", 'd = {"a": 1}', 'd, "a"'),
+    ("dict-b", 'd = {"a": 1}', 'd, "b"'),
+    ("non-dict", "d = 5", 'd, "a"'),
+    ("nil-dict", "d = nil", 'd, "a"'),
+    ("array-dict", "d = [1, 2]", 'd, "0"'),
+    ("missing-nil-key", 'd = {"a": 1}', "d, nil"),
+    ("nil-key", "d = {nil: 5}", "d, nil"),
+    ("int-key", 'd = {5: "v"}', "d, 5"),
+    ("int-key-float", 'd = {5: "v"}', "d, 5.0"),
+    ("float-key-int", 'd = {5.0: "v"}', "d, 5"),
+    ("large-int-key", 'd = {5000000000: "v"}', "d, 5000000000"),
+    ("large-int-float", 'd = {5000000000: "v"}', "d, 5000000000.0"),
+    ("large-float-int", 'd = {5000000000.0: "v"}', "d, 5000000000"),
+    ("intmax-float", 'd = {2147483647: "v"}', "d, 2147483647.0"),
+    ("intmin-float", 'd = {-2147483648: "v"}', "d, -2147483648.0"),
+    ("int-over-float", 'd = {2147483648: "v"}', "d, 2147483648.0"),
+    ("bool-true-int", 'd = {true: "v"}', "d, 1"),
+    ("bool-false-int0", 'd = {false: "v"}', "d, 0"),
+    ("bool-true", 'd = {true: "v"}', "d, true"),
+    ("array-same", 'a = [1]\nd = {a: "v"}', "d, a"),
+    ("array-diff", 'a = [1]\nb = [1]\nd = {a: "v"}', "d, b"),
+    ("dict-same", 'a = {"x": 1}\nd = {a: "v"}', "d, a"),
+    ("dict-diff", 'a = {"x": 1}\nb = {"x": 1}\nd = {a: "v"}', "d, b"),
+    ("func-same", 'a = () -> 1\nd = {a: "v"}', "d, a"),
+    ("func-diff", 'a = () -> 1\nb = () -> 1\nd = {a: "v"}', "d, b"),
+    ("set-same", 'a = 1, 2, 3\nd = {a: "v"}', "d, a"),
+    ("set-diff", 'a = 1, 2, 3\nb = 1, 2, 3\nd = {a: "v"}', "d, b"),
+]
+
 PUSH_CASES = [
     ("array-extend", "[1, 2]", "ca, 3", "sa, 3"),
     ("empty", "[]", "ca, 7", "sa, 7"),
@@ -946,6 +996,39 @@ say "RND5|" + str(round(12345.0, -2) == 12300)
 say "RND6|" + str(round(1.5, 2147483648.0) == 0)
 say "RND7|" + str(round(9, 2.5, 0) == 3)
 say "RND8|" + str(round("x", 2) == nil)
+say "UO1|" + str(unwrap_or(ok(7), 9) == 7)
+say "UO2|" + str(unwrap_or(err("bad"), 9) == 9)
+say "UO3|" + str(unwrap_or(5, 9) == 9)
+say "UO4|" + str(unwrap_or({"ok": true, "value": 8}, 9) == 8)
+say "UO5|" + str(unwrap_or({"ok": false, "value": 8}, 9) == 9)
+say "UO6|" + str(unwrap_or({"ok": 1, "value": 8}, 9) == 9)
+say "UO7|" + str(unwrap_or({"ok": true}, 9) == nil)
+say "UO8|" + str(unwrap_or({"ok": true, "value": nil}, 9) == nil)
+say "UO9|" + str(unwrap_or(err("x"), nil) == nil)
+say "UO10|" + str(unwrap_or(ok(1), 9, 11) == 11)
+say "UO11|" + str(unwrap_or(99, ok(7), 9) == 7)
+say "HA1|" + str(dict_has({"a": 1}, "a") == true)
+say "HA2|" + str(dict_has({"a": 1}, "b") == false)
+say "HA3|" + str(dict_has(5, "a") == false)
+say "HA4|" + str(dict_has(nil, "a") == false)
+say "HA5|" + str(dict_has({5: "v"}, 5.0) == true)
+say "HA6|" + str(dict_has({5000000000: "v"}, 5000000000.0) == false)
+say "HA7|" + str(dict_has({true: "v"}, 1) == false)
+say "HA8|" + str(dict_has({true: "v"}, true) == true)
+say "HA9|" + str(dict_has(5, {"a": 1}, "a") == true)
+say "HA10|" + str(dict_has({"a": 1}, 5, "a") == false)
+say "HA11|" + str(dict_has({"a": 1}, nil) == false)
+say "HA12|" + str(dict_has({nil: 5}, nil) == true)
+ka = [1]
+kb = [1]
+kd = {ka: "v"}
+say "HA13|" + str(dict_has(kd, ka) == true)
+say "HA14|" + str(dict_has(kd, kb) == false)
+kx = {"k": 1}
+ky = {"k": 1}
+kdx = {kx: "v"}
+say "HA15|" + str(dict_has(kdx, kx) == true)
+say "HA16|" + str(dict_has(kdx, ky) == false)
 '''
 
 ROUTE_EXPECTED = [
@@ -1000,6 +1083,13 @@ ROUTE_EXPECTED = [
     "RE1|true", "RE2|true", "RE3|true", "RE4|true", "RE5|true",
     "RND1|true", "RND2|true", "RND3|true", "RND4|true",
     "RND5|true", "RND6|true", "RND7|true", "RND8|true",
+    "UO1|true", "UO2|true", "UO3|true", "UO4|true",
+    "UO5|true", "UO6|true", "UO7|true", "UO8|true",
+    "UO9|true", "UO10|true", "UO11|true",
+    "HA1|true", "HA2|true", "HA3|true", "HA4|true",
+    "HA5|true", "HA6|true", "HA7|true", "HA8|true",
+    "HA9|true", "HA10|true", "HA11|true", "HA12|true",
+    "HA13|true", "HA14|true", "HA15|true", "HA16|true",
 ]
 
 # C-only public str/list coverage for values the selfhost target route cannot
@@ -1493,6 +1583,56 @@ def candidate_fn_matrix(push_body, round_body, result_error_body, type_body,
     return rows, rc, parse_errors(got)
 
 
+def unwrap_dict_matrix(unwrap_body, dict_body, workdir, interp):
+    """Compare unwrap_or/dict_has helpers with the C builtins."""
+    rows = {"UNWRAP": {}, "DICTHAS": {}}
+    lines = []
+    for label, args in UNWRAP_OR_CASES:
+        lines.extend([
+            "try {",
+            "    cr = unwrap_or(%s)" % args,
+            "} catch (e) {",
+            '    cr = "E:" + str(e)',
+            "}",
+            "try {",
+            "    sr = script_unwrap_or_args([%s])" % args,
+            "} catch (e) {",
+            '    sr = "E:" + str(e)',
+            "}",
+            'cs = str(cr) + ":" + cr.type',
+            'ss = str(sr) + ":" + sr.type',
+            'same = "NE"',
+            'if cs == ss { same = "EQ" }',
+            'say "UNWRAP|%s|" + cs + "|" + ss + "|" + same' % label,
+        ])
+    for label, init, args in DICT_HAS_CASES:
+        lines.extend(init.splitlines())
+        lines.extend([
+            "try {",
+            "    cr = dict_has(%s)" % args,
+            "} catch (e) {",
+            '    cr = "E:" + str(e)',
+            "}",
+            "try {",
+            "    sr = script_dict_has_args([%s])" % args,
+            "} catch (e) {",
+            '    sr = "E:" + str(e)',
+            "}",
+            'cs = str(cr) + ":" + cr.type',
+            'ss = str(sr) + ":" + sr.type',
+            'same = "NE"',
+            'if cs == ss { same = "EQ" }',
+            'say "DICTHAS|%s|" + cs + "|" + ss + "|" + same' % label,
+        ])
+    prog = unwrap_body + "\n" + dict_body + "\n" + "\n".join(lines) + "\n"
+    got, rc = run_program(interp, prog, workdir)
+    for line in got:
+        parts = line.split("|")
+        if len(parts) == 5 and parts[0] in rows:
+            rows[parts[0]][parts[1]] = (parts[2], parts[3], parts[4])
+    return rows, rc, parse_errors(got)
+
+
 def join_fn_matrix(join_body, workdir, interp):
     """Compare the script join helper with C join on the same arguments."""
     rows = {}
@@ -1867,6 +2007,20 @@ def main():
     str_impl_body = rename(str_impl_body, "dec_vts_impl", "script_vts_impl")
     list_body = rename(slice_func(eval_src, "dec_list_impl"),
                        "dec_list_impl", "script_list_impl")
+    unwrap_body = "\n".join(
+        slice_func(eval_src, n) for n in
+        ("dec_unwrap_or_impl", "dec_unwrap_or_args"))
+    unwrap_body = unwrap_body.replace("dec_", "script_")
+    dict_has_body = "\n".join(
+        slice_func(eval_src, n) for n in
+        ("dec_dict_has_impl", "dec_dict_has_args",
+         "dec_dict_key_match_impl", "dec_dict_hash_impl",
+         "dec_dict_int_hash_impl", "dec_dict_mul32_impl",
+         "dec_keys_impl", "dec_bit_and_impl", "dec_bit_xor_impl",
+         "dec_shr_impl", "dec_ord_impl", "dec_chars_impl",
+         "dec_bit32", "dec_bit_split", "dec_bit_combine",
+         "dec_bit_binary_impl"))
+    dict_has_body = dict_has_body.replace("dec_", "script_")
 
     with tempfile.TemporaryDirectory() as tmp:
         # 1) as written -- does the engine load it at all?
@@ -1916,6 +2070,10 @@ def main():
         candrows, candrc, canderr = candidate_fn_matrix(
             push_body, round_body, result_error_body, type_body,
             tmp, args.interp)
+
+        # 3b6c) unwrap_or/dict_has: helper vs C builtin, same VM
+        uwrows, uwrc, uwerr = unwrap_dict_matrix(
+            unwrap_body, dict_has_body, tmp, args.interp)
 
         # 3b7) join: helper vs C builtin, same VM
         jrows, jrc, jerr = join_fn_matrix(join_body, tmp, args.interp)
@@ -2085,6 +2243,18 @@ def main():
             print("    %-12s C=%r S=%r" % (k, cells[k][0], cells[k][1]))
     if canderr:
         print("    candidate probe errors: %s" % canderr[0])
+    udverdicts = {}
+    for kind in ("UNWRAP", "DICTHAS"):
+        cells = uwrows.get(kind) or {}
+        differ = [k for k, v in cells.items() if v[2] != "EQ"]
+        eq = len(cells) - len(differ)
+        udverdicts[kind] = "differs" if differ else ("agrees" if cells else "no-cells")
+        print("helper-vs-C %-7s             : cases=%d equal=%d differ=%d  %s"
+              % (kind, len(cells), eq, len(differ), udverdicts[kind]))
+        for k in differ:
+            print("    %-12s C=%r S=%r" % (k, cells[k][0], cells[k][1]))
+    if uwerr:
+        print("    unwrap_or/dict_has probe errors: %s" % uwerr[0])
     jverdicts = {}
     cells = jrows or {}
     differ = [k for k, v in cells.items() if v[2] != "EQ"]
@@ -2164,6 +2334,7 @@ def main():
           "sum=%s ok=%s err=%s is_ok=%s result_value=%s "
           "join=%s strfmt=%s list=%s set_route=%s "
           "push=%s round=%s result_error=%s type=%s type_route=%s "
+          "unwrap_or=%s dict_has=%s "
           "entity_dict_get=%s entity_dict_set=%s entity_route=%s entity_native=%s"
           % (args.ref, "yes" if loadable else "no", verdicts.get("STR"), verdicts.get("BOOL"),
              sverdicts.get("TRIM"), sverdicts.get("UPPER"), sverdicts.get("LOWER"),
@@ -2185,6 +2356,7 @@ def main():
              candverdicts.get("PUSH"), candverdicts.get("ROUND"),
              candverdicts.get("RESERR"), candverdicts.get("TYPE"),
              "agrees" if type_route_ok else "differs",
+             udverdicts.get("UNWRAP"), udverdicts.get("DICTHAS"),
              everdicts.get("EGET"), everdicts.get("ESET"),
              "agrees" if ent_route_ok else "differs",
              "agrees" if ent_native_ok else "differs"))
@@ -2225,6 +2397,12 @@ def main():
     print("  compares the script helper with C `.type` (set/function included) and")
     print("  TYPE_ROUTE pins the public call form on the selfhost target only.")
     print("  round NaN/inf and type set/function cases are matrix-only.")
+    print("  unwrap_or/dict_has matrix rows pin helper top-N calls vs C; route rows cover")
+    print("  public wrappers on constructible scalars/arrays/dicts.  Set-key and")
+    print("  function-key dict_has are matrix-only because the selfhost target cannot")
+    print("  construct sets or functions;")
+    print("  C dict_has never matches function keys in these probes, so the helper returns false.")
+    print("  Zero/one-argument unwrap_or/dict_has calls are unpinned.")
     return 0
 
 
