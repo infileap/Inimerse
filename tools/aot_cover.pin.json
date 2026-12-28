@@ -1,11 +1,11 @@
 {
-  "tree": "28652d1052d29437b9b3c546fe69688253b5436b",
+  "tree": "4d7caead799c250c6d934cee91d96011c99273b8",
   "covered": 29,
   "of": 67,
   "corpus": {
     "inline_cases": 86,
-    "repo_accepted": 0,
-    "repo_total": 103
+    "repo_accepted": 1,
+    "repo_total": 106
   },
   "covered_ops": [
     "OP_ADD",
