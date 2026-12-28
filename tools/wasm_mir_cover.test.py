@@ -213,6 +213,34 @@ WALK_CASES = [
     # producer refuses before an ordering arm can be emitted.  The row records
     # that boundary (the refusal names the subset, not the comparison).
     ("OP_LT",          'say "a" < "b"\n',           ("refused", "outside this path's subset")),
+    # OP_AND/OP_OR are truth-values, not operand selectors: the VM tests both
+    # operands with vm_truthy and always writes a bool.  Short-circuiting is
+    # still the compiler's JUMP_IF_FALSE/TRUE plus a bool-constant reload, so
+    # the rows drive the taken and untaken paths, int/bool/float operands,
+    # NaN (truthy) and -0.0 (falsy), and a float destination retagged to a
+    # fresh bool local.  The last two rows are the unreachable string boundary:
+    # the producer refuses at LOADK_STRING before an AND/OR arm is reached.
+    ("OP_AND",         "say 1 < 2 and 3 < 4\n",     "true"),
+    ("OP_AND",         "say 1 > 2 and 3 < 4\n",     "false"),
+    ("OP_AND",         "say 1 < 2 and 0\n",         "false"),
+    ("OP_AND",         "say true and false\n",      "false"),
+    ("OP_AND",         "say 1.5 and 2.5\n",         "true"),
+    ("OP_AND",         "say 0.0 and 1.5\n",         "false"),
+    ("OP_AND",         "say (0.0 / 0.0) and 0.0\n", "false"),
+    ("OP_AND",         "say -0.0 and 1\n",          "false"),
+    ("OP_AND",         "say 1 and 2.5\n",           "true"),
+    ("OP_AND",         "say 1 < 2 and 2 < 3 and 3 < 4\n", "true"),
+    ("OP_AND",         'say "a" and "b"\n',         ("refused", "outside this path's subset")),
+    ("OP_OR",          "say 1 > 2 or 3 < 4\n",      "true"),
+    ("OP_OR",          "say 1 < 2 or 3 > 4\n",      "true"),
+    ("OP_OR",          "say 1 > 2 or 0\n",          "false"),
+    ("OP_OR",          "say true or false\n",       "true"),
+    ("OP_OR",          "say 1.5 or 0.0\n",          "true"),
+    ("OP_OR",          "say -0.0 or 0.0\n",         "false"),
+    ("OP_OR",          "say 0.0 or (0.0 / 0.0)\n",  "true"),
+    ("OP_OR",          "say 1 or 2.5\n",            "true"),
+    ("OP_OR",          "say 1 < 2 and 2 > 3 or 3 < 4\n", "true"),
+    ("OP_OR",          'say "a" or "b"\n',          ("refused", "outside this path's subset")),
     ("OP_ADD",         "say 1 + 2\n",               "3"),
     ("OP_SUB",         "say 10 - 4\n",              "6"),
     # The float form of the same opcode.  Without this case OP_ADD was "moved"

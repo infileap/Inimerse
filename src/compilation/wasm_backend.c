@@ -2130,7 +2130,8 @@ static int mir_branch_depth(const MirCtx *c, int target) {
    integer or float. */
 static int op_writes_bool(int op) {
     return op == OP_NOT || op == OP_EQ || op == OP_NEQ ||
-           op == OP_LT || op == OP_GT || op == OP_LE || op == OP_GE;
+           op == OP_LT || op == OP_GT || op == OP_LE || op == OP_GE ||
+           op == OP_AND || op == OP_OR;
 }
 
 /* One wasm local holds one value type, and every instruction that writes a
@@ -2171,7 +2172,11 @@ static int claim_slot(MirCtx *c, int dst, int kind, int op) {
        what the VM calls an integer. */
     if (c->kind[dst] == MIR_K_BOOL &&
         (op_writes_bool(c->kind_op[dst]) || c->kind_op[dst] == OP_MOV) &&
-        kind != MIR_K_BOOL) {
+        kind != MIR_K_BOOL && op != OP_LOADK_BOOL) {
+        /* OP_LOADK_BOOL writes a bool as well: the compiler's short-circuit
+           branch reloads the same register with a bool constant after a
+           bool-result AND/OR, which is the same label rather than a write of
+           another type. */
         snprintf(g_err, sizeof(g_err),
                  "wasm mir: register %d was made bool by %s, and %s "
                  "writes %s into it; this path cannot relabel a bool register "
@@ -2327,6 +2332,63 @@ static int mir_emit_one(MirCtx *c, const IrInsn *in) {
         bput(c->w, W_LOCAL_SET); bleb_u(c->w, (unsigned long)dst_slot);
         c->kind[dst] = MIR_K_BOOL;
         c->kind_op[dst] = OP_NOT;
+        return 0;
+    }
+    case OP_AND: case OP_OR: {
+        /* The VM result is always a bool: it asks vm_truthy of both operands
+           and writes `a && b` / `a || b`.  A bool/int operand is truthy iff
+           its i64 is nonzero; a float operand is truthy iff `fval != 0.0`,
+           which f64.ne against 0.0 gives for every value, including NaN
+           (true) and -0.0 (false).  Both operands are read before the result
+           retags an aliased destination, the same transition OP_NOT uses when
+           the destination first held a float. */
+        int dst = in->dst;
+        int ka, kb, dst_slot, sa, sb;
+        if (r2 < 0 || r2 >= MIR_MAX_REGS || r3 < 0 || r3 >= MIR_MAX_REGS ||
+            c->slot[r2] < 0 || c->slot[r3] < 0)
+            return 1;
+        if (dst < 0 || dst >= MIR_MAX_REGS || c->slot[dst] < 0) return 1;
+        ka = c->kind[r2];
+        kb = c->kind[r3];
+        sa = c->slot[r2];
+        sb = c->slot[r3];
+        if (c->kind[dst] == MIR_K_FLOAT) {
+            g_kind_writes++;
+            if (c->next_extra >= c->int_total) {
+                snprintf(g_err, sizeof(g_err),
+                         "wasm mir: %s needs a new bool local for register %d "
+                         "but none was reserved", vm_opcode_name(op), dst);
+                return 3;
+            }
+            dst_slot = c->next_extra++;
+            c->slot[dst] = dst_slot;
+        } else {
+            if (claim_slot(c, dst, MIR_K_BOOL, op)) return 3;
+            dst_slot = c->slot[dst];
+        }
+        if (ka == MIR_K_FLOAT) {
+            bput(c->w, W_LOCAL_GET); bleb_u(c->w, (unsigned long)sa);
+            mir_push_f64(c, 0.0);
+            bput(c->w, W_F64_NE);
+        } else {
+            bput(c->w, W_LOCAL_GET); bleb_u(c->w, (unsigned long)sa);
+            bput(c->w, W_I64_EQZ);
+            bput(c->w, W_I32_EQZ);
+        }
+        if (kb == MIR_K_FLOAT) {
+            bput(c->w, W_LOCAL_GET); bleb_u(c->w, (unsigned long)sb);
+            mir_push_f64(c, 0.0);
+            bput(c->w, W_F64_NE);
+        } else {
+            bput(c->w, W_LOCAL_GET); bleb_u(c->w, (unsigned long)sb);
+            bput(c->w, W_I64_EQZ);
+            bput(c->w, W_I32_EQZ);
+        }
+        bput(c->w, op == OP_AND ? W_I32_AND : W_I32_OR);
+        bput(c->w, W_I64_EXTEND_I32_S);
+        bput(c->w, W_LOCAL_SET); bleb_u(c->w, (unsigned long)dst_slot);
+        c->kind[dst] = MIR_K_BOOL;
+        c->kind_op[dst] = op;
         return 0;
     }
     case OP_EQ: case OP_NEQ: {
@@ -2594,7 +2656,7 @@ static int mir_emit_one(MirCtx *c, const IrInsn *in) {
    reads it from here instead of restating the list in its own file: two copies
    of "what can this lowering emit" is the defect this batch is about. */
 static const char *kMirCases =
-    "OP_LOADK_INT,OP_LOADK_BOOL,OP_LOADK_FLOAT,OP_LOADK_I64,OP_MOV,OP_NEG,OP_NOT,OP_EQ,OP_NEQ,OP_LT,OP_GT,OP_LE,OP_GE,OP_ADD,OP_SUB,OP_MUL,OP_DIV,OP_JUMP,OP_JUMP_IF_FALSE,OP_JUMP_IF_TRUE,OP_SAY,OP_STOP,OP_HALT";
+    "OP_LOADK_INT,OP_LOADK_BOOL,OP_LOADK_FLOAT,OP_LOADK_I64,OP_MOV,OP_NEG,OP_NOT,OP_EQ,OP_NEQ,OP_LT,OP_GT,OP_LE,OP_GE,OP_AND,OP_OR,OP_ADD,OP_SUB,OP_MUL,OP_DIV,OP_JUMP,OP_JUMP_IF_FALSE,OP_JUMP_IF_TRUE,OP_SAY,OP_STOP,OP_HALT";
 
 const char *wasm_mir_cases(void) { return kMirCases; }
 
@@ -2740,6 +2802,7 @@ int wasm_compile_mir(const IrModule *m, const char *output_path) {
             case OP_NOT:         c.kind[d] = MIR_K_BOOL;  break;
             case OP_EQ: case OP_NEQ:
             case OP_LT: case OP_GT: case OP_LE: case OP_GE:
+            case OP_AND: case OP_OR:
                                  c.kind[d] = MIR_K_BOOL;  break;
             case OP_MOV: {
                 int s = (int)ir_insn_r2(in);
