@@ -560,9 +560,14 @@ def staleness_readings(build_dir: str, repo_root: str = REPO_ROOT) -> list:
         if not sources:
             out.append((rel, "no-sources-named", why))
             continue
-        present = [(s, os.path.getmtime(os.path.join(repo_root, s)))
-                   for s in sources
-                   if os.path.exists(os.path.join(repo_root, s))]
+        present = []
+        for source in sources:
+            if source.startswith("build" + os.sep):
+                source_path = os.path.join(build_dir, source[len("build" + os.sep):])
+            else:
+                source_path = os.path.join(repo_root, source)
+            if os.path.exists(source_path):
+                present.append((source, os.path.getmtime(source_path)))
         if not present:
             out.append((rel, "sources-missing",
                         why + " (none of its named sources exist)"))
