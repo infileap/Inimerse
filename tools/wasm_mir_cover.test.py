@@ -130,6 +130,23 @@ WALK_CASES = [
     # so the later integer negation reaches the same refusal instead of writing
     # an integer into a register SAY still prints through im_print_bool.
     ("OP_NEG",         "say true\nsay -(1 + 2)\n", ("refused", "OP_NEG of boolean register")),
+    # OP_NOT always writes a bool.  With an int or bool operand the value stays
+    # in the same i64 local and only the kind label changes; with a float
+    # operand the emitter needs a new i64 local for the bool because the wasm
+    # local that held the operand is f64.  These rows drive every operand kind
+    # the MIR path can build, plus the zero and NaN truthiness corners and the
+    # in-place float retag.
+    ("OP_NOT",         "say not (1 + 2)\n",         "false"),
+    ("OP_NOT",         "say not 0\n",               "true"),
+    ("OP_NOT",         "say not true\n",            "false"),
+    ("OP_NOT",         "say not (1.5 + 2.5)\n",     "false"),
+    ("OP_NOT",         "say not (0.0 + 0.0)\n",     "true"),
+    ("OP_NOT",         "say not (0.0 / 0.0)\n",     "false"),
+    ("OP_NOT",         "say not not (1.5 + 2.5)\n", "true"),
+    # A write after OP_NOT into the same VM register would have to change the
+    # label back to integer; the path has no per-instruction relabel, so it
+    # must refuse rather than let the following SAY print a bool.
+    ("OP_NOT",         "say not 1.5\nsay (1 + 2)\n", ("refused", "was made bool by OP_NOT")),
     ("OP_ADD",         "say 1 + 2\n",               "3"),
     ("OP_SUB",         "say 10 - 4\n",              "6"),
     # The float form of the same opcode.  Without this case OP_ADD was "moved"

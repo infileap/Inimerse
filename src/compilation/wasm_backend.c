@@ -134,6 +134,7 @@ static void bf64(Buf *w, double d) {
 #define W_I32_GE_U 0x4F
 #define W_I64_EQ 0x51
 #define W_I64_NE 0x52
+#define W_I64_EQZ 0x50
 #define W_I64_LT_S 0x53
 #define W_I64_GT_S 0x55   /* 53=lt_s 54=lt_u 55=gt_s 56=gt_u */
 #define W_I64_LE_S 0x57   /* 57=le_s 58=le_u 59=ge_s 60=ge_u */
@@ -2099,6 +2100,9 @@ typedef struct {
     int              n_int;                 /* i64 locals: int and bool regs */
     int              kind_op[MIR_MAX_REGS];    /* the opcode that decided it, so a
                                                 refusal can name both instructions */
+    int              next_extra;            /* next unused i64 local reserved for a
+                                               bool written into a float register */
+    int              int_total;             /* i64 locals declared, scratch included */
 } MirCtx;
 
 static void mir_push_i64(MirCtx *c, long long v) { bput(c->w, W_I64_CONST); bleb_s(c->w, v); }
@@ -2132,6 +2136,21 @@ static int claim_slot(MirCtx *c, int dst, int kind, int op) {
                  "writes %s into it; one wasm local holds one value type",
                  dst, c->kind[dst] == MIR_K_FLOAT ? "float" : "integer",
                  vm_opcode_name(c->kind_op[dst]), vm_opcode_name(op),
+                 kind == MIR_K_FLOAT ? "a float" : "an integer");
+        return 3;
+    }
+    /* OP_NOT is the only instruction allowed to retag a register to bool.  A
+       later write into that register keeps the same i64 local but would have
+       to change its label back; without a per-instruction label the emitter
+       cannot do that, so it refuses instead of letting a later SAY print a
+       bool for what the VM calls an integer. */
+    if (c->kind[dst] == MIR_K_BOOL && c->kind_op[dst] == OP_NOT &&
+        kind != MIR_K_BOOL) {
+        snprintf(g_err, sizeof(g_err),
+                 "wasm mir: register %d was made bool by OP_NOT, and %s "
+                 "writes %s into it; this path cannot relabel a bool register "
+                 "for a later instruction",
+                 dst, vm_opcode_name(op),
                  kind == MIR_K_FLOAT ? "a float" : "an integer");
         return 3;
     }
@@ -2216,6 +2235,49 @@ static int mir_emit_one(MirCtx *c, const IrInsn *in) {
             bput(c->w, W_I64_SUB);
         }
         bput(c->w, W_LOCAL_SET); bleb_u(c->w, (unsigned long)s1);
+        return 0;
+    }
+    case OP_NOT: {
+        /* The VM result is always a bool: `truth ? 0 : 1` over vm_truthy.
+           A bool lives in an i64 local here, so an int operand needs i64.eqz
+           and a float operand needs a comparison that agrees with
+           `fval != 0.0` -- including NaN (truthy) and -0.0 (false).  A
+           destination that already holds a float needs a new i64 local for
+           the bool; later reads in the same body, SAY included, then follow
+           the new slot and the BOOL kind.  Pass A reserves that local. */
+        int src = r2;
+        int dst = in->dst;
+        int src_kind, src_slot, dst_slot;
+        if (src < 0 || src >= MIR_MAX_REGS || c->slot[src] < 0) return 1;
+        if (dst < 0 || dst >= MIR_MAX_REGS || c->slot[dst] < 0) return 1;
+        src_kind = c->kind[src];
+        src_slot = c->slot[src];
+        if (c->kind[dst] == MIR_K_FLOAT) {
+            g_kind_writes++;
+            if (c->next_extra >= c->int_total) {
+                snprintf(g_err, sizeof(g_err),
+                         "wasm mir: OP_NOT needs a new bool local for register %d "
+                         "but none was reserved", dst);
+                return 3;
+            }
+            dst_slot = c->next_extra++;
+            c->slot[dst] = dst_slot;
+        } else {
+            if (claim_slot(c, dst, MIR_K_BOOL, op)) return 3;
+            dst_slot = c->slot[dst];
+        }
+        bput(c->w, W_LOCAL_GET); bleb_u(c->w, (unsigned long)src_slot);
+        if (src_kind == MIR_K_FLOAT) {
+            mir_push_f64(c, 0.0);
+            bput(c->w, W_F64_EQ);           /* i32: operand == 0.0; NaN gives 0 */
+            bput(c->w, W_I64_EXTEND_I32_S); /* i64 bool: not truthy when equal */
+        } else {
+            bput(c->w, W_I64_EQZ);          /* i64: 1 iff operand is zero */
+            bput(c->w, W_I64_EXTEND_I32_S); /* eqz gives i32; the local is i64 */
+        }
+        bput(c->w, W_LOCAL_SET); bleb_u(c->w, (unsigned long)dst_slot);
+        c->kind[dst] = MIR_K_BOOL;
+        c->kind_op[dst] = OP_NOT;
         return 0;
     }
     case OP_ADD: case OP_SUB: case OP_MUL: {
@@ -2336,7 +2398,7 @@ static int mir_emit_one(MirCtx *c, const IrInsn *in) {
    reads it from here instead of restating the list in its own file: two copies
    of "what can this lowering emit" is the defect this batch is about. */
 static const char *kMirCases =
-    "OP_LOADK_INT,OP_LOADK_BOOL,OP_LOADK_FLOAT,OP_LOADK_I64,OP_MOV,OP_NEG,OP_ADD,OP_SUB,OP_MUL,OP_DIV,OP_SAY,OP_STOP,OP_HALT";
+    "OP_LOADK_INT,OP_LOADK_BOOL,OP_LOADK_FLOAT,OP_LOADK_I64,OP_MOV,OP_NEG,OP_NOT,OP_ADD,OP_SUB,OP_MUL,OP_DIV,OP_SAY,OP_STOP,OP_HALT";
 
 const char *wasm_mir_cases(void) { return kMirCases; }
 
@@ -2380,6 +2442,7 @@ int wasm_compile_mir(const IrModule *m, const char *output_path) {
         MirCtx c;
         Buf code = {0};
         int n_int = 0, n_flt = 0;
+        int extra_int = 0;
         int assigned[MIR_MAX_REGS];
         int terminated = 0;
 
@@ -2402,6 +2465,7 @@ int wasm_compile_mir(const IrModule *m, const char *output_path) {
             switch (in->op) {
             case OP_LOADK_FLOAT: c.kind[d] = MIR_K_FLOAT; break;
             case OP_LOADK_BOOL:  c.kind[d] = MIR_K_BOOL;  break;
+            case OP_NOT:         c.kind[d] = MIR_K_BOOL;  break;
             case OP_DIV: {
                 int a = (int)ir_insn_r2(in);
                 int b = (int)ir_insn_r3(in);
@@ -2451,16 +2515,36 @@ int wasm_compile_mir(const IrModule *m, const char *output_path) {
             else
                 n_int++;
         }
+        /* OP_NOT that overwrites a register already holding a float cannot
+           store its bool into the f64 local.  Reserve one extra i64 local per
+           such register; the first OP_NOT on that register consumes it and
+           later ones reuse the bool local.  Pass B performs the same
+           transition in the same order, so the slot count is exact. */
+        {
+            int boolized[MIR_MAX_REGS];
+            memset(boolized, 0, sizeof(boolized));
+            for (int i = 0; i < fn->ninsns; i++) {
+                const IrInsn *in = &fn->insns[i];
+                int d = in->dst;
+                if (in->op != OP_NOT || d < 0 || d >= MIR_MAX_REGS) continue;
+                if (assigned[d] && c.kind[d] == MIR_K_FLOAT && !boolized[d]) {
+                    extra_int++;
+                    boolized[d] = 1;
+                }
+            }
+        }
         /* Resolve: i64 group starts at local 1 (local 0 is the i64 scratch this
            module's ABI already declares), the f64 group after it. */
         {
-            int ii = 1, ff = 1 + n_int;
+            int ii = 1, ff = 1 + n_int + extra_int;
             for (int r = 0; r < MIR_MAX_REGS; r++) {
                 if (!assigned[r]) { c.slot[r] = -1; continue; }
                 if (c.kind[r] == MIR_K_FLOAT) c.slot[r] = ff++;
                 else                          c.slot[r] = ii++;
             }
             c.n_int = n_int;
+            c.next_extra = 1 + n_int;
+            c.int_total = 1 + n_int + extra_int;
         }
 
         /* Pass B: emit. */
@@ -2493,12 +2577,12 @@ int wasm_compile_mir(const IrModule *m, const char *output_path) {
                declares k + 1 i64 locals: slots run 1..k.  Declaring exactly k
                leaves the last slot one past the window (the decoder refused it
                as "invalid local index"). */
-            int ngroups = (n_int + 1 > 0) + (n_flt > 0);
+            int ngroups = (n_int + extra_int + 1 > 0) + (n_flt > 0);
             bleb_u(&b, (unsigned long)ngroups);
-            /* Declaration order IS the local index order: i64 locals 0..n_int,
-               then f64 locals n_int+1.. -- which is exactly how the slot
-               resolver numbered them. */
-            bleb_u(&b, (unsigned long)(n_int + 1)); bput(&b, 0x7E);
+            /* Declaration order IS the local index order: i64 locals
+               0..n_int+extra_int, then f64 locals n_int+extra_int+1.. --
+               which is exactly how the slot resolver numbered them. */
+            bleb_u(&b, (unsigned long)(n_int + extra_int + 1)); bput(&b, 0x7E);
             if (n_flt > 0) { bleb_u(&b, (unsigned long)n_flt); bput(&b, 0x7C); }
             for (size_t k = 0; k < code.n; k++) bput(&b, code.b[k]);
             bleb_u(&bodies, (unsigned long)b.n);
