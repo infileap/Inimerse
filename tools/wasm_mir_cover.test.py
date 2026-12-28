@@ -109,6 +109,19 @@ WALK_CASES = [
     # driver gap.  It was not impossible: I had not read the emission site that
     # runs at top level.
     ("OP_MOV",         "say +5\n",                 "5"),
+    # OP_NEG: the parenthesised binop is not folded, so the dump really carries
+    # LOADK_INT(1), LOADK_INT(2), ADD, NEG -- the operand is a temporary
+    # register and the emitter has to choose f64.neg or 0 - i64 from its kind.
+    ("OP_NEG",         "say -(1 + 2)\n",           "-3"),
+    ("OP_NEG",         "say -(1.5 + 2.5)\n",       "-4"),
+    # A boolean operand is where the VM's "negate an integer" and this path's
+    # bool-typed register disagree; the emitter refuses it by name instead of
+    # emitting a module whose SAY would keep printing a bool.
+    ("OP_NEG",         "say -true\n",              ("refused", "OP_NEG of boolean register")),
+    # Register reuse: the earlier LOADK_BOOL labels the shared temporary bool,
+    # so the later integer negation reaches the same refusal instead of writing
+    # an integer into a register SAY still prints through im_print_bool.
+    ("OP_NEG",         "say true\nsay -(1 + 2)\n", ("refused", "OP_NEG of boolean register")),
     ("OP_ADD",         "say 1 + 2\n",               "3"),
     ("OP_SUB",         "say 10 - 4\n",              "6"),
     # The float form of the same opcode.  Without this case OP_ADD was "moved"

@@ -2173,6 +2173,38 @@ static int mir_emit_one(MirCtx *c, const IrInsn *in) {
         bput(c->w, W_LOCAL_GET); bleb_u(c->w, (unsigned long)s2);
         bput(c->w, W_LOCAL_SET); bleb_u(c->w, (unsigned long)s1);
         return 0;
+    case OP_NEG: {
+        /* The operand keeps its kind: float negates with f64.neg, an integer
+           is 0 - operand.  A boolean operand is refused because the result is
+           an integer in the VM while its register here is still the bool
+           register SAY reads.  Register reuse reaches the same refusal: a
+           shared temporary first written by LOADK_BOOL stays labelled bool,
+           so a later integer negation names the register rather than emitting
+           a module whose SAY would print the wrong type. */
+        int src_kind;
+        if (r2 < 0 || r2 >= MIR_MAX_REGS || c->slot[r2] < 0) return 1;
+        src_kind = c->kind[r2];
+        if (src_kind == MIR_K_BOOL) {
+            snprintf(g_err, sizeof(g_err),
+                     "wasm mir: OP_NEG of boolean register %d is refused: the VM "
+                     "negates it to an integer, but this path keeps the register "
+                     "bool, so SAY would print a bool instead of the VM's number",
+                     r2);
+            return 3;
+        }
+        if (claim_slot(c, in->dst, src_kind, op)) return 3;
+        s1 = c->slot[in->dst];
+        if (src_kind == MIR_K_FLOAT) {
+            bput(c->w, W_LOCAL_GET); bleb_u(c->w, (unsigned long)c->slot[r2]);
+            bput(c->w, W_F64_NEG);
+        } else {
+            mir_push_i64(c, 0);
+            bput(c->w, W_LOCAL_GET); bleb_u(c->w, (unsigned long)c->slot[r2]);
+            bput(c->w, W_I64_SUB);
+        }
+        bput(c->w, W_LOCAL_SET); bleb_u(c->w, (unsigned long)s1);
+        return 0;
+    }
     case OP_ADD: case OP_SUB: case OP_MUL: {
         /* The mnemonic does not decide the instruction -- the operand KINDS do.
            `say 1.5 + 2.5` dumps as LOADK_FLOAT, LOADK_FLOAT, OP_ADD and this
@@ -2239,7 +2271,7 @@ static int mir_emit_one(MirCtx *c, const IrInsn *in) {
    reads it from here instead of restating the list in its own file: two copies
    of "what can this lowering emit" is the defect this batch is about. */
 static const char *kMirCases =
-    "OP_LOADK_INT,OP_LOADK_BOOL,OP_LOADK_FLOAT,OP_MOV,OP_ADD,OP_SUB,OP_MUL,OP_SAY,OP_HALT";
+    "OP_LOADK_INT,OP_LOADK_BOOL,OP_LOADK_FLOAT,OP_MOV,OP_NEG,OP_ADD,OP_SUB,OP_MUL,OP_SAY,OP_HALT";
 
 const char *wasm_mir_cases(void) { return kMirCases; }
 
