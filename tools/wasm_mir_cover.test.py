@@ -156,6 +156,21 @@ WALK_CASES = [
     ("OP_ADD",         "say 1 + 2\nsay 1.5 + 2.5\n",
                        ("refused", "was made integer by OP_LOADK_INT")),
     ("OP_MUL",         "say 3 * 5\n",               "15"),
+    # OP_DIV is lowered only in its double/double form.  Both float operands
+    # make the VM take the plain double division path, including a zero
+    # divisor (1.0 / 0.0 prints inf rather than throwing); the two FLOAT
+    # registers are also the only shape whose result kind is fixed.
+    ("OP_DIV",         "say 1.5 / 2.5\n",           "0.6"),
+    ("OP_DIV",         "say 1.0 / 0.0\n",           "inf"),
+    # An int/int division has a data-dependent result kind: 4 / 2 is the
+    # integer 2 while 6 / 4 is the float 1.5, and a zero divisor throws
+    # division_by_zero.  The emitter refuses both forms by name instead of
+    # choosing one local type; the driver pins each refusal.
+    ("OP_DIV",         "say 4 / 2\n",               ("refused", "OP_DIV of two non-float operands")),
+    ("OP_DIV",         "say 6 / 4\n",               ("refused", "OP_DIV of two non-float operands")),
+    # A mixed pair would need an int->double conversion the MIR path does not
+    # perform, so it is refused rather than emitted as the wrong instruction.
+    ("OP_DIV",         "say 1.5 / 2\n",             ("refused", "OP_DIV mixes a float operand")),
     ("OP_SAY",         "say 1\n",                   "1"),
     # OP_STOP ends the running thread in the interpreter; this path lowers one
     # straight-line main function and exports it as the program entry, so the

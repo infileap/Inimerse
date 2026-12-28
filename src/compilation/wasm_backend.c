@@ -2249,6 +2249,47 @@ static int mir_emit_one(MirCtx *c, const IrInsn *in) {
         bput(c->w, W_LOCAL_SET); bleb_u(c->w, (unsigned long)s1);
         return 0;
     }
+    case OP_DIV: {
+        /* Only the double/double form is lowered here.  With two float
+           operands the VM divides the two doubles directly, never throws on
+           a zero divisor (1.0 / 0.0 is inf), and always writes a float.  An
+           int/int division is a data-dependent kind: 4 / 2 is the integer 2
+           while 6 / 4 is the float 1.5, and a zero divisor throws
+           division_by_zero; one wasm local cannot hold both result kinds.
+           Mixed operands need a conversion this path does not perform. */
+        if (r2 < 0 || r2 >= MIR_MAX_REGS || r3 < 0 || r3 >= MIR_MAX_REGS ||
+            c->slot[r2] < 0 || c->slot[r3] < 0)
+            return 1;
+        {
+            int fa = (c->kind[r2] == MIR_K_FLOAT);
+            int fb = (c->kind[r3] == MIR_K_FLOAT);
+            if (!(fa && fb)) {
+                if (fa != fb) {
+                    snprintf(g_err, sizeof(g_err),
+                             "wasm mir: OP_DIV mixes a float operand (register %d) "
+                             "with a non-float one (register %d); this path only "
+                             "lowers the double/double case",
+                             fa ? r2 : r3, fa ? r3 : r2);
+                } else {
+                    snprintf(g_err, sizeof(g_err),
+                             "wasm mir: OP_DIV of two non-float operands (registers "
+                             "%d and %d) is refused: the VM returns an integer only "
+                             "when the quotient is exact and a float otherwise, and "
+                             "throws division_by_zero on a zero divisor; one wasm "
+                             "local cannot hold both result kinds",
+                             r2, r3);
+                }
+                return 3;
+            }
+            if (claim_slot(c, in->dst, MIR_K_FLOAT, op)) return 3;
+            s1 = c->slot[in->dst];
+            bput(c->w, W_LOCAL_GET); bleb_u(c->w, (unsigned long)c->slot[r2]);
+            bput(c->w, W_LOCAL_GET); bleb_u(c->w, (unsigned long)c->slot[r3]);
+            bput(c->w, W_F64_DIV);
+            bput(c->w, W_LOCAL_SET); bleb_u(c->w, (unsigned long)s1);
+            return 0;
+        }
+    }
     case OP_SAY: {
         /* SAY carries its operand in r1 -- the dump shows r1=1, r2=0 -- so the
            register is dst and not a source.  The printer follows that register's
@@ -2295,7 +2336,7 @@ static int mir_emit_one(MirCtx *c, const IrInsn *in) {
    reads it from here instead of restating the list in its own file: two copies
    of "what can this lowering emit" is the defect this batch is about. */
 static const char *kMirCases =
-    "OP_LOADK_INT,OP_LOADK_BOOL,OP_LOADK_FLOAT,OP_LOADK_I64,OP_MOV,OP_NEG,OP_ADD,OP_SUB,OP_MUL,OP_SAY,OP_STOP,OP_HALT";
+    "OP_LOADK_INT,OP_LOADK_BOOL,OP_LOADK_FLOAT,OP_LOADK_I64,OP_MOV,OP_NEG,OP_ADD,OP_SUB,OP_MUL,OP_DIV,OP_SAY,OP_STOP,OP_HALT";
 
 const char *wasm_mir_cases(void) { return kMirCases; }
 
@@ -2361,6 +2402,16 @@ int wasm_compile_mir(const IrModule *m, const char *output_path) {
             switch (in->op) {
             case OP_LOADK_FLOAT: c.kind[d] = MIR_K_FLOAT; break;
             case OP_LOADK_BOOL:  c.kind[d] = MIR_K_BOOL;  break;
+            case OP_DIV: {
+                int a = (int)ir_insn_r2(in);
+                int b = (int)ir_insn_r3(in);
+                int both_float = a >= 0 && a < MIR_MAX_REGS &&
+                                 b >= 0 && b < MIR_MAX_REGS &&
+                                 c.kind[a] == MIR_K_FLOAT &&
+                                 c.kind[b] == MIR_K_FLOAT;
+                c.kind[d] = both_float ? MIR_K_FLOAT : MIR_K_INT; /* refused forms never emit */
+                break;
+            }
             default:             c.kind[d] = MIR_K_INT;   break;
             }
             /* Cross-check, never precedence: if the builder labelled this
