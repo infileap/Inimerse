@@ -37,6 +37,7 @@ BANNER_PREFIXES = ("[mod", "[infiverse", "[verse_dist")
 # except names in EXPECT_FAIL, which must fail on both fronts with that text.
 PROBES = [
     ("int-arithmetic", 'say "MARK=" + str(2 + 3 * 4 - 1)\n', None),
+    ("modulo-arithmetic", 'say "MARK=" + str(5 % 2) + "," + str(-7 % 3) + "," + str(7 % -3) + "," + str(42 % 5)\n', None),
     ("string-concat", 'a = "x"\nb = "y"\nsay "MARK=" + a + b + str(len(a + b))\n', None),
     ("array-literal", 'xs = [1, 2, 3]\nsay "MARK=" + str(xs[1]) + "," + str(len(xs))\n', None),
     ("dict-literal", 'd = {"k": 7}\nsay "MARK=" + str(d["k"])\n', None),

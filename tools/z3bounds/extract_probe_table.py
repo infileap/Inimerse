@@ -31,7 +31,7 @@ COMPILER_REL = os.path.join("selfhost", "compiler.im")
 
 # The baseline is a PINNED READING taken on the tree named in the page that
 # quotes it, not a value re-derived here.  A mismatch exits 1 and says so.
-BASELINE = {"total": 91, "same": 88, "differ": 3}
+BASELINE = {"total": 92, "same": 89, "differ": 3}
 
 # A non-same case must carry a why.  The current baseline has three
 # expected-differ cases (all pinned above); a new difference is printed as

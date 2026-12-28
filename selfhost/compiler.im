@@ -410,7 +410,7 @@ func compile_expr(ctx, e) {
         if op == "+" { emit(ctx, OP_ADD, r, l, rv) }
         elif op == "-" { emit(ctx, OP_SUB, r, l, rv) }
         elif op == "*" { emit(ctx, OP_MUL, r, l, rv) }
-        elif op == "/" { emit(ctx, OP_DIV, r, l, rv) }
+        elif op == "/" { emit(ctx, OP_DIV, r, l, rv) } elif op == "%" { emit(ctx, 50, r, l, rv) }
         elif op == "==" { emit(ctx, OP_EQ, r, l, rv) }
         elif op == "!=" { emit(ctx, OP_NEQ, r, l, rv) }
         elif op == "<" { emit(ctx, OP_LT, r, l, rv) }

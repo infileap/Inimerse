@@ -157,3 +157,22 @@ python3 tools/z3bounds/extract_probe_table.py --bin "$PWD/build/inimerse" --root
 `tools/z3bounds/extract_probe_table.py` 的 `BASELINE` 从 `80/77/3` 更新为 `91/88/3`；三个 expected-differ 不变（`WHY` 未改）。自举定点：stage1 / stage1-rerun / stage2 / image-text 文本 `5aaadebbbce968a3f57fe714ffb942e536f6eafcab28ec7f55cfe009ba1b6d6d`（15,541 行 / 269,152 B），INIMBC 镜像 `4da167d797b87cd7d143605df68e813f22fef3fa531696dfd2330b8503508200`（6,576 行 / 234,207 B）；C 前端生成的 INIMBC 镜像在 probe 输出目录下实测 232,230 B（输出目录相关，不作固定基线）；outlet `gen1-vs-gen2 same` 同 hash。
 
 边界：record 持久化的 C/selfhost 不对称已修复（嵌套 `vm_exec` 同时隔离/恢复 `record_meta`、`record_names`；矩阵打印 `record-persistence: C={"hp":10} SH={"hp":10} status=matched`，并有 `tools/vm_record_persist.test.py` 回归）；`record default store` 在 VM 中无读取者，探针只验其语法与后续显式标签；标签值按 C 的字符串表编码（未知/非字面量值编码为 0）。
+
+## 13. 后续读数：自举 `%` 降级（2026-12-28）
+
+自举编译器 `selfhost/compiler.im` 的二元运算降级此前没有 `%` 分支：`%` 是自举解析器接受的乘性运算符（`selfhost/parser.im:132`），C 前端在此处发 `OP_MOD`（`src/compiler/compiler.c:927`），自举则直接返回未写入的寄存器。分支 `ir/selfhost-modulo`（基于 `38260786`）在 `selfhost/compiler.im:413` 的 `/` 分支同一行补发 `OP_MOD`（`src/compiler/bytecode.h` 中值为 50）；补丁写在同一行是为了不移动既有文档行号引用。 [obs: 38260786]
+
+```
+python3 tools/dec_construct_matrix.py --bin "$PWD/build/inimerse"
+→ dec-constructs: probes=92 same=89 differ=0 c-fails=0 sh-fails=0 expected-differ=3
+```
+
+```
+python3 tools/z3bounds/extract_probe_table.py --bin "$PWD/build/inimerse" --root .
+→ VERDICTS|same=89|differ=3|c-fails=0|sh-fails=0|skip=0
+→ EXPECT|total=92|same=89|differ=3|status=match|source=pinned-baseline
+```
+
+其中 `CASES` 行原文：`→ CASES|total=92|same=89|differ=3|from_source=tools/dec_construct_matrix.py:38` [obs: 38260786]
+
+`tools/z3bounds/extract_probe_table.py` 的 `BASELINE` 从 `91/88/3` 更新为 `92/89/3`；新增探针 `modulo-arithmetic` 断言 `5 % 2`、`-7 % 3`、`7 % -3`、`42 % 5` 在 C 与自举路由下逐字一致（`MARK=1,-1,1,2`）；三个 expected-differ 不变（`WHY` 未改）。自举定点（`tools/dec_selfcompile_probe.py --bin ./build/inimerse`）：stage1 / stage1-rerun / stage2 / image-text 文本 `0c2fad1ae3446aa767c22f49c7487627c9262b2df4e33850b7bdff2c05843dec`（15,552 行 / 269,341 B），INIMBC 镜像 `5034c9234d6eb74df2ef55cc3390c0552c93616c06748a5b5c733b68762d87c0`（6,579 行 / 234,373 B）；C 前端生成的 INIMBC 镜像 232,435 B（输出目录相关，不作固定基线）；`image1 == image2`。
