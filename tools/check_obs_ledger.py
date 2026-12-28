@@ -250,17 +250,13 @@ def self_test():
     # self-test that reddens on every legitimate edit to that data.
     #
     # So these now assert the SHAPE the parser owes: at least the six original
-    # readings, the first one at its tree, a well-formed last entry (it may be
-    # pinned to a tree rather than "here" when a reading is recorded on an
-    # older tree), and every entry well-formed.  The VALUES are checked by
-    # `check_obs_ledger.py` against the tree (that is `audit`), which is where
-    # a wrong number belongs.
+    # readings, the first one at its tree, a HEAD entry last, and every entry
+    # well-formed.  The VALUES are checked by `check_obs_ledger.py` against the
+    # tree (that is `audit`), which is where a wrong number belongs.
     expect("the real ledger parses to at least six readings", len(entries) >= 6, True)
     expect("the first reading is at a tree, not at HEAD",
            entries[0][2] == "at" and len(entries[0][1]) >= 7, True)
-    expect("the last reading names a tree or HEAD",
-           entries[-1][2] in ("at", "here") and (entries[-1][1] == "HEAD" or len(entries[-1][1]) >= 7),
-           True)
+    expect("the last reading is the here entry", entries[-1][1:], ("HEAD", "here"))
     expect("every entry is a positive count with a tree named",
            all(n > 0 and (t == "HEAD" or len(t) >= 7) for n, t, _k in entries), True)
 
