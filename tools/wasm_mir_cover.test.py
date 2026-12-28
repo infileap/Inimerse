@@ -85,7 +85,7 @@ REFUSED_RC = 2
 # and the reading stays green.  A literal turns "the boundary stopped being
 # measured" into a red word, and adding a second clash row reddens until this
 # number is updated with it.
-EXPECT_CLASH_ROWS = 1
+EXPECT_CLASH_ROWS = 2
 CONFLICT_RE = re.compile(r"^IR-WASM-MIR-KIND-CONFLICT[|]writes=(\d+)[|]conflicts=(\d+)[|]type-checks=(\d+)[|]type-conflicts=(\d+)[|]")
 
 # One program per claimed opcode.  Each computes something the interpreter also
@@ -147,6 +147,36 @@ WALK_CASES = [
     # label back to integer; the path has no per-instruction relabel, so it
     # must refuse rather than let the following SAY print a bool.
     ("OP_NOT",         "say not 1.5\nsay (1 + 2)\n", ("refused", "was made bool by OP_NOT")),
+    # OP_EQ/OP_NEQ always write a bool.  Same-kind int/bool pairs compare
+    # exactly as i64; same-kind float pairs use f64.eq/f64.ne, with NaN
+    # unequal to everything and -0.0 equal to 0.0.  A mixed pair is refused
+    # because the VM coerces both sides to double and this path does not.
+    # The parenthesised expressions are not folded, so the dump really carries
+    # the arithmetic plus OP_EQ/OP_NEQ and, for a float temporary on the left,
+    # the bool retag that needs a fresh i64 local.
+    ("OP_EQ",          "say 1 == 2\n",              "false"),
+    ("OP_EQ",          "say 1.5 == 1.5\n",          "true"),
+    ("OP_EQ",          "say true == false\n",       "false"),
+    ("OP_EQ",          "say (1.5 + 2.5) == 4.0\n",  "true"),
+    ("OP_EQ",          "say (0.0 / 0.0) == (0.0 / 0.0)\n", "false"),
+    ("OP_EQ",          "say -0.0 == 0.0\n",         "true"),
+    ("OP_EQ",          "say 1 == 1.5\n",            ("refused", "OP_EQ mixes a float operand")),
+    ("OP_NEQ",         "say 1 != 2\n",              "true"),
+    ("OP_NEQ",         "say true != false\n",       "true"),
+    ("OP_NEQ",         "say (1.5 + 2.5) != 4.0\n",  "false"),
+    ("OP_NEQ",         "say (0.0 / 0.0) != (0.0 / 0.0)\n", "true"),
+    ("OP_NEQ",         "say -0.0 != 0.0\n",         "false"),
+    ("OP_NEQ",         "say 1 != 1.5\n",            ("refused", "OP_NEQ mixes a float operand")),
+    # A comparison whose left temporary was a float retags the register to
+    # bool; a later integer write into the same VM register would have to
+    # change the label back, so the emitter refuses and names OP_EQ.
+    ("OP_EQ",          "say (1.5 + 2.5) == 4.0\nsay (1 + 2)\n",
+                       ("refused", "was made bool by OP_EQ")),
+    # A later FLOAT write into the same bool-marked VM register is also
+    # refused, here by claim_slot's value-type clash check.  This is the
+    # second WALK row that exercises EXPECT_CLASH_ROWS.
+    ("OP_EQ",          "say (1.5 + 2.5) == 4.0\nsay (1.5 + 2.5)\n",
+                       ("refused", "one wasm local holds one value type")),
     ("OP_ADD",         "say 1 + 2\n",               "3"),
     ("OP_SUB",         "say 10 - 4\n",              "6"),
     # The float form of the same opcode.  Without this case OP_ADD was "moved"
@@ -1664,8 +1694,9 @@ def self_check():
                "kind_agree, type_agree, line_agree = kind_agreement(kind_runs, clash_rows)",
                'kind_agree, type_agree, line_agree = ("yes", "yes", "yes")'))), 1)
     expect("a clean run with an unexercised label arm does not stamp the line yes",
-           kind_agreement([("OP_A row 1", 1, (4, 1, 0, 0))],
-                          ["OP_A row 2"])[2], "n/a")
+           kind_agreement([("OP_A row 1", 1, (4, 1, 0, 0)),
+                           ("OP_A row 2", 1, (4, 1, 0, 0))],
+                          ["OP_A row 2", "OP_A row 3"])[2], "n/a")
     # ...and her second point: `failed` is a count with no meaning until every
     # rejection names a reason.  A fixture the front end is meant to refuse and
     # a valid program that stopped parsing are the same number on that line.

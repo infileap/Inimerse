@@ -140,6 +140,7 @@ static void bf64(Buf *w, double d) {
 #define W_I64_LE_S 0x57   /* 57=le_s 58=le_u 59=ge_s 60=ge_u */
 #define W_I64_GE_S 0x59
 #define W_F64_EQ 0x61
+#define W_F64_NE 0x62
 #define W_F64_LT 0x63
 #define W_F64_GT 0x64
 #define W_F64_LE 0x65
@@ -2108,6 +2109,14 @@ typedef struct {
 static void mir_push_i64(MirCtx *c, long long v) { bput(c->w, W_I64_CONST); bleb_s(c->w, v); }
 static void mir_push_f64(MirCtx *c, double v)   { bput(c->w, W_F64_CONST); bf64(c->w, v); }
 
+/* The instructions whose VM result is always a bool.  They may retag a
+   register that first held a float to a fresh bool local; claim_slot refuses
+   a later non-bool write so a following SAY cannot print a bool for the VM's
+   integer or float. */
+static int op_writes_bool(int op) {
+    return op == OP_NOT || op == OP_EQ || op == OP_NEQ;
+}
+
 /* One wasm local holds one value type, and every instruction that writes a
    register makes a claim about that type before it emits the store.  The store
    itself proves nothing: it keeps whatever the previous instruction pushed, so
@@ -2134,23 +2143,23 @@ static int claim_slot(MirCtx *c, int dst, int kind, int op) {
         snprintf(g_err, sizeof(g_err),
                  "wasm mir: register %d was made %s by %s, and %s "
                  "writes %s into it; one wasm local holds one value type",
-                 dst, c->kind[dst] == MIR_K_FLOAT ? "float" : "integer",
+                 dst, c->kind[dst] == MIR_K_FLOAT ? "float" : (c->kind[dst] == MIR_K_BOOL ? "bool" : "integer"),
                  vm_opcode_name(c->kind_op[dst]), vm_opcode_name(op),
-                 kind == MIR_K_FLOAT ? "a float" : "an integer");
+                 kind == MIR_K_FLOAT ? "a float" : (kind == MIR_K_BOOL ? "a bool" : "an integer"));
         return 3;
     }
-    /* OP_NOT is the only instruction allowed to retag a register to bool.  A
-       later write into that register keeps the same i64 local but would have
-       to change its label back; without a per-instruction label the emitter
-       cannot do that, so it refuses instead of letting a later SAY print a
-       bool for what the VM calls an integer. */
-    if (c->kind[dst] == MIR_K_BOOL && c->kind_op[dst] == OP_NOT &&
+    /* A bool-result instruction may retag a register to bool.  A later write
+       into that register keeps the same i64 local but would have to change
+       its label back; without a per-instruction label the emitter cannot do
+       that, so it refuses instead of letting a later SAY print a bool for
+       what the VM calls an integer. */
+    if (c->kind[dst] == MIR_K_BOOL && op_writes_bool(c->kind_op[dst]) &&
         kind != MIR_K_BOOL) {
         snprintf(g_err, sizeof(g_err),
-                 "wasm mir: register %d was made bool by OP_NOT, and %s "
+                 "wasm mir: register %d was made bool by %s, and %s "
                  "writes %s into it; this path cannot relabel a bool register "
                  "for a later instruction",
-                 dst, vm_opcode_name(op),
+                 dst, vm_opcode_name(c->kind_op[dst]), vm_opcode_name(op),
                  kind == MIR_K_FLOAT ? "a float" : "an integer");
         return 3;
     }
@@ -2280,6 +2289,59 @@ static int mir_emit_one(MirCtx *c, const IrInsn *in) {
         c->kind_op[dst] = OP_NOT;
         return 0;
     }
+    case OP_EQ: case OP_NEQ: {
+        /* The VM always writes a bool.  Two non-float operands (INT or BOOL)
+           compare exactly as i64: val_eq compares equal types directly and
+           coerces a bool to 0/1, which i64 equality matches.  Two floats use
+           f64.eq/f64.ne, so NaN is unequal and -0.0 equals 0.0.  A mixed
+           float/non-float pair is refused: val_eq coerces both to double,
+           which this path does not perform.  A destination that already
+           holds a float is retagged to a fresh i64 local, the same transition
+           OP_NOT uses for its bool result. */
+        int dst = in->dst;
+        int fa, fb, dst_slot, sa, sb;
+        if (r2 < 0 || r2 >= MIR_MAX_REGS || r3 < 0 || r3 >= MIR_MAX_REGS ||
+            c->slot[r2] < 0 || c->slot[r3] < 0)
+            return 1;
+        if (dst < 0 || dst >= MIR_MAX_REGS || c->slot[dst] < 0) return 1;
+        fa = (c->kind[r2] == MIR_K_FLOAT);
+        fb = (c->kind[r3] == MIR_K_FLOAT);
+        if (fa != fb) {
+            snprintf(g_err, sizeof(g_err),
+                     "wasm mir: %s mixes a float operand (register %d) with a "
+                     "non-float one (register %d); this path compares only "
+                     "same-kind pairs",
+                     vm_opcode_name(op), fa ? r2 : r3, fa ? r3 : r2);
+            return 3;
+        }
+        sa = c->slot[r2];
+        sb = c->slot[r3];
+        if (c->kind[dst] == MIR_K_FLOAT) {
+            g_kind_writes++;
+            if (c->next_extra >= c->int_total) {
+                snprintf(g_err, sizeof(g_err),
+                         "wasm mir: %s needs a new bool local for register %d "
+                         "but none was reserved", vm_opcode_name(op), dst);
+                return 3;
+            }
+            dst_slot = c->next_extra++;
+            c->slot[dst] = dst_slot;
+        } else {
+            if (claim_slot(c, dst, MIR_K_BOOL, op)) return 3;
+            dst_slot = c->slot[dst];
+        }
+        bput(c->w, W_LOCAL_GET); bleb_u(c->w, (unsigned long)sa);
+        bput(c->w, W_LOCAL_GET); bleb_u(c->w, (unsigned long)sb);
+        if (fa)
+            bput(c->w, op == OP_EQ ? W_F64_EQ : W_F64_NE);
+        else
+            bput(c->w, op == OP_EQ ? W_I64_EQ : W_I64_NE);
+        bput(c->w, W_I64_EXTEND_I32_S);
+        bput(c->w, W_LOCAL_SET); bleb_u(c->w, (unsigned long)dst_slot);
+        c->kind[dst] = MIR_K_BOOL;
+        c->kind_op[dst] = op;
+        return 0;
+    }
     case OP_ADD: case OP_SUB: case OP_MUL: {
         /* The mnemonic does not decide the instruction -- the operand KINDS do.
            `say 1.5 + 2.5` dumps as LOADK_FLOAT, LOADK_FLOAT, OP_ADD and this
@@ -2398,7 +2460,7 @@ static int mir_emit_one(MirCtx *c, const IrInsn *in) {
    reads it from here instead of restating the list in its own file: two copies
    of "what can this lowering emit" is the defect this batch is about. */
 static const char *kMirCases =
-    "OP_LOADK_INT,OP_LOADK_BOOL,OP_LOADK_FLOAT,OP_LOADK_I64,OP_MOV,OP_NEG,OP_NOT,OP_ADD,OP_SUB,OP_MUL,OP_DIV,OP_SAY,OP_STOP,OP_HALT";
+    "OP_LOADK_INT,OP_LOADK_BOOL,OP_LOADK_FLOAT,OP_LOADK_I64,OP_MOV,OP_NEG,OP_NOT,OP_EQ,OP_NEQ,OP_ADD,OP_SUB,OP_MUL,OP_DIV,OP_SAY,OP_STOP,OP_HALT";
 
 const char *wasm_mir_cases(void) { return kMirCases; }
 
@@ -2466,6 +2528,8 @@ int wasm_compile_mir(const IrModule *m, const char *output_path) {
             case OP_LOADK_FLOAT: c.kind[d] = MIR_K_FLOAT; break;
             case OP_LOADK_BOOL:  c.kind[d] = MIR_K_BOOL;  break;
             case OP_NOT:         c.kind[d] = MIR_K_BOOL;  break;
+            case OP_EQ: case OP_NEQ:
+                                 c.kind[d] = MIR_K_BOOL;  break;
             case OP_DIV: {
                 int a = (int)ir_insn_r2(in);
                 int b = (int)ir_insn_r3(in);
@@ -2515,18 +2579,19 @@ int wasm_compile_mir(const IrModule *m, const char *output_path) {
             else
                 n_int++;
         }
-        /* OP_NOT that overwrites a register already holding a float cannot
-           store its bool into the f64 local.  Reserve one extra i64 local per
-           such register; the first OP_NOT on that register consumes it and
-           later ones reuse the bool local.  Pass B performs the same
-           transition in the same order, so the slot count is exact. */
+        /* A bool-result instruction that overwrites a register already holding
+           a float cannot store its bool into the f64 local.  Reserve one extra
+           i64 local per such register; the first such instruction on that
+           register consumes it and later ones reuse the bool local.  Pass B
+           performs the same transition in the same order, so the slot count is
+           exact. */
         {
             int boolized[MIR_MAX_REGS];
             memset(boolized, 0, sizeof(boolized));
             for (int i = 0; i < fn->ninsns; i++) {
                 const IrInsn *in = &fn->insns[i];
                 int d = in->dst;
-                if (in->op != OP_NOT || d < 0 || d >= MIR_MAX_REGS) continue;
+                if (!op_writes_bool(in->op) || d < 0 || d >= MIR_MAX_REGS) continue;
                 if (assigned[d] && c.kind[d] == MIR_K_FLOAT && !boolized[d]) {
                     extra_int++;
                     boolized[d] = 1;
