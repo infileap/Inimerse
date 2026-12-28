@@ -68,9 +68,13 @@ def run(cmd, cwd, timeout=120):
         return "timeout", "", ""
 
 
-def measure(repo_root: str) -> tuple[int, list[str], dict]:
-    interp = str(resolve_engine(repo_root))
-    mir_tool = str(resolve_tool("aot-mir", repo_root))
+def measure(repo_root: str, build_dir: str | None = None) -> tuple[int, list[str], dict]:
+    if build_dir:
+        interp = os.path.join(build_dir, engine_name())
+        mir_tool = os.path.join(build_dir, exe_name("aot-mir"))
+    else:
+        interp = str(resolve_engine(repo_root))
+        mir_tool = str(resolve_tool("aot-mir", repo_root))
     for path in (interp, mir_tool):
         if not os.path.isfile(path):
             raise RuntimeError("no %s -- configure and build first" % path)
@@ -278,12 +282,15 @@ def main(argv: list[str]) -> int:
         return self_test()
 
     repo_root = REPO_ROOT
+    build_dir = None
     for index, token in enumerate(argv):
         if token == "--repo-root" and index + 1 < len(argv):
             repo_root = os.path.abspath(argv[index + 1])
+        elif token == "--build" and index + 1 < len(argv):
+            build_dir = argv[index + 1]
 
     try:
-        red, notes, stats = measure(repo_root)
+        red, notes, stats = measure(repo_root, build_dir)
     except (RuntimeError, OSError) as problem:
         print("check_mir_vtest_parity: cannot measure: %s" % problem)
         return 2
