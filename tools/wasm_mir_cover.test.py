@@ -254,6 +254,26 @@ WALK_CASES = [
     # A mixed pair would need an int->double conversion the MIR path does not
     # perform, so it is refused rather than emitted as the wrong instruction.
     ("OP_DIV",         "say 1.5 / 2\n",             ("refused", "OP_DIV mixes a float operand")),
+    # Forward jumps lower to nested wasm `block`s whose ends are the jump
+    # targets.  OP_JUMP is unconditional; OP_JUMP_IF_FALSE/TRUE use the VM's
+    # vm_truthy for int/bool (nonzero) and float (nonzero, with NaN true and
+    # -0.0 false).  The rows drive both outcomes of each branch and every
+    # operand kind the MIR path can build.  A backward target is a loop this
+    # straight-line lowering cannot express, so the row pins the refusal.
+    ("OP_JUMP",        "if 1 < 2 { say 1 } else { say 2 }\n", "1"),
+    ("OP_JUMP",        "while 0 < 1 {\n  say 1\n  break\n}\n",
+                       ("refused", "lowers only forward jumps")),
+    ("OP_JUMP_IF_FALSE", "if 1 < 2 { say 1 } else { say 2 }\n", "1"),
+    ("OP_JUMP_IF_FALSE", "if 1 > 2 { say 1 } else { say 2 }\n", "2"),
+    ("OP_JUMP_IF_FALSE", "if 1 { say 1 } else { say 2 }\n", "1"),
+    ("OP_JUMP_IF_FALSE", "if 0 { say 1 } else { say 2 }\n", "2"),
+    ("OP_JUMP_IF_FALSE", "if true { say 2 } else { say true }\n", "2"),
+    ("OP_JUMP_IF_FALSE", "if false { say 1 } else { say true }\n", "true"),
+    ("OP_JUMP_IF_FALSE", "if 0.5 { say 1 } else { say 1.5 }\n", "1"),
+    ("OP_JUMP_IF_FALSE", "if -0.0 { say 1 } else { say 1.5 }\n", "1.5"),
+    ("OP_JUMP_IF_FALSE", "if 0.0 / 0.0 { say 1.5 } else { say 2.5 }\n", "1.5"),
+    ("OP_JUMP_IF_TRUE",  "case 34 {\n  34: say 1\n  _: say 2\n}\n", "1"),
+    ("OP_JUMP_IF_TRUE",  "case 34 {\n  35: say 1\n  _: say 2\n}\n", "2"),
     ("OP_SAY",         "say 1\n",                   "1"),
     # OP_STOP ends the running thread in the interpreter; this path lowers one
     # straight-line main function and exports it as the program entry, so the

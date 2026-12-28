@@ -2104,10 +2104,25 @@ typedef struct {
     int              next_extra;            /* next unused i64 local reserved for a
                                                bool written into a float register */
     int              int_total;             /* i64 locals declared, scratch included */
+    int              ip;                    /* current instruction index, for jump depth */
+    int             *jump_targets;          /* sorted forward targets, one block each */
+    int              jump_target_count;
 } MirCtx;
 
 static void mir_push_i64(MirCtx *c, long long v) { bput(c->w, W_I64_CONST); bleb_s(c->w, v); }
 static void mir_push_f64(MirCtx *c, double v)   { bput(c->w, W_F64_CONST); bf64(c->w, v); }
+
+/* The blocks for forward jump targets are opened outermost-first, so a branch
+   to `target` at `c->ip` skips the still-open blocks whose ends lie between
+   the branch and the target. */
+static int mir_branch_depth(const MirCtx *c, int target) {
+    int depth = 0;
+    for (int k = 0; k < c->jump_target_count; k++) {
+        int t = c->jump_targets[k];
+        if (t > c->ip && t < target) depth++;
+    }
+    return depth;
+}
 
 /* The instructions whose VM result is always a bool.  They may retag a
    register that first held a float to a fresh bool local; claim_slot refuses
@@ -2538,6 +2553,38 @@ static int mir_emit_one(MirCtx *c, const IrInsn *in) {
            caller. */
         bput(c->w, W_RETURN);
         return 2;
+    case OP_JUMP: {
+        /* Forward-only, validated before Pass A: the target's block is open at
+           this instruction, and the depth is the number of inner blocks whose
+           ends lie between here and the target.  A branch to the end of a
+           plain `block` discards no values because every instruction leaves the
+           wasm operand stack empty. */
+        bput(c->w, W_BR);
+        bleb_u(c->w, (unsigned long)mir_branch_depth(c, r2));
+        return 0;
+    }
+    case OP_JUMP_IF_FALSE:
+    case OP_JUMP_IF_TRUE: {
+        int cond = in->dst;
+        if (cond < 0 || cond >= MIR_MAX_REGS || c->slot[cond] < 0) return 1;
+        bput(c->w, W_LOCAL_GET); bleb_u(c->w, (unsigned long)c->slot[cond]);
+        if (c->kind[cond] == MIR_K_FLOAT) {
+            mir_push_f64(c, 0.0);
+            /* f64.eq turns 0.0 and -0.0 into true and NaN into false, which is
+               exactly `!vm_truthy`: JUMP_IF_FALSE branches on it directly, and
+               JUMP_IF_TRUE branches on the inequality (NaN is truthy). */
+            bput(c->w, op == OP_JUMP_IF_FALSE ? W_F64_EQ : W_F64_NE);
+        } else {
+            /* An i64 local (int or bool; bool is stored as 0/1) is falsy iff 0.
+               i64.eqz gives the JUMP_IF_FALSE condition; JUMP_IF_TRUE negates
+               the i32 result. */
+            bput(c->w, W_I64_EQZ);
+            if (op == OP_JUMP_IF_TRUE) bput(c->w, W_I32_EQZ);
+        }
+        bput(c->w, W_BR_IF);
+        bleb_u(c->w, (unsigned long)mir_branch_depth(c, r2));
+        return 0;
+    }
     default:
         return 1;
     }
@@ -2547,7 +2594,7 @@ static int mir_emit_one(MirCtx *c, const IrInsn *in) {
    reads it from here instead of restating the list in its own file: two copies
    of "what can this lowering emit" is the defect this batch is about. */
 static const char *kMirCases =
-    "OP_LOADK_INT,OP_LOADK_BOOL,OP_LOADK_FLOAT,OP_LOADK_I64,OP_MOV,OP_NEG,OP_NOT,OP_EQ,OP_NEQ,OP_LT,OP_GT,OP_LE,OP_GE,OP_ADD,OP_SUB,OP_MUL,OP_DIV,OP_SAY,OP_STOP,OP_HALT";
+    "OP_LOADK_INT,OP_LOADK_BOOL,OP_LOADK_FLOAT,OP_LOADK_I64,OP_MOV,OP_NEG,OP_NOT,OP_EQ,OP_NEQ,OP_LT,OP_GT,OP_LE,OP_GE,OP_ADD,OP_SUB,OP_MUL,OP_DIV,OP_JUMP,OP_JUMP_IF_FALSE,OP_JUMP_IF_TRUE,OP_SAY,OP_STOP,OP_HALT";
 
 const char *wasm_mir_cases(void) { return kMirCases; }
 
@@ -2594,12 +2641,85 @@ int wasm_compile_mir(const IrModule *m, const char *output_path) {
         int extra_int = 0;
         int assigned[MIR_MAX_REGS];
         int terminated = 0;
+        int *targets = NULL;
+        int ntargets = 0;
 
         memset(assigned, 0, sizeof(assigned));
 
         memset(&c, 0, sizeof(c));
         c.m = m; c.w = &code;
         for (int i = 0; i < MIR_MAX_REGS; i++) { c.slot[i] = -1; c.kind[i] = MIR_K_INT; }
+
+        /* Collect and validate forward jump targets before Pass A touches the
+           registers.  Only forward jumps inside this body are in scope: the VM
+           already rejects a target at or after the code count, and a backward
+           target is a loop this straight-line lowering cannot express. */
+        for (int i = 0; i < fn->ninsns; i++) {
+            const IrInsn *in = &fn->insns[i];
+            int op = in->op;
+            int target;
+            if (op != OP_JUMP && op != OP_JUMP_IF_FALSE && op != OP_JUMP_IF_TRUE)
+                continue;
+            target = (int)ir_insn_r2(in);
+            if (target <= i || target >= fn->ninsns) {
+                snprintf(g_err, sizeof(g_err),
+                         "wasm mir: %s at instruction %d targets %d; this path "
+                         "lowers only forward jumps to another instruction in "
+                         "the same body (target must be > %d and < %d)",
+                         vm_opcode_name(op), i, target, i, fn->ninsns);
+                free(code.b); free(bodies.b); free(s.b); free(mod.b);
+                free(targets);
+                return -1;
+            }
+            {
+                int seen = 0;
+                for (int k = 0; k < ntargets; k++)
+                    if (targets[k] == target) { seen = 1; break; }
+                if (!seen) {
+                    int *grown = (int *)realloc(targets,
+                                                (size_t)(ntargets + 1) * sizeof(int));
+                    if (!grown) {
+                        snprintf(g_err, sizeof(g_err),
+                                 "wasm mir: out of memory reading jump targets");
+                        free(code.b); free(bodies.b); free(s.b); free(mod.b);
+                        free(targets);
+                        return -1;
+                    }
+                    targets = grown;
+                    targets[ntargets++] = target;
+                }
+            }
+        }
+        for (int a = 1; a < ntargets; a++) {
+            int v = targets[a], b = a - 1;
+            while (b >= 0 && targets[b] > v) {
+                targets[b + 1] = targets[b];
+                b--;
+            }
+            targets[b + 1] = v;
+        }
+        /* A terminator ends the emitted body.  A jump target beyond one would
+           point at code this lowering deliberately does not write. */
+        if (ntargets > 0) {
+            for (int i = 0; i < fn->ninsns; i++) {
+                if (fn->insns[i].op != OP_HALT && fn->insns[i].op != OP_STOP)
+                    continue;
+                if (targets[ntargets - 1] > i) {
+                    snprintf(g_err, sizeof(g_err),
+                             "wasm mir: jump target %d lies after %s at "
+                             "instruction %d; this path does not lower code "
+                             "past a terminating instruction",
+                             targets[ntargets - 1],
+                             vm_opcode_name(fn->insns[i].op), i);
+                    free(code.b); free(bodies.b); free(s.b); free(mod.b);
+                    free(targets);
+                    return -1;
+                }
+                break;
+            }
+        }
+        c.jump_targets = targets;
+        c.jump_target_count = ntargets;
 
         /* Pass A: decide each register's kind from the opcode that writes it,
            then hand out local indices -- i64 locals first, f64 locals after,
@@ -2609,6 +2729,9 @@ int wasm_compile_mir(const IrModule *m, const char *output_path) {
         for (int i = 0; i < fn->ninsns; i++) {
             const IrInsn *in = &fn->insns[i];
             int d = in->dst;
+            if (in->op == OP_JUMP || in->op == OP_JUMP_IF_FALSE ||
+                in->op == OP_JUMP_IF_TRUE)
+                continue;
             if (d < 0 || d >= MIR_MAX_REGS) continue;
             if (assigned[d]) continue;
             switch (in->op) {
@@ -2653,6 +2776,7 @@ int wasm_compile_mir(const IrModule *m, const char *output_path) {
                              vm_opcode_name(in->op), d, c.kind[d] == MIR_K_FLOAT ? "float" : "integer",
                              labelled_float ? "float" : "integer");
                     free(code.b); free(bodies.b); free(s.b); free(mod.b);
+                    free(targets);
                     return -1;
                 }
             }
@@ -2689,6 +2813,9 @@ int wasm_compile_mir(const IrModule *m, const char *output_path) {
                 const IrInsn *in = &fn->insns[i];
                 int d = in->dst;
                 int s = (int)ir_insn_r2(in);
+                if (in->op == OP_JUMP || in->op == OP_JUMP_IF_FALSE ||
+                    in->op == OP_JUMP_IF_TRUE)
+                    continue;
                 int writes_bool = op_writes_bool(in->op) ||
                     (in->op == OP_MOV && s >= 0 && s < MIR_MAX_REGS &&
                      scan_bool[s]);
@@ -2722,13 +2849,28 @@ int wasm_compile_mir(const IrModule *m, const char *output_path) {
         }
 
         /* Pass B: emit. */
+        /* Every forward target gets a block whose end is that target.  Opening
+           outermost (largest target) to innermost (smallest) makes a branch's
+           depth the count of still-open blocks that end before the target. */
+        for (int k = ntargets - 1; k >= 0; k--) {
+            bput(&code, W_BLOCK);
+            bput(&code, 0x40);
+        }
+        {
+            int next_target = 0;
         for (int i = 0; i < fn->ninsns && !terminated; i++) {
+            while (next_target < ntargets && targets[next_target] == i) {
+                bput(&code, W_END);
+                next_target++;
+            }
+            c.ip = i;
             int rc = mir_emit_one(&c, &fn->insns[i]);
             if (rc == 1) {
                 snprintf(g_err, sizeof(g_err),
                          "wasm mir: opcode %d is outside this path's subset (covered: %s)",
                          (int)fn->insns[i].op, kMirCases);
                 free(code.b); free(bodies.b); free(s.b); free(mod.b);
+                free(targets);
                 return -1;
             }
             if (rc == 3) {
@@ -2737,9 +2879,15 @@ int wasm_compile_mir(const IrModule *m, const char *output_path) {
                    that IS in the subset -- what has no instruction is the
                    operand-kind pair, and that is the sentence worth reading. */
                 free(code.b); free(bodies.b); free(s.b); free(mod.b);
+                free(targets);
                 return -1;
             }
             if (rc == 2) terminated = 1;
+        }
+        while (next_target < ntargets) {
+            bput(&code, W_END);
+            next_target++;
+        }
         }
         /* Every body ends with END: RETURN leaves the frame, it does not close
            the function body in the binary format. */
@@ -2764,6 +2912,7 @@ int wasm_compile_mir(const IrModule *m, const char *output_path) {
             free(b.b);
         }
         free(code.b);
+        free(targets);
     }
 
     bput(&mod, 0x00); bput(&mod, 'a'); bput(&mod, 's'); bput(&mod, 'm');
