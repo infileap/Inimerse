@@ -176,3 +176,21 @@ python3 tools/z3bounds/extract_probe_table.py --bin "$PWD/build/inimerse" --root
 其中 `CASES` 行原文：`→ CASES|total=92|same=89|differ=3|from_source=tools/dec_construct_matrix.py:38` [obs: 38260786]
 
 `tools/z3bounds/extract_probe_table.py` 的 `BASELINE` 从 `91/88/3` 更新为 `92/89/3`；新增探针 `modulo-arithmetic` 断言 `5 % 2`、`-7 % 3`、`7 % -3`、`42 % 5` 在 C 与自举路由下逐字一致（`MARK=1,-1,1,2`）；三个 expected-differ 不变（`WHY` 未改）。自举定点（`tools/dec_selfcompile_probe.py --bin ./build/inimerse`）：stage1 / stage1-rerun / stage2 / image-text 文本 `0c2fad1ae3446aa767c22f49c7487627c9262b2df4e33850b7bdff2c05843dec`（15,552 行 / 269,341 B），INIMBC 镜像 `5034c9234d6eb74df2ef55cc3390c0552c93616c06748a5b5c733b68762d87c0`（6,579 行 / 234,373 B）；C 前端生成的 INIMBC 镜像最近一次本工作树读数 232,396 B（2026-12-28 在 `79b739e6` 上 `dec_selfcompile_probe` 的 `artifact-format` 输出；同次输出自举产物 234,373 B，差距 1,977 B、约 0.84%；输出目录相关，不作固定基线）；`image1 == image2`。
+## 14. 后续读数：自举大整数字面量降级（2026-12-28）
+
+已知边界：自举编译器对整数常量此前只发 `OP_LOADK_INT`（32 位），超出 int32 的值被截断；C 前端对超出 int32 的整数字面量发 `OP_LOADK_I64`（`src/compiler/compiler.c:603`），低/高 32 位分放 r2/r3，VM 在 `src/vm/vm.c:3248` 合成有符号 64 位。分支 `ir/selfhost-large-int`（基于 `11ce42c6`）在 `selfhost/compiler.im:309` 的整数常量分支按同一阈值改发 `OP_LOADK_I64`（枚举值 67），r2/r3 用既有 `bit_and`/`shr` 内建拆半；补丁保持原行数，未移动既有行号引用。 [obs: 11ce42c6]
+
+```
+python3 tools/dec_construct_matrix.py --bin "$PWD/build/inimerse"
+→ dec-constructs: probes=93 same=90 differ=0 c-fails=0 sh-fails=0 expected-differ=3
+```
+
+```
+python3 tools/z3bounds/extract_probe_table.py --bin "$PWD/build/inimerse" --root .
+→ VERDICTS|same=90|differ=3|c-fails=0|sh-fails=0|skip=0
+→ EXPECT|total=93|same=90|differ=3|status=match|source=pinned-baseline
+```
+
+其中 `CASES` 行原文：`→ CASES|total=93|same=90|differ=3|from_source=tools/dec_construct_matrix.py:38` [obs: 11ce42c6]
+
+`tools/z3bounds/extract_probe_table.py` 的 `BASELINE` 从 `92/89/3` 更新为 `93/90/3`；新增探针 `large-int-literal` 断言 `5000000000`、`9007199254740993`、`-5000000000` 及比较/取模在 C 与自举路由下逐字一致（`MARK=5000000000,9007199254740993,-5000000000,true,0`）；三个 expected-differ 不变（`WHY` 未改）。自举定点（`tools/dec_selfcompile_probe.py --bin ./build/inimerse`）：stage1 / stage1-rerun / stage2 / image-text 文本 `f0a205448d7c00d705694bf8f9f70dca1568679d2b5cb2dc9ff0c0d2acfe6275`（15,609 行 / 270,375 B），INIMBC 镜像 `74bfba07193705669da5831ad5ad9cf2f1060a26bad0f5abee776528e9fcd7fa`（6,611 行 / 235,197 B）；C 前端生成的 INIMBC 镜像字节数随输出目录变化，不作固定基线；`image1 == image2`。

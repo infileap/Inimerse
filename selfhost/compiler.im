@@ -306,7 +306,7 @@ func compile_expr(ctx, e) {
     t = e["t"]
     if t == "num" {
         r = alloc_reg(ctx)
-        emit(ctx, OP_LOADK_INT, r, int(e["v"]), 0)
+        if int(e["v"]) < -2147483648 or int(e["v"]) > 2147483647 { emit(ctx, 67, r, bit_and(int(e["v"]), 4294967295), bit_and(shr(int(e["v"]), 32), 4294967295)) } else { emit(ctx, OP_LOADK_INT, r, int(e["v"]), 0) }
         return r
     }
     if t == "float" {
