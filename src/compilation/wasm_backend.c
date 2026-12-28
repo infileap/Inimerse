@@ -2275,6 +2275,17 @@ static int mir_emit_one(MirCtx *c, const IrInsn *in) {
     case OP_HALT:
         bput(c->w, W_RETURN);
         return 2;
+    case OP_STOP:
+        /* The interpreter's arm is the same two statements as OP_HALT
+           (`t->running = false; continue;`).  In the single straight-line
+           main function this path accepts, stopping the running thread and
+           ending the program are the same event, so returning from the
+           exported run function ends it before anything after the stop.
+           If CALL_FUNC or thread lowering is added later, OP_STOP in a
+           callee must unwind the whole program instead of returning to its
+           caller. */
+        bput(c->w, W_RETURN);
+        return 2;
     default:
         return 1;
     }
@@ -2284,7 +2295,7 @@ static int mir_emit_one(MirCtx *c, const IrInsn *in) {
    reads it from here instead of restating the list in its own file: two copies
    of "what can this lowering emit" is the defect this batch is about. */
 static const char *kMirCases =
-    "OP_LOADK_INT,OP_LOADK_BOOL,OP_LOADK_FLOAT,OP_LOADK_I64,OP_MOV,OP_NEG,OP_ADD,OP_SUB,OP_MUL,OP_SAY,OP_HALT";
+    "OP_LOADK_INT,OP_LOADK_BOOL,OP_LOADK_FLOAT,OP_LOADK_I64,OP_MOV,OP_NEG,OP_ADD,OP_SUB,OP_MUL,OP_SAY,OP_STOP,OP_HALT";
 
 const char *wasm_mir_cases(void) { return kMirCases; }
 

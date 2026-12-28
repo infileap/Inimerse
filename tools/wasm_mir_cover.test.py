@@ -157,6 +157,12 @@ WALK_CASES = [
                        ("refused", "was made integer by OP_LOADK_INT")),
     ("OP_MUL",         "say 3 * 5\n",               "15"),
     ("OP_SAY",         "say 1\n",                   "1"),
+    # OP_STOP ends the running thread in the interpreter; this path lowers one
+    # straight-line main function and exports it as the program entry, so the
+    # stop is the same `return` as OP_HALT.  The second SAY is there to make
+    # the stop observable: a lowering that kept emitting after it would print
+    # both 1 and 2.
+    ("OP_STOP",        "say 1\nstop all\nsay 2\n",  "1"),
     ("OP_HALT",        "say 0\n",                   "0"),
 ]
 
