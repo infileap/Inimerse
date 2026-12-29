@@ -25393,7 +25393,7 @@ ELAPSED 2265.4532573223114
 
 3 条回答值差异是 `value=z-set|op=int`、`value=r-set|op=int`、`value=fun|op=int`（解释器均 22/22/0，本路线均 1/1/1）。`int(容器)` 两侧各答自己的池槽号，属 §10.198 已定的池号边界；`int(函数)` 属 §10.199 §六记下的待裁错值（本路线读 `MV_FUN` 的模块号 1，Windows 解释器 `builtin_int` 落 default 答 0；Linux 解释器 `posix_core_int` 读函数字节码号，三个 lambda 实测 0/1/2，本路线 1/2/3）。二者都不满足 abort-surface 的“停止/回答”判据，仍不计入 `ABORT_PROBLEMS`，但现在有显式计数。因该环境 `cc` 不能链接 `-fsanitize=undefined`，`ubsan_flags()` 返回空并打印 `skipped`，本轮 UBSan 未执行。同轮的 `src/runtime/runtime.c` `int()` 容器池槽读取修复已单独提交（`b8b4f4c6`）。
 
-## 10.306 编译优化选项：字节码级局部优化
+**10.306 编译优化选项：字节码级局部优化**
 
 `-O0` / `-O1` / `-O2` 与 `--opt=0|1|2` 已落地，默认 `0`；解析在统一选项循环中完成，非法级别与非数字值退出 2。优化器 `src/compiler/optimize.c` 原地改写 VM 字节码：`O1` 折叠常量条件的条件跳转、删除跳向下一指令的跳转与不可达分支；`O2` 另做无条件跳转穿透并删除无条件跳转后的直通代码。改写时同步重映射分支绝对目标、try 表、标签跳转目标与调试行表，并保护所有控制流入口。
 
