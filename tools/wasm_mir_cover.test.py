@@ -186,6 +186,26 @@ WALK_CASES = [
     # second WALK row that exercises EXPECT_CLASH_ROWS.
     ("OP_EQ",          "say (1.5 + 2.5) == 4.0\nsay (1.5 + 2.5)\n",
                        ("refused", "one wasm local holds one value type")),
+    # OP_EQK/OP_NEQK compare one register against a string literal held in the
+    # bytecode string pool.  For a string operand the packed local carries
+    # (length, offset) and the wasm body compares its length and bytes against
+    # the constant in the data segment; for a non-string operand the VM always
+    # answers false for `==` and true for `!=`.  The float rows also exercise
+    # the bool result retagging a float destination to a fresh i64 local.
+    ("OP_EQK",         'say "a" == "a"\n',           "true"),
+    ("OP_EQK",         'say "a" == "b"\n',           "false"),
+    ("OP_EQK",         'say "a" == "ab"\n',          "false"),
+    ("OP_EQK",         'say "abc" == "abc"\n',       "true"),
+    ("OP_EQK",         'say "" == ""\n',             "true"),
+    ("OP_EQK",         'say "" == "a"\n',            "false"),
+    ("OP_EQK",         'say 1 == "a"\n',             "false"),
+    ("OP_EQK",         'say "a" == 1\n',             "false"),
+    ("OP_EQK",         'say "a" == 1.5\n',           "false"),
+    ("OP_NEQK",        'say "a" != "b"\n',           "true"),
+    ("OP_NEQK",        'say "a" != "a"\n',           "false"),
+    ("OP_NEQK",        'say "abc" != "abd"\n',       "true"),
+    ("OP_NEQK",        'say "a" != 1\n',             "true"),
+    ("OP_NEQK",        'say "a" != 1.5\n',           "true"),
     # OP_LT/OP_GT/OP_LE/OP_GE order numbers (int, bool and float) in the VM.
     # Two intlike operands compare exactly as i64; a float operand makes the
     # VM coerce both sides to double, so the rows include mixed int/float and

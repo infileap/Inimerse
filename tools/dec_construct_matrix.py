@@ -40,6 +40,7 @@ PROBES = [
     ("modulo-arithmetic", 'say "MARK=" + str(5 % 2) + "," + str(-7 % 3) + "," + str(7 % -3) + "," + str(42 % 5)\n', None),
     ("large-int-literal", 'x = 5000000000\ny = 9007199254740993\nz = -5000000000\nsay "MARK=" + str(x) + "," + str(y) + "," + str(z) + "," + str(x > 2147483647) + "," + str(y % 3)\n', None),
     ("string-concat", 'a = "x"\nb = "y"\nsay "MARK=" + a + b + str(len(a + b))\n', None),
+    ("string-equality", 'a = "ab"\nsay "MARK=" + str("ab" == "ab") + "," + str("ab" != "abc") + "," + str(a == "ab") + "," + str("a" == 1)\n', None),
     ("string-literal-say", 'say "MARK=hello"\n', None),
     ("array-literal", 'xs = [1, 2, 3]\nsay "MARK=" + str(xs[1]) + "," + str(len(xs))\n', None),
     ("dict-literal", 'd = {"k": 7}\nsay "MARK=" + str(d["k"])\n', None),
