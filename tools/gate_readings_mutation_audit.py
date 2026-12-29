@@ -31,6 +31,7 @@ from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 CHECKER = REPO_ROOT / "tools" / "check_gate_readings.py"
+TEMP_PREFIX = ".gate_readings_audit_"
 
 # (label, anchor, replacement).  An anchor that is gone is a SETUP fault: a
 # rule renamed without its audit is a rule nobody is watching.
@@ -67,7 +68,7 @@ MUTATIONS = (
 def audit() -> dict:
     src = CHECKER.read_text(encoding="utf-8")
     results = []
-    with tempfile.TemporaryDirectory(dir=CHECKER.parent) as tmp:
+    with tempfile.TemporaryDirectory(dir=CHECKER.parent, prefix=TEMP_PREFIX) as tmp:
         copy = Path(tmp) / CHECKER.name
         for label, anchor, replacement in MUTATIONS:
             if anchor not in src:
@@ -95,7 +96,7 @@ def selftest() -> int:
     no case.  A control that only ever saw CAUGHT would not show the difference.
     """
     cases = []
-    with tempfile.TemporaryDirectory(dir=CHECKER.parent) as tmp:
+    with tempfile.TemporaryDirectory(dir=CHECKER.parent, prefix=TEMP_PREFIX) as tmp:
         for name, body, want in (
             ("covered", "cases = [1]\nif __name__ == '__main__':\n"
                         "    import sys\n    sys.exit(0 if cases else 1)\n",

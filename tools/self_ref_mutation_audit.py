@@ -35,6 +35,7 @@ from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 CHECKER = REPO_ROOT / "tools" / "check_self_referential_counts.py"
+TEMP_PREFIX = ".self_ref_audit_"
 
 # (label, anchor, replacement).  Each anchor is a line or block that a
 # mutation can plausibly reach; the replacement is the widened, narrowed or
@@ -137,7 +138,7 @@ def _empty_case_guard_works() -> "tuple[bool, str]":
     m = re.search(r"    cases = \[\n(.*?)\n    \]\n", src, re.S)
     if m is None:
         return False, "could not find the case list"
-    with tempfile.TemporaryDirectory(dir=CHECKER.parent) as tmp:
+    with tempfile.TemporaryDirectory(dir=CHECKER.parent, prefix=TEMP_PREFIX) as tmp:
         copy = Path(tmp) / CHECKER.name
         copy.write_text(src.replace(m.group(1), ""), encoding="utf-8")
         r = subprocess.run(
@@ -155,7 +156,7 @@ def audit() -> dict:
     # The copy goes BESIDE the original so REPO_ROOT resolves to the same tree;
     # a temp dir elsewhere would make the checker read a different checkout and
     # every mutation would look caught for the wrong reason.
-    with tempfile.TemporaryDirectory(dir=CHECKER.parent) as tmp:
+    with tempfile.TemporaryDirectory(dir=CHECKER.parent, prefix=TEMP_PREFIX) as tmp:
         copy = Path(tmp) / CHECKER.name
         for label, anchor, replacement in MUTATIONS:
             if anchor not in src:
@@ -186,7 +187,7 @@ def selftest() -> int:
     noticed.
     """
     cases = []
-    with tempfile.TemporaryDirectory(dir=CHECKER.parent) as tmp:
+    with tempfile.TemporaryDirectory(dir=CHECKER.parent, prefix=TEMP_PREFIX) as tmp:
         for name, body, want in (
             ("covered",
              "cases = [1]\nif __name__ == '__main__':\n"
