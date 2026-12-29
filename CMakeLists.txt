@@ -2861,3 +2861,20 @@ set_tests_properties(import_as_namespace_runtime PROPERTIES WORKING_DIRECTORY ${
 add_test(NAME vm_record_persist_regression
          COMMAND ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/vm_record_persist.test.py $<TARGET_FILE:inimerse>)
 set_tests_properties(vm_record_persist_regression PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR} TIMEOUT 60 LABELS "runtime;regression")
+
+# Source-span infrastructure regression: lexer token spans and parser AST spans
+# (identifiers, binary expressions, calls, record/const statements).  Appended at
+# the end so no existing test registration moves.
+add_executable(parser_span_probe
+  src/parser/parser.c src/lexer/lexer.c src/common/common.c
+  src/parser/parser_span_probe.c)
+target_include_directories(parser_span_probe PRIVATE src/parser src/lexer src/common)
+if(NOT WIN32)
+  target_compile_definitions(parser_span_probe PRIVATE _GNU_SOURCE _stricmp=strcasecmp)
+endif()
+add_test(NAME parser_span_probe
+         COMMAND ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/gated_run.py
+                 --shape "span tests: ok" --exit 0 --
+                 ${INIMERSE_TEST_PYTHON} ${CMAKE_SOURCE_DIR}/tools/span_spans.test.py
+                 $<TARGET_FILE:parser_span_probe>)
+set_tests_properties(parser_span_probe PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR} TIMEOUT 60 LABELS "parser;regression")

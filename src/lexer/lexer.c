@@ -43,7 +43,7 @@ static struct {
     /* `be` 刻意保留为关键字（不是没删干净）：声明构造已移除，但若把这个词降级成普通
        标识符，旧写法会静默变成别的东西 —— `be = 5` 成了给变量 be 赋值，`x be Byte: 42`
        裂成表达式 x、表达式 be、声明 `Byte: 42`，于是**无声改写全局 Byte**。保留它，旧写法
-       就在 src/parser/parser.c:1376 报到一行带行号的错。见 docs/SYNTAX.md §6.3。 */
+       就在 src/parser/parser.c:1430 报到一行带行号的错。见 docs/SYNTAX.md §6.3。 */
     {"be",      TOK_BE},     {"type",    TOK_TYPE},   {"min",     TOK_MIN},    {"max",     TOK_MAX},
     {"try",     TOK_TRY},
     {"final",   TOK_FINAL}, {"finally", TOK_FINAL},   {"catch",   TOK_CATCH},
@@ -60,18 +60,28 @@ static void skip_whitespace(Lexer *lex) {
             lex->col = 0;
             if (lex->src[lex->pos] == '\r' && lex->src[lex->pos+1] == '\n')
                 lex->pos++;
+            lex->pos++;
+            lex->lineStart = lex->pos;
+            continue;
         }
         lex->pos++;
     }
 }
 
-static Token make_token(InimerseTokenType type, const char *start, int len) {
+static Token make_token(Lexer *lex, InimerseTokenType type, const char *start, int len) {
     Token tok;
     tok.type = type;
     tok.text.start = start;
     tok.text.length = len;
     tok.intVal = 0;
     tok.floatVal = 0.0;
+    tok.span.start = lex->tokStart;
+    tok.span.end = lex->pos;
+    tok.span.line = lex->tokLine;
+    tok.span.col = lex->tokCol;
+    tok.span.endLine = lex->line;
+    tok.span.endCol = lex->pos - lex->lineStart + 1;
+    lex->col = tok.span.col;
     return tok;
 }
 
@@ -91,7 +101,7 @@ static void skip_comment(Lexer *lex) {
             while (lex->src[lex->pos] && depth > 0) {
                 if (lex->src[lex->pos] == '[') depth++;
                 else if (lex->src[lex->pos] == ']') depth--;
-                else if (lex->src[lex->pos] == '\n') { lex->line++; lex->col = 0; }
+                else if (lex->src[lex->pos] == '\n') { lex->line++; lex->col = 0; lex->lineStart = lex->pos + 1; }
                 if (depth > 0) lex->pos++;
             }
             if (lex->src[lex->pos] == ']') lex->pos++;
@@ -112,8 +122,12 @@ Token lexer_next(Lexer *lex) {
         skip_whitespace(lex);
     }
 
+    lex->tokStart = lex->pos;
+    lex->tokLine = lex->line;
+    lex->tokCol = lex->pos - lex->lineStart + 1;
+
     if (lex->src[lex->pos] == '\0')
-        return make_token(TOK_EOF, "", 0);
+        return make_token(lex, TOK_EOF, "", 0);
 
     char c = lex->src[lex->pos];
 
@@ -142,8 +156,8 @@ Token lexer_next(Lexer *lex) {
                 lex->pos++;
             }
             len = lex->pos - start;
-            Token tok = make_token(TOK_STRING, lex->src + start, len);
             lex->pos++;
+            Token tok = make_token(lex, TOK_STRING, lex->src + start, len);
             return tok;
         }
         /* 	lI:U 0 strbuf */
@@ -189,8 +203,8 @@ Token lexer_next(Lexer *lex) {
                 exit(1);
             }
             eb[w] = '\0';
-            Token tok = make_token(TOK_STRING, eb, w);
             lex->pos++;
+            Token tok = make_token(lex, TOK_STRING, eb, w);
             return tok;
         }
     }
@@ -199,7 +213,7 @@ Token lexer_next(Lexer *lex) {
         int start = lex->pos;
         lex->pos += 2;
         while (isxdigit(lex->src[lex->pos])) lex->pos++;
-        Token tok = make_token(TOK_NUMBER, lex->src + start, lex->pos - start);
+        Token tok = make_token(lex, TOK_NUMBER, lex->src + start, lex->pos - start);
         return tok;
     }
 
@@ -234,7 +248,7 @@ Token lexer_next(Lexer *lex) {
                 lex->pos = save;  /* "1.5e" is 1.5 followed by identifier e */
             }
         }
-        Token tok = make_token(TOK_NUMBER, lex->src + start, lex->pos - start);
+        Token tok = make_token(lex, TOK_NUMBER, lex->src + start, lex->pos - start);
         if (is_float) {
             tok.floatVal = strtod(lex->src + start, NULL);
                     } else {
@@ -250,73 +264,87 @@ Token lexer_next(Lexer *lex) {
         StringView word = { lex->src + start, lex->pos - start };
         for (int i = 0; keywords[i].word; i++) {
             if (sv_eq_cstr(word, keywords[i].word))
-                return make_token(keywords[i].type, word.start, word.length);
+                return make_token(lex, keywords[i].type, word.start, word.length);
         }
         /* Z+/Z- builtin set names: merge immediately-adjacent +/- (not "+=") */
         if (word.length == 1 && word.start[0] == 'Z' &&
             (lex->src[lex->pos] == '+' || lex->src[lex->pos] == '-')) {
             if (!(lex->src[lex->pos] == '+' && lex->src[lex->pos + 1] == '=')) {
                 lex->pos++;
-                return make_token(TOK_IDENT, word.start, word.length + 1);
+                return make_token(lex, TOK_IDENT, word.start, word.length + 1);
             }
         }
-        return make_token(TOK_IDENT, word.start, word.length);
+        return make_token(lex, TOK_IDENT, word.start, word.length);
     }
 
     switch (c) {
-        case '+': if (lex->src[lex->pos+1] == '=') { lex->pos += 2; return make_token(TOK_PLUS_EQ, "+=", 2); }
-        if (lex->src[lex->pos+1] == '+') { lex->pos += 2; return make_token(TOK_PLUS_PLUS, "++", 2); }
-        lex->pos++; return make_token(TOK_PLUS, "+", 1);
-        case '-': if (lex->src[lex->pos+1] == '=') { lex->pos += 2; return make_token(TOK_MINUS_EQ, "-=", 2); }
-        if (lex->src[lex->pos+1] == '-') { lex->pos += 2; return make_token(TOK_MINUS_MINUS, "--", 2); }
-            if (lex->src[lex->pos+1] == '>') { lex->pos += 2; return make_token(TOK_ARROW, "->", 2); }
-            lex->pos++; return make_token(TOK_MINUS, "-", 1);
-        case '*': if (lex->src[lex->pos+1] == '=') { lex->pos += 2; return make_token(TOK_STAR_EQ, "*=", 2); } lex->pos++; return make_token(TOK_STAR, "*", 1);
-        case '/': if (lex->src[lex->pos+1] == '=') { lex->pos += 2; return make_token(TOK_SLASH_EQ, "/=", 2); } lex->pos++; return make_token(TOK_SLASH, "/", 1);
-        case '%': lex->pos++; return make_token(TOK_PERCENT, "%", 1);
+        case '+': if (lex->src[lex->pos+1] == '=') { lex->pos += 2; return make_token(lex, TOK_PLUS_EQ, "+=", 2); }
+        if (lex->src[lex->pos+1] == '+') { lex->pos += 2; return make_token(lex, TOK_PLUS_PLUS, "++", 2); }
+        lex->pos++; return make_token(lex, TOK_PLUS, "+", 1);
+        case '-': if (lex->src[lex->pos+1] == '=') { lex->pos += 2; return make_token(lex, TOK_MINUS_EQ, "-=", 2); }
+        if (lex->src[lex->pos+1] == '-') { lex->pos += 2; return make_token(lex, TOK_MINUS_MINUS, "--", 2); }
+            if (lex->src[lex->pos+1] == '>') { lex->pos += 2; return make_token(lex, TOK_ARROW, "->", 2); }
+            lex->pos++; return make_token(lex, TOK_MINUS, "-", 1);
+        case '*': if (lex->src[lex->pos+1] == '=') { lex->pos += 2; return make_token(lex, TOK_STAR_EQ, "*=", 2); } lex->pos++; return make_token(lex, TOK_STAR, "*", 1);
+        case '/': if (lex->src[lex->pos+1] == '=') { lex->pos += 2; return make_token(lex, TOK_SLASH_EQ, "/=", 2); } lex->pos++; return make_token(lex, TOK_SLASH, "/", 1);
+        case '%': lex->pos++; return make_token(lex, TOK_PERCENT, "%", 1);
         case '=':
-            if (lex->src[lex->pos+1] == '=') { lex->pos += 2; return make_token(TOK_EQEQ, "==", 2); }
-            lex->pos++; return make_token(TOK_EQ, "=", 1);
+            if (lex->src[lex->pos+1] == '=') { lex->pos += 2; return make_token(lex, TOK_EQEQ, "==", 2); }
+            lex->pos++; return make_token(lex, TOK_EQ, "=", 1);
         case '!':
-            if (lex->src[lex->pos+1] == '=') { lex->pos += 2; return make_token(TOK_NEQ, "!=", 2); }
-            lex->pos++; return make_token(TOK_NOT, "!", 1);
+            if (lex->src[lex->pos+1] == '=') { lex->pos += 2; return make_token(lex, TOK_NEQ, "!=", 2); }
+            lex->pos++; return make_token(lex, TOK_NOT, "!", 1);
         case '<':
-            if (lex->src[lex->pos+1] == '=') { lex->pos += 2; return make_token(TOK_LE, "<=", 2); }
-            lex->pos++; return make_token(TOK_LT, "<", 1);
+            if (lex->src[lex->pos+1] == '=') { lex->pos += 2; return make_token(lex, TOK_LE, "<=", 2); }
+            lex->pos++; return make_token(lex, TOK_LT, "<", 1);
         case '>':
-            if (lex->src[lex->pos+1] == '>') { lex->pos += 2; return make_token(TOK_COMPOSE, ">>", 2); }
-            if (lex->src[lex->pos+1] == '=') { lex->pos += 2; return make_token(TOK_GE, ">=", 2); }
-            lex->pos++; return make_token(TOK_GT, ">", 1);
-        case '(': lex->pos++; return make_token(TOK_LPAREN, "(", 1);
-        case ')': lex->pos++; return make_token(TOK_RPAREN, ")", 1);
-        case '[': lex->pos++; return make_token(TOK_LBRACKET, "[", 1);
-        case ']': lex->pos++; return make_token(TOK_RBRACKET, "]", 1);
-        case '{': lex->pos++; return make_token(TOK_LBRACE, "{", 1);
-        case '}': lex->pos++; return make_token(TOK_RBRACE, "}", 1);
-        case ':': lex->pos++; return make_token(TOK_COLON, ":", 1);
-        case ';': lex->pos++; return make_token(TOK_SEMI, ";", 1);
-        case ',': lex->pos++; return make_token(TOK_COMMA, ",", 1);
+            if (lex->src[lex->pos+1] == '>') { lex->pos += 2; return make_token(lex, TOK_COMPOSE, ">>", 2); }
+            if (lex->src[lex->pos+1] == '=') { lex->pos += 2; return make_token(lex, TOK_GE, ">=", 2); }
+            lex->pos++; return make_token(lex, TOK_GT, ">", 1);
+        case '(': lex->pos++; return make_token(lex, TOK_LPAREN, "(", 1);
+        case ')': lex->pos++; return make_token(lex, TOK_RPAREN, ")", 1);
+        case '[': lex->pos++; return make_token(lex, TOK_LBRACKET, "[", 1);
+        case ']': lex->pos++; return make_token(lex, TOK_RBRACKET, "]", 1);
+        case '{': lex->pos++; return make_token(lex, TOK_LBRACE, "{", 1);
+        case '}': lex->pos++; return make_token(lex, TOK_RBRACE, "}", 1);
+        case ':': lex->pos++; return make_token(lex, TOK_COLON, ":", 1);
+        case ';': lex->pos++; return make_token(lex, TOK_SEMI, ";", 1);
+        case ',': lex->pos++; return make_token(lex, TOK_COMMA, ",", 1);
         case '$':
             if (lex->src[lex->pos+1] == '"') {
                 int fstart = lex->pos + 2;
                 int fend = fstart;
-                while (lex->src[fend] && lex->src[fend] != '"') fend++;
+                while (lex->src[fend] && lex->src[fend] != '"') {
+                    if (lex->src[fend] == '\r' && lex->src[fend+1] == '\n') {
+                        lex->line++;
+                        fend += 2;
+                        lex->lineStart = fend;
+                        continue;
+                    }
+                    if (lex->src[fend] == '\n' || lex->src[fend] == '\r') {
+                        lex->line++;
+                        fend++;
+                        lex->lineStart = fend;
+                        continue;
+                    }
+                    fend++;
+                }
                 if (!lex->src[fend]) { fprintf(stderr, "Error: unterminated string literal\n"); exit(1); }
                 lex->pos = fend + 1;
-                return make_token(TOK_FSTRING, lex->src + fstart, fend - fstart);
+                return make_token(lex, TOK_FSTRING, lex->src + fstart, fend - fstart);
             }
             lex->pos++;
-            return make_token(TOK_UNKNOWN, "$", 1);
-        case '&': if (lex->src[lex->pos+1] == '&') { lex->pos += 2; return make_token(TOK_AND, "&&", 2); } lex->pos++; return make_token(TOK_UNKNOWN, "&", 1);
-        case '~': lex->pos++; return make_token(TOK_TILDE, "~", 1);
-        case '?': lex->pos++; return make_token(TOK_QUESTION, "?", 1);
-        case '|': if (lex->src[lex->pos+1] == '|') { lex->pos += 2; return make_token(TOK_OR, "||", 2); } if (lex->src[lex->pos+1] == '>') { lex->pos += 2; return make_token(TOK_PIPELINE, "|>", 2); } lex->pos++; return make_token(TOK_PIPE, "|", 1);
+            return make_token(lex, TOK_UNKNOWN, "$", 1);
+        case '&': if (lex->src[lex->pos+1] == '&') { lex->pos += 2; return make_token(lex, TOK_AND, "&&", 2); } lex->pos++; return make_token(lex, TOK_UNKNOWN, "&", 1);
+        case '~': lex->pos++; return make_token(lex, TOK_TILDE, "~", 1);
+        case '?': lex->pos++; return make_token(lex, TOK_QUESTION, "?", 1);
+        case '|': if (lex->src[lex->pos+1] == '|') { lex->pos += 2; return make_token(lex, TOK_OR, "||", 2); } if (lex->src[lex->pos+1] == '>') { lex->pos += 2; return make_token(lex, TOK_PIPELINE, "|>", 2); } lex->pos++; return make_token(lex, TOK_PIPE, "|", 1);
         case '.':
-            if (lex->src[lex->pos+1] == '.') { lex->pos += 2; return make_token(TOK_RANGE, "..", 2); }
-            lex->pos++; return make_token(TOK_DOT, ".", 1);
+            if (lex->src[lex->pos+1] == '.') { lex->pos += 2; return make_token(lex, TOK_RANGE, "..", 2); }
+            lex->pos++; return make_token(lex, TOK_DOT, ".", 1);
         default:
             lex->pos++;
-            return make_token(TOK_UNKNOWN, &lex->src[lex->pos-1], 1);
+            return make_token(lex, TOK_UNKNOWN, &lex->src[lex->pos-1], 1);
     }
 }
 
@@ -325,6 +353,10 @@ void lexer_init(Lexer *lex, const char *source) {
     lex->pos = 0;
     lex->line = 1;
     lex->col = 0;
+    lex->lineStart = 0;
+    lex->tokStart = 0;
+    lex->tokLine = 1;
+    lex->tokCol = 1;
     lex->current = lexer_next(lex);
 }
 

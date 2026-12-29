@@ -60,18 +60,31 @@ static void err_json(const char *kind, int line, int col, const char *expect, co
             kind, line, col, ex, gt, fx);
 }
 
-static void advance(Parser *p) { p->prevLine = p->lex.line; p->lex.current = lexer_next(&p->lex); }
+static void advance(Parser *p) {
+    p->last = p->lex.current.span;
+    p->prevLine = p->lex.current.span.endLine;
+    p->lex.current = lexer_next(&p->lex);
+}
 static Token peek(Parser *p) { return p->lex.current; }
 
+/* Join the start of `start` with the end of `end`. */
+static SourceSpan span_join(SourceSpan start, SourceSpan end) {
+    SourceSpan s = start;
+    s.end = end.end;
+    s.endLine = end.endLine;
+    s.endCol = end.endCol;
+    return s;
+}
+
 /* Postfix if/unless binds ONLY when it sits on the same line as the statement it modifies.
-   lexer_next() skips whitespace first, so p->lex.line is the line the current token starts on,
-   and p->prevLine is the line the last consumed token ended on.
+   The current token's span.line is the line it starts on, and p->prevLine is the line the
+   last consumed token ended on.
    Without this check the `if` of the NEXT line's `if cond { ... }` is swallowed as a postfix
    condition; the orphaned `{ ... }` then lands in expression position, where parse_primary()
    builds a dict literal and consume(TOK_COLON) dies on the closing brace. */
 static int postfix_cond_here(Parser *p) {
     if (peek(p).type != TOK_IF && peek(p).type != TOK_UNLESS) return 0;
-    return p->lex.line == p->prevLine;
+    return peek(p).span.line == p->prevLine;
 }
 
 static Token peek_next(Parser *p) {
@@ -119,7 +132,7 @@ static void parse_error_expected(Parser *p, const char *expected, Token got) {
     char buf[64];
     snprintf(buf, sizeof(buf), "%.*s", (int)got.text.length, got.text.start);
     if (g_err_json) {
-        err_json("parse", p->lex.line, p->lex.col, expected, buf, "check the syntax around this token");
+        err_json("parse", peek(p).span.line, peek(p).span.col, expected, buf, "check the syntax around this token");
         parse_fatal();
     }
     fprintf(stderr, "Error: expected '%s', but got '%s' (type %d)\n",
@@ -132,11 +145,11 @@ static Token consume(Parser *p, InimerseTokenType type, const char *expected) {
         char buf[64];
         snprintf(buf, sizeof(buf), "%.*s", (int)peek(p).text.length, peek(p).text.start);
         if (g_err_json) {
-            err_json("parse", p->lex.line, p->lex.col, expected, buf, "insert or fix the expected token at this position");
+            err_json("parse", peek(p).span.line, peek(p).span.col, expected, buf, "insert or fix the expected token at this position");
             parse_fatal();
         }
         fprintf(stderr, "Error at line %d: expected '%s', but got '%s' (type %d)\n",
-                p->lex.line, expected, buf, peek(p).type);
+                peek(p).span.line, expected, buf, peek(p).type);
         parse_fatal();
     }
     Token t = peek(p);
@@ -157,16 +170,17 @@ static char *sv_dup(StringView sv) { char *s = malloc(sv.length + 1); memcpy(s, 
 static Stmt **parse_block(Parser *p, int *count);
 
 /* f-string interpolation: $"a={x} b={y}" -> "a=" + x + " b=" + y (plain identifiers only inside {}) */
-static Expr *fstr_append(Expr *acc, Expr *e) {
+static Expr *fstr_append(Expr *acc, Expr *e, SourceSpan span) {
     if (!acc) return e;
     Expr *bin = calloc(1, sizeof(Expr));
     bin->type = EXPR_BINARY;
+    bin->span = span;
     bin->binary.op = TOK_PLUS;
     bin->binary.left = acc;
     bin->binary.right = e;
     return bin;
 }
-static Expr *parse_fstring(Parser *p, StringView text) {
+static Expr *parse_fstring(Parser *p, StringView text, SourceSpan span) {
     (void)p;
     Expr *acc = NULL;
     const char *s = text.start;
@@ -179,8 +193,9 @@ static Expr *parse_fstring(Parser *p, StringView text) {
                 seg[segLen] = 0;
                 Expr *e = calloc(1, sizeof(Expr));
                 e->type = EXPR_STRING;
+                e->span = span;
                 e->stringVal.start = strdup(seg); e->stringVal.length = (int)strlen(seg);
-                acc = fstr_append(acc, e);
+                acc = fstr_append(acc, e, span);
                 segLen = 0;
             }
             s++;
@@ -199,8 +214,9 @@ static Expr *parse_fstring(Parser *p, StringView text) {
             }
             Expr *id = calloc(1, sizeof(Expr));
             id->type = EXPR_IDENT;
+            id->span = span;
             id->identName.start = strdup(name); id->identName.length = (int)strlen(name);
-            acc = fstr_append(acc, id);
+            acc = fstr_append(acc, id, span);
         } else {
             if (segLen < 510) seg[segLen++] = *s;
             s++;
@@ -210,12 +226,14 @@ static Expr *parse_fstring(Parser *p, StringView text) {
         seg[segLen] = 0;
         Expr *e = calloc(1, sizeof(Expr));
         e->type = EXPR_STRING;
+        e->span = span;
         e->stringVal.start = strdup(seg); e->stringVal.length = (int)strlen(seg);
-        acc = fstr_append(acc, e);
+        acc = fstr_append(acc, e, span);
     }
     if (!acc) {
         Expr *e = calloc(1, sizeof(Expr));
         e->type = EXPR_STRING;
+        e->span = span;
         e->stringVal = sv_from_cstr("");
         return e;
     }
@@ -250,6 +268,7 @@ static Expr *parse_primary(Parser *p) {
             advance(p);
             Expr *e = calloc(1, sizeof(Expr));
             e->type = EXPR_IDENT;
+            e->span = t.span;
             e->identName = sv_from_cstr(fname);
             return e;
         }
@@ -263,31 +282,31 @@ static Expr *parse_primary(Parser *p) {
                                  memchr(t.text.start, 'E', t.text.length) != NULL);
         if (is_float) {
             double val = strtod(t.text.start, NULL);
-            Expr *e = calloc(1, sizeof(Expr)); e->type = EXPR_FLOAT; e->floatVal = val; return e;
+            Expr *e = calloc(1, sizeof(Expr)); e->type = EXPR_FLOAT; e->span = t.span; e->floatVal = val; return e;
         } else {
             long long val = strtoll(t.text.start, NULL, hex ? 16 : 10);
-            Expr *e = calloc(1, sizeof(Expr)); e->type = EXPR_NUMBER; e->intVal = val; return e;
+            Expr *e = calloc(1, sizeof(Expr)); e->type = EXPR_NUMBER; e->span = t.span; e->intVal = val; return e;
         }
     }
     if (t.type == TOK_STRING) {
         advance(p);
-        Expr *e = calloc(1, sizeof(Expr)); e->type = EXPR_STRING; e->stringVal = t.text; return e;
+        Expr *e = calloc(1, sizeof(Expr)); e->type = EXPR_STRING; e->span = t.span; e->stringVal = t.text; return e;
     }
     if (t.type == TOK_FSTRING) {
         advance(p);
-        return parse_fstring(p, t.text);
+        return parse_fstring(p, t.text, t.span);
     }
     if (t.type == TOK_TRUE || t.type == TOK_FALSE) {
         advance(p);
-        Expr *e = calloc(1, sizeof(Expr)); e->type = EXPR_BOOL; e->boolVal = (t.type == TOK_TRUE); return e;
+        Expr *e = calloc(1, sizeof(Expr)); e->type = EXPR_BOOL; e->span = t.span; e->boolVal = (t.type == TOK_TRUE); return e;
     }
     if (t.type == TOK_IDENT) {
         advance(p);
-        Expr *e = calloc(1, sizeof(Expr)); e->type = EXPR_IDENT; e->identName = t.text; return e;
+        Expr *e = calloc(1, sizeof(Expr)); e->type = EXPR_IDENT; e->span = t.span; e->identName = t.text; return e;
     }
     if (t.type == TOK_THIS) {
         advance(p);
-        Expr *e = calloc(1, sizeof(Expr)); e->type = EXPR_IDENT; e->identName = sv_from_cstr("this"); return e;
+        Expr *e = calloc(1, sizeof(Expr)); e->type = EXPR_IDENT; e->span = t.span; e->identName = sv_from_cstr("this"); return e;
     }
     if (t.type == TOK_LPAREN || t.type == TOK_LBRACKET) {
         if (looks_like_bare_interval(p)) return parse_bare_interval(p);
@@ -302,6 +321,7 @@ static Expr *parse_primary(Parser *p) {
         e->lambda.params = NULL;
         e->lambda.paramCount = 0;
         e->lambda.body = parse_expr(p);
+        e->span = span_join(t.span, p->last);
         return e;
     }
     /* Parenthesized single-parameter lambda: `(x -> expr)` is needed when a
@@ -320,6 +340,7 @@ static Expr *parse_primary(Parser *p) {
         e->lambda.paramCount = 1;
         e->lambda.body = parse_expr(p);
         consume(p, TOK_RPAREN, "')'");
+        e->span = span_join(t.span, p->last);
         return e;
     }
     if (t.type == TOK_LPAREN && peek_next(p).type == TOK_IDENT &&
@@ -334,12 +355,14 @@ static Expr *parse_primary(Parser *p) {
         e->lambda.params[0] = pn.text;
         e->lambda.paramCount = 1;
         e->lambda.body = parse_expr(p);
+        e->span = span_join(t.span, p->last);
         return e;
     }
     if (t.type == TOK_LPAREN) {
         advance(p);
         Expr *e = parse_expr(p);
         consume(p, TOK_RPAREN, "')'");
+        e->span = span_join(t.span, p->last);
         return e;
     }
     if (t.type == TOK_LBRACKET) {
@@ -354,6 +377,7 @@ static Expr *parse_primary(Parser *p) {
             } while (1);
         }
         consume(p, TOK_RBRACKET, "']'");
+        e->span = span_join(t.span, p->last);
         return e;
     }
     if (t.type == TOK_LBRACE) {
@@ -369,6 +393,7 @@ static Expr *parse_primary(Parser *p) {
             consume(p, TOK_PIPE, "'|'");
             e->setcomp.cond = parse_expr(p);
             consume(p, TOK_RBRACE, "'}'");
+            e->span = span_join(t.span, p->last);
             return e;
         }
 
@@ -388,6 +413,7 @@ static Expr *parse_primary(Parser *p) {
             } while (1);
         }
         consume(p, TOK_RBRACE, "'}'");
+        e->span = span_join(t.span, p->last);
         return e;
     }
     parse_error_expected(p, "expression", t);
@@ -439,7 +465,7 @@ static bool looks_like_interval(Parser *p, InimerseTokenType open, StringView na
     return false;
 }
 
-static Expr *parse_set_interval(Parser *p, StringView base) {
+static Expr *parse_set_interval(Parser *p, StringView base, SourceSpan baseSpan) {
     Token open = peek(p);
     advance(p);
     int loInc = (open.type == TOK_LBRACKET);
@@ -456,6 +482,7 @@ static Expr *parse_set_interval(Parser *p, StringView base) {
     Token close = (peek(p).type == TOK_RBRACKET) ? consume(p, TOK_RBRACKET, "']'") : consume(p, TOK_RPAREN, "')'");
     Expr *e = calloc(1, sizeof(Expr));
     e->type = EXPR_SETINTERVAL;
+    e->span = span_join(baseSpan, p->last);
     e->setinterval.base = base;
     e->setinterval.lo = lo;
     e->setinterval.hi = hi;
@@ -511,6 +538,7 @@ static Expr *parse_bare_interval(Parser *p) {
     Token close = (peek(p).type == TOK_RBRACKET) ? consume(p, TOK_RBRACKET, "']'") : consume(p, TOK_RPAREN, "')'");
     Expr *e = calloc(1, sizeof(Expr));
     e->type = EXPR_SETINTERVAL;
+    e->span = span_join(open.span, p->last);
     e->setinterval.base = sv_from_cstr("R");
     e->setinterval.lo = lo;
     e->setinterval.hi = hi;
@@ -531,6 +559,7 @@ static bool looks_like_set_start(Parser *p) {
 }
 
 static Expr *parse_set_literal(Parser *p) {
+    SourceSpan start = peek(p).span;
     Expr *e = calloc(1, sizeof(Expr));
     e->type = EXPR_SETLIT;
     e->setlit.items = NULL;
@@ -540,6 +569,7 @@ static Expr *parse_set_literal(Parser *p) {
         e->setlit.items = realloc(e->setlit.items, (e->setlit.count + 1) * sizeof(Expr*));
         e->setlit.items[e->setlit.count++] = item;
     } while (match(p, TOK_COMMA));
+    e->span = span_join(start, p->last);
     return e;
 }
 
@@ -550,7 +580,8 @@ static Expr *parse_postfix(Parser *p) {
         if ((t.type == TOK_LBRACKET || t.type == TOK_LPAREN) && e->type == EXPR_IDENT &&
             looks_like_interval(p, t.type, e->identName)) {
             StringView base = e->identName;
-            e = parse_set_interval(p, base);
+            SourceSpan baseSpan = e->span;
+            e = parse_set_interval(p, base, baseSpan);
         }
         else if (t.type == TOK_QUESTION && peek_next(p).type == TOK_DOT) {
             advance(p); advance(p);
@@ -564,6 +595,7 @@ static Expr *parse_postfix(Parser *p) {
             }
             Expr *mem = calloc(1, sizeof(*mem));
             mem->type = EXPR_MEMBER; mem->member.object = e; mem->member.member = name.text; mem->member.safe = true;
+            mem->span = span_join(e->span, p->last);
             e = mem;
         }
         else if (t.type == TOK_DOT) {
@@ -588,9 +620,10 @@ static Expr *parse_postfix(Parser *p) {
             mem->type = EXPR_MEMBER;
             mem->member.object = e;
             mem->member.member = name.text;
+            mem->span = span_join(e->span, p->last);
             e = mem;
         }
-        else if (t.type == TOK_LBRACKET) { advance(p); Expr *index = parse_expr(p); consume(p, TOK_RBRACKET, "']'"); Expr *idx = calloc(1, sizeof(Expr)); idx->type = EXPR_INDEX; idx->index.object = e; idx->index.index = index; e = idx; }
+        else if (t.type == TOK_LBRACKET) { advance(p); Expr *index = parse_expr(p); consume(p, TOK_RBRACKET, "']'"); Expr *idx = calloc(1, sizeof(Expr)); idx->type = EXPR_INDEX; idx->index.object = e; idx->index.index = index; idx->span = span_join(e->span, p->last); e = idx; }
         else if (t.type == TOK_QUESTION && peek_next(p).type == TOK_QUESTION) {
             /* `??` is an infix nil-coalescing operator; leave both tokens
                for parse_expr while a single `?` remains Result propagation. */
@@ -601,6 +634,7 @@ static Expr *parse_postfix(Parser *p) {
             Expr *prop = calloc(1, sizeof(*prop));
             prop->type = EXPR_PROPAGATE;
             prop->propagate.value = e;
+            prop->span = span_join(e->span, p->last);
             e = prop;
         }
         else if (t.type == TOK_ARROW) {
@@ -617,10 +651,12 @@ static Expr *parse_postfix(Parser *p) {
             cast->type = EXPR_ARROW_CAST;
             cast->arrowCast.object = e;
             cast->arrowCast.typeKind = kind;
+            cast->span = span_join(e->span, p->last);
             e = cast;
         }
         else if (t.type == TOK_LPAREN) {
                 Token after = peek_next(p); if (after.type == TOK_IDENT) { Token nxt2 = peek_next_next(p); if (nxt2.type == TOK_COLON || nxt2.type == TOK_EQ) break; }
+            SourceSpan callStart = e->span;
             advance(p); Expr *call = calloc(1, sizeof(Expr)); call->type = EXPR_CALL; call->call.callee = e; call->call.args = NULL; call->call.argCount = 0;
             if (peek(p).type != TOK_RPAREN) {
                 do {
@@ -630,7 +666,7 @@ static Expr *parse_postfix(Parser *p) {
                 if (!match(p, TOK_COMMA) || peek(p).type == TOK_RPAREN) break;
                 } while (1);
             }
-            consume(p, TOK_RPAREN, "')'"); e = call;
+            consume(p, TOK_RPAREN, "')'"); call->span = span_join(callStart, p->last); e = call;
         } else break;
     }
     return e;
@@ -639,11 +675,11 @@ static Expr *parse_postfix(Parser *p) {
 static Expr *parse_unary(Parser *p) {
     if (peek(p).type == TOK_MIN || peek(p).type == TOK_MAX) {
         Token op = peek(p); advance(p); Expr *operand = parse_unary(p);
-        Expr *u = calloc(1, sizeof(Expr)); u->type = EXPR_UNARY; u->unary.op = op.type; u->unary.operand = operand; return u;
+        Expr *u = calloc(1, sizeof(Expr)); u->type = EXPR_UNARY; u->span = span_join(op.span, p->last); u->unary.op = op.type; u->unary.operand = operand; return u;
     }
     if (peek(p).type == TOK_MINUS || peek(p).type == TOK_PLUS || peek(p).type == TOK_NOT) {
         Token op = peek(p); advance(p); Expr *operand = parse_unary(p);
-        Expr *u = calloc(1, sizeof(Expr)); u->type = EXPR_UNARY; u->unary.op = op.type; u->unary.operand = operand; return u;
+        Expr *u = calloc(1, sizeof(Expr)); u->type = EXPR_UNARY; u->span = span_join(op.span, p->last); u->unary.op = op.type; u->unary.operand = operand; return u;
     }
     return parse_postfix(p);
 }
@@ -652,7 +688,7 @@ static Expr *parse_mul_div(Parser *p) {
     Expr *e = parse_unary(p);
     while (peek(p).type == TOK_STAR || peek(p).type == TOK_SLASH || peek(p).type == TOK_PERCENT) {
         Token op = peek(p); advance(p); Expr *right = parse_unary(p);
-        Expr *bin = calloc(1, sizeof(Expr)); bin->type = EXPR_BINARY; bin->binary.left = e; bin->binary.op = op.type; bin->binary.right = right; e = bin;
+        Expr *bin = calloc(1, sizeof(Expr)); bin->type = EXPR_BINARY; bin->span = span_join(e->span, p->last); bin->binary.left = e; bin->binary.op = op.type; bin->binary.right = right; e = bin;
     }
     return e;
 }
@@ -661,12 +697,13 @@ static Expr *parse_add_sub(Parser *p) {
     Expr *e = parse_mul_div(p);
     while (peek(p).type == TOK_PLUS || peek(p).type == TOK_MINUS) {
         Token op = peek(p); advance(p); Expr *right = parse_mul_div(p);
-        Expr *bin = calloc(1, sizeof(Expr)); bin->type = EXPR_BINARY; bin->binary.left = e; bin->binary.op = op.type; bin->binary.right = right; e = bin;
+        Expr *bin = calloc(1, sizeof(Expr)); bin->type = EXPR_BINARY; bin->span = span_join(e->span, p->last); bin->binary.left = e; bin->binary.op = op.type; bin->binary.right = right; e = bin;
     }
     return e;
 }
 
 static Expr *parse_comparison(Parser *p) {
+    SourceSpan startSpan = peek(p).span;
     Expr *e = parse_add_sub(p);
     Expr **operands = NULL;
     InimerseTokenType *ops = NULL;
@@ -692,18 +729,21 @@ static Expr *parse_comparison(Parser *p) {
             call->type = EXPR_CALL;
             call->call.callee = calloc(1, sizeof(Expr));
             call->call.callee->type = EXPR_IDENT;
+            call->call.callee->span = op.span;
             call->call.callee->identName = sv_from_cstr("match");
             call->call.args = malloc(2 * sizeof(Expr*));
             call->call.args[0] = e;
             call->call.args[1] = right;
             call->call.argCount = 2;
+            call->span = span_join(e->span, p->last);
             e = call;
         } else {
-            Expr *bin = calloc(1, sizeof(Expr)); bin->type = EXPR_BINARY; bin->binary.left = e; bin->binary.op = op.type; bin->binary.right = right; e = bin;
+            Expr *bin = calloc(1, sizeof(Expr)); bin->type = EXPR_BINARY; bin->span = span_join(e->span, p->last); bin->binary.left = e; bin->binary.op = op.type; bin->binary.right = right; e = bin;
         }
     }
     if (count > 0) {
         Expr *chain = calloc(1, sizeof(*chain)); chain->type = EXPR_CHAIN_COMPARE;
+        chain->span = span_join(startSpan, p->last);
         chain->chain.operands = operands; chain->chain.ops = ops; chain->chain.count = count; e = chain;
     }
     return e;
@@ -713,7 +753,7 @@ static Expr *parse_logic_and(Parser *p) {
     Expr *e = parse_comparison(p);
     while (match(p, TOK_AND)) {
         Expr *right = parse_comparison(p);
-        Expr *bin = calloc(1, sizeof(Expr)); bin->type = EXPR_BINARY; bin->binary.left = e; bin->binary.op = TOK_AND; bin->binary.right = right; e = bin;
+        Expr *bin = calloc(1, sizeof(Expr)); bin->type = EXPR_BINARY; bin->span = span_join(e->span, p->last); bin->binary.left = e; bin->binary.op = TOK_AND; bin->binary.right = right; e = bin;
     }
     return e;
 }
@@ -722,7 +762,7 @@ static Expr *parse_logic_or(Parser *p) {
     Expr *e = parse_logic_and(p);
     while (match(p, TOK_OR)) {
         Expr *right = parse_logic_and(p);
-        Expr *bin = calloc(1, sizeof(Expr)); bin->type = EXPR_BINARY; bin->binary.left = e; bin->binary.op = TOK_OR; bin->binary.right = right; e = bin;
+        Expr *bin = calloc(1, sizeof(Expr)); bin->type = EXPR_BINARY; bin->span = span_join(e->span, p->last); bin->binary.left = e; bin->binary.op = TOK_OR; bin->binary.right = right; e = bin;
     }
     return e;
 }
@@ -734,6 +774,7 @@ static Expr *parse_coalesce(Parser *p) {
         Expr *right = parse_logic_or(p);
         Expr *bin = calloc(1, sizeof(Expr));
         bin->type = EXPR_BINARY; bin->binary.left = e; bin->binary.op = TOK_QUESTION; bin->binary.right = right;
+        bin->span = span_join(e->span, p->last);
         e = bin;
     }
     return e;
@@ -745,7 +786,7 @@ static Expr *parse_lambda_prefix(Parser *p) {
     if (t.type == TOK_IDENT && n.type == TOK_ARROW) {
         advance(p); advance(p); Expr *e = calloc(1, sizeof(*e)); e->type = EXPR_LAMBDA;
         e->lambda.params = malloc(sizeof(StringView)); e->lambda.params[0] = t.text;
-        e->lambda.paramCount = 1; e->lambda.body = parse_expr(p); return e;
+        e->lambda.paramCount = 1; e->lambda.body = parse_expr(p); e->span = span_join(t.span, p->last); return e;
     }
     if (t.type == TOK_LPAREN && n.type == TOK_IDENT) {
         Token q = peek_next_next(p);
@@ -755,7 +796,7 @@ static Expr *parse_lambda_prefix(Parser *p) {
             consume(p, TOK_RPAREN, "')'");
             if (!match(p, TOK_ARROW)) { free(ps); return NULL; }
             Expr *e = calloc(1, sizeof(*e)); e->type = EXPR_LAMBDA; e->lambda.params = ps;
-            e->lambda.paramCount = count; e->lambda.body = parse_expr(p); return e;
+            e->lambda.paramCount = count; e->lambda.body = parse_expr(p); e->span = span_join(t.span, p->last); return e;
         }
     }
     return NULL;
@@ -764,15 +805,21 @@ static Expr *parse_expr(Parser *p) {
     Expr *lambda = parse_lambda_prefix(p);
     if (lambda) return lambda;
     Expr *left = parse_coalesce(p);
-    while (match(p, TOK_COMPOSE)) {
+    while (peek(p).type == TOK_COMPOSE) {
+        SourceSpan opSpan = peek(p).span;
+        SourceSpan leftStart = left->span;
+        advance(p);
         Expr *right = parse_logic_or(p);
-        Expr *arg = calloc(1, sizeof(*arg)); arg->type = EXPR_IDENT; arg->identName = sv_from_cstr("__compose_arg");
-        Expr *inner = calloc(1, sizeof(*inner)); inner->type = EXPR_CALL; inner->call.callee = left; inner->call.args = malloc(sizeof(Expr *)); inner->call.args[0] = arg; inner->call.argCount = 1;
-        Expr *outer = calloc(1, sizeof(*outer)); outer->type = EXPR_CALL; outer->call.callee = right; outer->call.args = malloc(sizeof(Expr *)); outer->call.args[0] = inner; outer->call.argCount = 1;
-        Expr *composed = calloc(1, sizeof(*composed)); composed->type = EXPR_LAMBDA; composed->lambda.params = malloc(sizeof(StringView)); composed->lambda.params[0] = sv_from_cstr("__compose_arg"); composed->lambda.paramCount = 1; composed->lambda.body = outer;
+        SourceSpan composedSpan = span_join(leftStart, p->last);
+        Expr *arg = calloc(1, sizeof(*arg)); arg->type = EXPR_IDENT; arg->span = opSpan; arg->identName = sv_from_cstr("__compose_arg");
+        Expr *inner = calloc(1, sizeof(*inner)); inner->type = EXPR_CALL; inner->span = composedSpan; inner->call.callee = left; inner->call.args = malloc(sizeof(Expr *)); inner->call.args[0] = arg; inner->call.argCount = 1;
+        Expr *outer = calloc(1, sizeof(*outer)); outer->type = EXPR_CALL; outer->span = composedSpan; outer->call.callee = right; outer->call.args = malloc(sizeof(Expr *)); outer->call.args[0] = inner; outer->call.argCount = 1;
+        Expr *composed = calloc(1, sizeof(*composed)); composed->type = EXPR_LAMBDA; composed->span = composedSpan; composed->lambda.params = malloc(sizeof(StringView)); composed->lambda.params[0] = sv_from_cstr("__compose_arg"); composed->lambda.paramCount = 1; composed->lambda.body = outer;
         left = composed;
     }
-    while (match(p, TOK_PIPELINE)) {
+    while (peek(p).type == TOK_PIPELINE) {
+        SourceSpan leftStart = left->span;
+        advance(p);
         Expr *right = parse_logic_or(p);
         Expr *call;
         if (right->type == EXPR_CALL) {
@@ -790,6 +837,7 @@ static Expr *parse_expr(Parser *p) {
             call->call.args[0] = left;
             call->call.argCount = 1;
         }
+        call->span = span_join(leftStart, p->last);
         left = call;
     }
     return left;
@@ -900,12 +948,16 @@ static Stmt **parse_body(Parser *p, int *count) {
 
 /* if 语句尾部：elif / else 链（elif 等价�?else + 嵌套 if，支持任意长度链�?*/
 static void parse_if_tail(Parser *p, Stmt *stmt) {
-    if (match(p, TOK_ELIF)) {
+    if (peek(p).type == TOK_ELIF) {
+        Token elifTok = peek(p);
+        advance(p);
         Stmt *nested = calloc(1, sizeof(Stmt));
         nested->type = STMT_IF;
         nested->ifStmt.condition = parse_expr(p);
         nested->ifStmt.thenBody = parse_body(p, &nested->ifStmt.thenCount);
         parse_if_tail(p, nested);
+        nested->line = elifTok.span.line;
+        nested->span = span_join(elifTok.span, p->last);
         stmt->ifStmt.elseBody = malloc(sizeof(Stmt*));
         stmt->ifStmt.elseBody[0] = nested;
         stmt->ifStmt.elseCount = 1;
@@ -1096,6 +1148,7 @@ static Stmt *parse_case(Parser *p) {
                 Expr *right = parse_expr(p);
                 Expr *both = calloc(1, sizeof(*both)); both->type = EXPR_BINARY;
                 both->binary.left = br->guard; both->binary.op = TOK_AND; both->binary.right = right;
+                both->span = span_join(br->guard->span, p->last);
                 br->guard = both;
             }
         }
@@ -1111,7 +1164,7 @@ static Stmt *parse_case(Parser *p) {
         }
         if (peek(p).type == TOK_COLON) {
             if (g_err_json) {
-                err_json("parse", p->lex.line, p->lex.col, "',' or '}'", ":", "wrap the case action in { } when followed by a comparison branch");
+                err_json("parse", peek(p).span.line, peek(p).span.col, "',' or '}'", ":", "wrap the case action in { } when followed by a comparison branch");
                 parse_fatal();
             }
             fprintf(stderr, "Error: case action expression runs into ':' - wrap the action in { } when followed by a comparison branch.\n");
@@ -1301,11 +1354,12 @@ static Stmt *parse_throw(Parser *p) {
 static Stmt *parse_stmt_impl(Parser *p);
 
 /* parse_stmt: records the source line of the statement's first token for the
-   debug line table (--debug-info sidecar). */
+   debug line table (--debug-info sidecar), and records its full span. */
 static Stmt *parse_stmt(Parser *p) {
-    int line = p->lex.line;
+    SourceSpan start = peek(p).span;
+    int line = peek(p).span.line;
     Stmt *s = parse_stmt_impl(p);
-    if (s) s->line = line;
+    if (s) { s->line = line; s->span = span_join(start, p->last); }
     return s;
 }
 
@@ -1375,7 +1429,7 @@ static Stmt *parse_stmt_impl(Parser *p) {
        两种静默结果都比一条可定位的语法错误糟。 */
     if (t.type == TOK_BE) {
         if (g_err_json) {
-            err_json("parse", p->lex.line, p->lex.col,
+            err_json("parse", peek(p).span.line, peek(p).span.col,
                      "`be` declarations were removed (docs/SYNTAX.md 6.3)", "be",
                      "write `name: set [= init]` in place of `name be set [: init]`");
             parse_fatal();
@@ -1383,7 +1437,7 @@ static Stmt *parse_stmt_impl(Parser *p) {
         fprintf(stderr,
                 "Error at line %d: `be` declarations were removed (docs/SYNTAX.md 6.3); "
                 "write `name: set [= init]` in place of `name be set [: init]`\n",
-                p->lex.line);
+                peek(p).span.line);
         parse_fatal();
     }
 
@@ -1461,6 +1515,7 @@ static Stmt *parse_stmt_impl(Parser *p) {
         Expr *condition = parse_expr(p);
         Expr *neg = calloc(1, sizeof(*neg)); neg->type = EXPR_UNARY;
         neg->unary.op = TOK_NOT; neg->unary.operand = condition;
+        neg->span = span_join(t.span, condition->span);
         stmt->ifStmt.condition = neg;
         stmt->ifStmt.thenBody = parse_body(p, &stmt->ifStmt.thenCount);
         parse_if_tail(p, stmt);
@@ -1594,8 +1649,8 @@ static Stmt *parse_stmt_impl(Parser *p) {
     else if (t.type == TOK_THREAD || t.type == TOK_TASK) {
         /* trap: task/thread definitions inside loop bodies are silently ineffective (never executed); reject at compile time */
         if (p->loop_depth > 0) {
-            if (g_err_json) { err_json("parse", p->lex.line, p->lex.col, "top-level", "task/thread", "definitions inside a loop are silently ineffective; define at top level"); parse_fatal(); }
-            fprintf(stderr, "Error at line %d: task/thread definitions inside a loop are silently ineffective; define at top level\n", p->lex.line);
+            if (g_err_json) { err_json("parse", peek(p).span.line, peek(p).span.col, "top-level", "task/thread", "definitions inside a loop are silently ineffective; define at top level"); parse_fatal(); }
+            fprintf(stderr, "Error at line %d: task/thread definitions inside a loop are silently ineffective; define at top level\n", peek(p).span.line);
             parse_fatal();
         }
         advance(p); Stmt *stmt = calloc(1, sizeof(Stmt)); stmt->type = STMT_THREAD_DEF;
@@ -1682,7 +1737,9 @@ static Stmt *parse_stmt_impl(Parser *p) {
     else if (t.type == TOK_RECV) {
         advance(p); Stmt *stmt = calloc(1, sizeof(Stmt)); stmt->type = STMT_RECV;
         Expr *var = calloc(1, sizeof(Expr)); var->type = EXPR_IDENT;
-        var->identName = consume(p, TOK_IDENT, "variable").text;
+        Token v = consume(p, TOK_IDENT, "variable");
+        var->span = v.span;
+        var->identName = v.text;
         stmt->recvStmt.target = var;
         stmt->recvStmt.timeout = NULL;
         if (match(p, TOK_COMMA)) stmt->recvStmt.timeout = parse_expr(p);
@@ -1693,7 +1750,9 @@ static Stmt *parse_stmt_impl(Parser *p) {
         if (peek(p).type == TOK_EQ || peek(p).type == TOK_PLUS_EQ || peek(p).type == TOK_MINUS_EQ ||
             peek(p).type == TOK_STAR_EQ || peek(p).type == TOK_SLASH_EQ ||
             peek(p).type == TOK_PLUS_PLUS || peek(p).type == TOK_MINUS_MINUS) {
-            InimerseTokenType op = peek(p).type; advance(p);
+            InimerseTokenType op = peek(p).type;
+            SourceSpan opSpan = peek(p).span;
+            advance(p);
             /* `nil = ...` must be refused, and refused as a NAME rather than by
                making nil a literal.  nil is not a keyword in this language
                (docs/SYNTAX.md 2: "nil | no literal | undeclared variables and
@@ -1717,9 +1776,10 @@ static Stmt *parse_stmt_impl(Parser *p) {
                     fprintf(stderr, "Error: '++'/'--' currently only supported on simple variables\n");
                     parse_fatal();
                 }
-                Expr *one = calloc(1, sizeof(Expr)); one->type = EXPR_NUMBER; one->intVal = 1;
+                Expr *one = calloc(1, sizeof(Expr)); one->type = EXPR_NUMBER; one->span = opSpan; one->intVal = 1;
                 Expr *bin = calloc(1, sizeof(Expr));
                 bin->type = EXPR_BINARY;
+                bin->span = span_join(expr->span, p->last);
                 bin->binary.left = expr;
                 bin->binary.op = (op == TOK_PLUS_PLUS) ? TOK_PLUS : TOK_MINUS;
                 bin->binary.right = one;
@@ -1730,6 +1790,7 @@ static Stmt *parse_stmt_impl(Parser *p) {
                 /* x += v  =>  x = x + v */
                 Expr *bin = calloc(1, sizeof(Expr));
                 bin->type = EXPR_BINARY;
+                bin->span = span_join(expr->span, p->last);
                 bin->binary.left = expr;
                 bin->binary.op = (op == TOK_PLUS_EQ) ? TOK_PLUS : (op == TOK_MINUS_EQ) ? TOK_MINUS :
                                  (op == TOK_STAR_EQ) ? TOK_STAR : TOK_SLASH;
@@ -1743,13 +1804,16 @@ static Stmt *parse_stmt_impl(Parser *p) {
         }
         if (postfix_cond_here(p)) {
             int invert = (peek(p).type == TOK_UNLESS);
+            SourceSpan condKeyword = peek(p).span;
             advance(p);
             Expr *condition = parse_expr(p);
             if (invert) {
                 Expr *neg = calloc(1, sizeof(*neg)); neg->type = EXPR_UNARY;
                 neg->unary.op = TOK_NOT; neg->unary.operand = condition; condition = neg;
+                neg->span = span_join(condKeyword, condition->span);
             }
             Stmt *body = calloc(1, sizeof(*body)); body->type = STMT_EXPR; body->exprStmt.expr = expr;
+            body->line = expr->span.line; body->span = expr->span;
             Stmt *stmt = calloc(1, sizeof(*stmt)); stmt->type = STMT_IF;
             stmt->ifStmt.condition = condition; stmt->ifStmt.thenBody = malloc(sizeof(*stmt->ifStmt.thenBody));
             stmt->ifStmt.thenBody[0] = body; stmt->ifStmt.thenCount = 1;
@@ -1792,7 +1856,7 @@ static Stmt *parse_simple_stmt(Parser *p) {
             snprintf(joined, part.text.length + 5, "say_%.*s",
                      (int)part.text.length, part.text.start);
             Expr *callee = calloc(1, sizeof(Expr)), *call = calloc(1, sizeof(Expr));
-            callee->type = EXPR_IDENT;
+            callee->type = EXPR_IDENT; callee->span = part.span;
             /* NOT freed: sv_from_cstr stores the POINTER (src/common/common.h)
                and this AST outlives the parse. */
             callee->identName = sv_from_cstr(joined);
@@ -1806,17 +1870,21 @@ static Stmt *parse_simple_stmt(Parser *p) {
                 }
                 consume(p, TOK_RPAREN, "')'");
             }
+            call->span = span_join(t.span, p->last);
             Stmt *routed = calloc(1, sizeof(*routed));
             routed->type = STMT_EXPR; routed->exprStmt.expr = call;
+            routed->line = t.span.line; routed->span = span_join(t.span, p->last);
             return routed;
         }
         Stmt *say = calloc(1, sizeof(*say)); say->type = STMT_SAY; say->sayStmt.message = parse_expr(p);
+        say->line = t.span.line; say->span = span_join(t.span, p->last);
         if (postfix_cond_here(p)) {
             int invert = (peek(p).type == TOK_UNLESS); advance(p);
             Expr *condition = parse_expr(p);
             if (invert) {
                 Expr *neg = calloc(1, sizeof(*neg)); neg->type = EXPR_UNARY;
                 neg->unary.op = TOK_NOT; neg->unary.operand = condition; condition = neg;
+                neg->span = span_join(say->span, condition->span);
             }
             Stmt *stmt = calloc(1, sizeof(*stmt)); stmt->type = STMT_IF;
             stmt->ifStmt.condition = condition; stmt->ifStmt.thenBody = malloc(sizeof(*stmt->ifStmt.thenBody));
@@ -1833,8 +1901,8 @@ static Stmt *parse_simple_stmt(Parser *p) {
         else stmt->threadCtrlStmt.name = consume(p, TOK_IDENT, "thread name").text;
         return stmt;
     }
-    else if (t.type == TOK_INT || t.type == TOK_FLOAT || t.type == TOK_STR || t.type == TOK_BOOL) { advance(p); Token id = consume(p, TOK_IDENT, "variable name"); int tagCount = 0; Tag *tags = NULL; if (peek(p).type == TOK_IDENT && sv_eq_cstr(peek(p).text, "with")) { advance(p); tags = parse_with_clause(p, &tagCount); } Expr *value = NULL; if (match(p, TOK_EQ)) value = parse_expr(p); Stmt *stmt = calloc(1, sizeof(Stmt)); stmt->type = STMT_ASSIGN; Expr *var = calloc(1, sizeof(Expr)); var->type = EXPR_IDENT; var->identName = id.text; stmt->assignStmt.target = var; stmt->assignStmt.value = value; free(tags); return stmt; }
-    else if (t.type == TOK_ARRAY) { advance(p); Token id = consume(p, TOK_IDENT, "array name"); if (match(p, TOK_EQ)) { Expr *value = parse_expr(p); Stmt *stmt = calloc(1, sizeof(Stmt)); stmt->type = STMT_ASSIGN; Expr *var = calloc(1, sizeof(Expr)); var->type = EXPR_IDENT; var->identName = id.text; stmt->assignStmt.target = var; stmt->assignStmt.value = value; return stmt; } else { Stmt *stmt = calloc(1, sizeof(Stmt)); stmt->type = STMT_ASSIGN; Expr *var = calloc(1, sizeof(Expr)); var->type = EXPR_IDENT; var->identName = id.text; stmt->assignStmt.target = var; stmt->assignStmt.value = NULL; return stmt; } }
+    else if (t.type == TOK_INT || t.type == TOK_FLOAT || t.type == TOK_STR || t.type == TOK_BOOL) { advance(p); Token id = consume(p, TOK_IDENT, "variable name"); int tagCount = 0; Tag *tags = NULL; if (peek(p).type == TOK_IDENT && sv_eq_cstr(peek(p).text, "with")) { advance(p); tags = parse_with_clause(p, &tagCount); } Expr *value = NULL; if (match(p, TOK_EQ)) value = parse_expr(p); Stmt *stmt = calloc(1, sizeof(Stmt)); stmt->type = STMT_ASSIGN; Expr *var = calloc(1, sizeof(Expr)); var->type = EXPR_IDENT; var->span = id.span; var->identName = id.text; stmt->assignStmt.target = var; stmt->assignStmt.value = value; free(tags); return stmt; }
+    else if (t.type == TOK_ARRAY) { advance(p); Token id = consume(p, TOK_IDENT, "array name"); if (match(p, TOK_EQ)) { Expr *value = parse_expr(p); Stmt *stmt = calloc(1, sizeof(Stmt)); stmt->type = STMT_ASSIGN; Expr *var = calloc(1, sizeof(Expr)); var->type = EXPR_IDENT; var->span = id.span; var->identName = id.text; stmt->assignStmt.target = var; stmt->assignStmt.value = value; return stmt; } else { Stmt *stmt = calloc(1, sizeof(Stmt)); stmt->type = STMT_ASSIGN; Expr *var = calloc(1, sizeof(Expr)); var->type = EXPR_IDENT; var->span = id.span; var->identName = id.text; stmt->assignStmt.target = var; stmt->assignStmt.value = NULL; return stmt; } }
     else { parse_error_expected(p, "statement", peek(p)); return NULL; }
 }
 
