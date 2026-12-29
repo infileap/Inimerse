@@ -216,3 +216,26 @@ python3 tools/z3bounds/extract_probe_table.py --bin "$PWD/build/inimerse" --root
 `tools/z3bounds/extract_probe_table.py` 的 `BASELINE` 从 `93/90/3` 更新为 `94/91/3`；新增探针 `top-level-return` 断言顶层 `if true { say "MARK=inside"; return 5 }` 后的 `say "MARK=after"` 不执行，C 与自举路由逐字一致（`MARK=before`/`MARK=inside`）；三个 expected-differ 不变（`WHY` 未改）。自举定点（`tools/dec_selfcompile_probe.py --bin ./build/inimerse`）：stage1 / stage1-rerun / stage2 / image-text 文本 `f0a205448d7c00d705694bf8f9f70dca1568679d2b5cb2dc9ff0c0d2acfe6275`（15,609 行 / 270,375 B），INIMBC 镜像 `74bfba07193705669da5831ad5ad9cf2f1060a26bad0f5abee776528e9fcd7fa`（6,611 行 / 235,197 B）；C 前端生成的 INIMBC 镜像本工作树读数 233,229 B，不作固定基线（输出目录相关）；`image1 == image2`；outlet `gen1-vs-gen2` 同镜像。
 
 wasm MIR 读数：`kMirCases` 28→29；`IR-WASM-MIR-TABLE|impl=mir|cases=29|enum=67`、`IR-WASM-MIR-CLAIMS|claimed=29|driven=29|undriven=(none)`、`IR-WASM-MIR-VERDICT|PASS|shell-mentions=6|walks=yes|moved=29|driven=29|enum=67|agree-program=no|incomplete=38|gate=reported`、`IR-WASM-MIR-KIND-CONFLICT|rows=134|writes=543|conflicts=2|type-checks=0|type-conflicts=0|clash-rows=2`、`WALK|rows=134|agrees=134|problems=0`、`OP_RETURN rows=3 rows-agree=3`；still-on-ast 38 个。`check_baseline_counts` 的 `src/` 68,061 行 / `.c` 64,770 行（11/11 match）与 `check_line_refs` assertions=0 均通过；相关 CTest 25/25 passed。 [obs: 57a41275]
+
+## 16. 后续读数：wasm MIR 字符串值模型（2026-12-29）
+
+分支 `ir/wasm-mir-string`（基于 `3f49e740`）给 wasm MIR 路径补 `OP_LOADK_STRING` 与最小字符串值模型：VM 的 `L_LOADK_STRING`（`src/vm/vm.c:3260`）从 `string_pool[r2]` 取字符串并按需 intern 成 `VAL_STRING`；本路径新增第 6 个宿主导入 `env.im_print_string(i32,i32)` 与数据段（AST 路径仍固定 5 个导入），把字符串字面量打包为低 32 位数据偏移、高 32 位字节长度的 i64 local，`OP_SAY` 拆出 ptr/len 调导入；`OP_MOV` 传播字符串 kind，目标原为 float 时用预留额外 i64 local 重标签；`OP_NOT`/`OP_AND`/`OP_OR` 与数值/比较 opcode 收到字符串源时按名拒绝。 [obs: 3f49e740]
+
+构造矩阵与 probe table 的读数：
+
+```
+python3 tools/dec_construct_matrix.py --bin "$PWD/build/inimerse"
+→ dec-constructs: probes=95 same=92 differ=0 c-fails=0 sh-fails=0 expected-differ=3
+```
+
+```
+python3 tools/z3bounds/extract_probe_table.py --bin "$PWD/build/inimerse" --root .
+→ VERDICTS|same=92|differ=3|c-fails=0|sh-fails=0|skip=0
+→ EXPECT|total=95|same=92|differ=3|status=match|source=pinned-baseline
+```
+
+其中 `CASES` 行原文：`→ CASES|total=95|same=92|differ=3|from_source=tools/dec_construct_matrix.py:38` [obs: 3f49e740]
+
+`tools/z3bounds/extract_probe_table.py` 的 `BASELINE` 从 `94/91/3` 更新为 `95/92/3`；新增探针 `string-literal-say` 断言 `say "MARK=hello"` 在 C 与自举路由下逐字一致；三个 expected-differ 不变（`WHY` 未改）。自举定点（`tools/dec_selfcompile_probe.py --bin ./build/inimerse`）：stage1 / stage1-rerun / stage2 / image-text 文本 `f0a205448d7c00d705694bf8f9f70dca1568679d2b5cb2dc9ff0c0d2acfe6275`（15,609 行 / 270,375 B），INIMBC 镜像 `74bfba07193705669da5831ad5ad9cf2f1060a26bad0f5abee776528e9fcd7fa`（6,611 行 / 235,197 B）；C 前端生成的 INIMBC 镜像本工作树读数 233,229 B，不作固定基线（输出目录相关）；`image1 == image2`；outlet `gen1-vs-gen2` 同镜像；paired `loadable=yes`、`selfhost route cases=293 agrees`。
+
+wasm MIR 读数：`kMirCases` 29→30；`IR-WASM-MIR-TABLE|impl=mir|cases=30|enum=67`、`IR-WASM-MIR-IMPORTS|declared=6|actual=6|basis=source-scan|agree=yes`、`IR-WASM-MIR-KIND-CONFLICT|rows=137|writes=553|conflicts=2|type-checks=0|type-conflicts=0|clash-rows=2`、`IR-WASM-MIR-CLAIMS|claimed=30|driven=30|undriven=(none)`、`IR-WASM-MIR-VERDICT|PASS|shell-mentions=6|walks=yes|moved=30|driven=30|enum=67|agree-program=no|incomplete=37|gate=reported`，still-on-ast 37 个；`OP_LOADK_STRING rows=2 rows-agree=2`、`OP_NOT rows=9 rows-agree=9`。`check_baseline_counts` 的 `src/` 68,786 行 / `.c` 65,417 行（11/11 match）与 `check_line_refs` assertions=0 均通过；`check_obs_markers` 2984 citations / records 558 / pointers 2426 / delta +192（ceiling 192）；`check_obs_ledger` 15/15 PASS；aot_mir_cover PASS（`accepted=405|of=29|covered=29|same-as-interpreter=405`）；相关 CTest 12/12 passed（含 `wasm_mir_cover_regression`、`wasm_mir_cover_selfcheck_regression`、`aot_mir_cover_regression`、`aot_mir_cover_selfcheck_regression`、`baseline_counts_regression`、`baseline_counts_selfcheck_regression`、`line_refs_selfcheck_regression`、`line_refs_report_regression`、`obs_ledger_regression`、`obs_ledger_selfcheck`、`obs_markers_selftest`、`wasm_backend_regression`）。 [obs: 3f49e740]

@@ -361,7 +361,7 @@ POSIX 构建**不包含**这些源文件：`mod/io_mod.c`、`mod/gui_mod.c`、`m
 | `env.im_print_nil` | `()` | 打印 nil |
 | `env.im_error` | `(i32)` | 运行期错误，码 1/2/3 → `division_by_zero` / `call_frame_overflow` / `call_stack_overflow` |
 
-宿主：`tools/wasm_run.js`（70 行）——读 `.wasm` → 注入 5 个 `env` 导入（错误码映射后 `exit 1`）→ 校验 `probe == 0x0500` 且 `abi == 1`（否则 `exit 2`，报 `error: unexpected wasm probe marker 0x..` / `error: unsupported wasm ABI revision ..`）→ 调 `inst.exports.inimerse_run(0)`。其中 `fmtFloat` 复刻 `src/vm/vm.c` 的 `vts_double`（nan→`nan`；0→`0`；整数值且 `|d| < 2^63` 走 BigInt；`|d| >= 1e15` 用 `toPrecision(17)`；否则整数部分 + 最多 6 位小数去尾零）。用法：`node tools/wasm_run.js <script.wasm>`。
+宿主：`tools/wasm_run.js`——读 `.wasm` → 注入 5 个 AST `env` 导入，以及 MIR 路径的第 6 个 `env.im_print_string(i32,i32)`（错误码映射后 `exit 1`）→ 校验 `probe == 0x0500` 且 `abi == 1`（否则 `exit 2`，报 `error: unexpected wasm probe marker 0x..` / `error: unsupported wasm ABI revision ..`）→ 调 `inst.exports.inimerse_run(0)`。其中 `fmtFloat` 复刻 `src/vm/vm.c` 的 `vts_double`（nan→`nan`；0→`0`；整数值且 `|d| < 2^63` 走 BigInt；`|d| >= 1e15` 用 `toPrecision(17)`；否则整数部分 + 最多 6 位小数去尾零）。用法：`node tools/wasm_run.js <script.wasm>`。
 
 ### 8.3 第二套 ABI 探针（`tools/wasm_probe.c`）—— 勿与 §8.2 混用
 

@@ -140,11 +140,18 @@ function main() {
   const bytes = new Uint8Array(fs.readFileSync(path));
 
   let exitCode = 0;
+  let inst;
   const env = {
     im_print_int: (v) => process.stdout.write(fmtInt(v) + '\n'),
     im_print_float: (d) => process.stdout.write(fmtFloat(d) + '\n'),
     im_print_bool: (v) => process.stdout.write((v ? 'true' : 'false') + '\n'),
     im_print_nil: () => process.stdout.write('nil\n'),
+    im_print_string: (ptr, len) => {
+      if (len > 0)
+        process.stdout.write(Buffer.from(
+          new Uint8Array(inst.exports.memory.buffer, ptr, len)).toString('utf8'));
+      process.stdout.write('\n');
+    },
     im_error: (code) => {
       const names = {
         1: 'division_by_zero', 2: 'call_frame_overflow', 3: 'call_stack_overflow',
@@ -157,7 +164,7 @@ function main() {
   };
 
   const mod = new WebAssembly.Module(bytes);
-  const inst = new WebAssembly.Instance(mod, { env });
+  inst = new WebAssembly.Instance(mod, { env });
 
   // ABI negotiation (docs/WASM_ABI.md): probe before running.
   const probe = inst.exports.inimerse_probe();

@@ -102,6 +102,14 @@ WALK_CASES = [
     # that the result prints with its sign shows the pair and the i64 negate
     # agree with the interpreter.
     ("OP_LOADK_I64",   "say -5000000000\n",         "-5000000000"),
+    # OP_LOADK_STRING carries a packed string value: the low 32 bits are the
+    # data-segment offset and the high 32 bits the byte length.  The string
+    # printer is the sixth env import (the five numeric/error imports below it
+    # are unchanged), and SAY reads both halves of the packed local.
+    ("OP_LOADK_STRING", 'say "MARK=string"\n',      "MARK=string"),
+    # A string is truthy in vm_truthy, so JUMP_IF_FALSE on a string takes the
+    # false edge without decoding the packed value.
+    ("OP_LOADK_STRING", 'if "a" {\n    say 1\n}\n', "1"),
     # OP_MOV is drivable at top level: unary plus on a non-temporary operand
     # allocates a register and copies the operand into it (EXPR_UNARY in
     # src/compiler/compiler.c, the `else emit(OP_MOV, r, operand)` arm), so
@@ -143,6 +151,7 @@ WALK_CASES = [
     ("OP_NOT",         "say not (0.0 + 0.0)\n",     "true"),
     ("OP_NOT",         "say not (0.0 / 0.0)\n",     "false"),
     ("OP_NOT",         "say not not (1.5 + 2.5)\n", "true"),
+    ("OP_NOT",         'say not "a"\n',             ("refused", "OP_NOT reads string register")),
     # A write after OP_NOT into the same VM register would have to change the
     # label back to integer; the path has no per-instruction relabel, so it
     # must refuse rather than let the following SAY print a bool.
@@ -212,7 +221,7 @@ WALK_CASES = [
     # Strings are orderable in the VM but have no kind in this MIR subset; the
     # producer refuses before an ordering arm can be emitted.  The row records
     # that boundary (the refusal names the subset, not the comparison).
-    ("OP_LT",          'say "a" < "b"\n',           ("refused", "outside this path's subset")),
+    ("OP_LT",          'say "a" < "b"\n',           ("refused", "reads string register")),
     # OP_AND/OP_OR are truth-values, not operand selectors: the VM tests both
     # operands with vm_truthy and always writes a bool.  Short-circuiting is
     # still the compiler's JUMP_IF_FALSE/TRUE plus a bool-constant reload, so
@@ -230,7 +239,7 @@ WALK_CASES = [
     ("OP_AND",         "say -0.0 and 1\n",          "false"),
     ("OP_AND",         "say 1 and 2.5\n",           "true"),
     ("OP_AND",         "say 1 < 2 and 2 < 3 and 3 < 4\n", "true"),
-    ("OP_AND",         'say "a" and "b"\n',         ("refused", "outside this path's subset")),
+    ("OP_AND",         'say "a" and "b"\n',         ("refused", "reads string register")),
     ("OP_OR",          "say 1 > 2 or 3 < 4\n",      "true"),
     ("OP_OR",          "say 1 < 2 or 3 > 4\n",      "true"),
     ("OP_OR",          "say 1 > 2 or 0\n",          "false"),
@@ -240,7 +249,7 @@ WALK_CASES = [
     ("OP_OR",          "say 0.0 or (0.0 / 0.0)\n",  "true"),
     ("OP_OR",          "say 1 or 2.5\n",            "true"),
     ("OP_OR",          "say 1 < 2 and 2 > 3 or 3 < 4\n", "true"),
-    ("OP_OR",          'say "a" or "b"\n',          ("refused", "outside this path's subset")),
+    ("OP_OR",          'say "a" or "b"\n',          ("refused", "reads string register")),
     ("OP_ADD",         "say 1 + 2\n",               "3"),
     ("OP_SUB",         "say 10 - 4\n",              "6"),
     # The float form of the same opcode.  Without this case OP_ADD was "moved"

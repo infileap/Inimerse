@@ -159,6 +159,7 @@ static void bf64(Buf *w, double d) {
 #define W_I64_REM_S 0x81
 #define W_I64_AND 0x83
 #define W_I64_XOR 0x85
+#define W_I64_SHR_U 0x88
 #define W_F64_ADD 0xA0
 #define W_F64_SUB 0xA1
 #define W_F64_MUL 0xA2
@@ -2084,13 +2085,15 @@ int wasm_compile_program(Program *prog, const char *output_path) {
    coverage reading rather than approximated here.
    ======================================================================== */
 
-enum { MIR_K_INT = 0, MIR_K_FLOAT = 1, MIR_K_BOOL = 2, MIR_K_NIL = 3 };
+enum { MIR_K_INT = 0, MIR_K_FLOAT = 1, MIR_K_BOOL = 2, MIR_K_NIL = 3,
+       MIR_K_STRING = 4 };
 
 #define MIR_MAX_REGS 120
-/* The printers plus the error hook; they occupy function indices 0..4 and
-   every local function sits after them.  Named once so the export section and
-   the CALL encoding cannot disagree. */
-#define MIR_IMPORTS 5
+/* The printers, the error hook and the string printer; they occupy function
+   indices 0..5 and every local function sits after them.  Named once so the
+   export section and the CALL encoding cannot disagree. */
+#define MIR_IMPORTS 6
+#define MIR_IMP_PRINT_STRING 5
 
 typedef struct {
     const IrModule *m;
@@ -2151,7 +2154,8 @@ static int mir_op_reads_numeric(int op) {
 static int mir_op_writes_result(int op) {
     switch (op) {
     case OP_LOADK_INT: case OP_LOADK_BOOL: case OP_LOADK_FLOAT:
-    case OP_LOADK_I64: case OP_NEG: case OP_NOT: case OP_EQ: case OP_NEQ:
+    case OP_LOADK_I64: case OP_LOADK_STRING:
+    case OP_NEG: case OP_NOT: case OP_EQ: case OP_NEQ:
     case OP_LT: case OP_GT: case OP_LE: case OP_GE:
     case OP_AND: case OP_OR: case OP_ADD: case OP_SUB: case OP_MUL:
     case OP_DIV: case OP_MOD: case OP_LOAD_GLOBAL: case OP_IS_NIL:
@@ -2164,13 +2168,75 @@ static int mir_op_writes_result(int op) {
 static const char *mir_kind_name(int kind) {
     return kind == MIR_K_FLOAT ? "float" :
            kind == MIR_K_BOOL ? "bool" :
-           kind == MIR_K_NIL ? "nil" : "integer";
+           kind == MIR_K_NIL ? "nil" :
+           kind == MIR_K_STRING ? "string" : "integer";
 }
 
 static const char *mir_kind_article(int kind) {
     return kind == MIR_K_FLOAT ? "a float" :
            kind == MIR_K_BOOL ? "a bool" :
-           kind == MIR_K_NIL ? "a nil" : "an integer";
+           kind == MIR_K_NIL ? "a nil" :
+           kind == MIR_K_STRING ? "a string" : "an integer";
+}
+
+static int mir_string_offset(const IrModule *m, int idx, unsigned long *off) {
+    unsigned long total = 0;
+    if (idx < 0 || idx >= m->nkstr || !m->kstr) return -1;
+    for (int i = 0; i < idx; i++) {
+        if (!m->kstr[i].start || m->kstr[i].length <= 0) return -1;
+        if (total > 0xFFFFFFFFUL - (unsigned long)m->kstr[i].length) return -1;
+        total += (unsigned long)m->kstr[i].length;
+    }
+    if (!m->kstr[idx].start || m->kstr[idx].length <= 0) return -1;
+    *off = total;
+    return 0;
+}
+
+static void mir_put_string(Buf *b, const char *start, int width) {
+    int n = width > 0 ? width - 1 : 0;
+    int at = 0;
+    while (at < n) {
+        unsigned int c = (unsigned char)start[at++];
+        unsigned int cp = 0xFFFD;
+        int extra = 0;
+        if (c < 0x80) {
+            cp = c;
+        } else if (c >= 0xC2 && c <= 0xDF) {
+            cp = c & 0x1F;
+            extra = 1;
+        } else if (c >= 0xE0 && c <= 0xEF) {
+            cp = c & 0x0F;
+            extra = 2;
+        } else if (c >= 0xF0 && c <= 0xF4) {
+            cp = c & 0x07;
+            extra = 3;
+        }
+        if (extra > 0) {
+            int ok = 1;
+            if (at + extra > n) {
+                bleb_u(b, 0xFFFD);
+                break;
+            }
+            for (int k = 0; k < extra; k++) {
+                unsigned int cc = (unsigned char)start[at + k];
+                if ((cc & 0xC0) != 0x80) { ok = 0; break; }
+                cp = (cp << 6) | (cc & 0x3F);
+            }
+            if (!ok) {
+                bleb_u(b, 0xFFFD);
+                continue;
+            }
+            at += extra;
+            if ((extra == 2 && cp < 0x800) ||
+                (extra == 3 && cp < 0x10000) ||
+                cp > 0x10FFFF || (cp >= 0xD800 && cp <= 0xDFFF)) {
+                bleb_u(b, 0xFFFD);
+                continue;
+            }
+        }
+        bleb_u(b, cp);
+    }
+    bleb_u(b, 0);
 }
 
 /* One wasm local holds one value type, and every instruction that writes a
@@ -2224,6 +2290,15 @@ static int claim_slot(MirCtx *c, int dst, int kind, int op) {
                  mir_kind_article(kind));
         return 3;
     }
+    if (c->kind[dst] == MIR_K_STRING && kind != MIR_K_STRING) {
+        snprintf(g_err, sizeof(g_err),
+                 "wasm mir: register %d was made string by %s, and %s "
+                 "writes %s into it; this path cannot relabel a string register "
+                 "for a later instruction",
+                 dst, vm_opcode_name(c->kind_op[dst]), vm_opcode_name(op),
+                 mir_kind_article(kind));
+        return 3;
+    }
     return 0;
 }
 
@@ -2235,18 +2310,31 @@ static int mir_emit_one(MirCtx *c, const IrInsn *in) {
     int r3 = (int)ir_insn_r3(in);
     int s1, s2;
     if (mir_op_reads_numeric(op)) {
-        int nilreg = -1;
+        int nilreg = -1, strreg = -1;
         if (r2 >= 0 && r2 < MIR_MAX_REGS && c->slot[r2] >= 0 &&
             c->kind[r2] == MIR_K_NIL)
             nilreg = r2;
         else if (op != OP_NEG && r3 >= 0 && r3 < MIR_MAX_REGS &&
                  c->slot[r3] >= 0 && c->kind[r3] == MIR_K_NIL)
             nilreg = r3;
+        if (r2 >= 0 && r2 < MIR_MAX_REGS && c->slot[r2] >= 0 &&
+            c->kind[r2] == MIR_K_STRING)
+            strreg = r2;
+        else if (op != OP_NEG && r3 >= 0 && r3 < MIR_MAX_REGS &&
+                 c->slot[r3] >= 0 && c->kind[r3] == MIR_K_STRING)
+            strreg = r3;
         if (nilreg >= 0) {
             snprintf(g_err, sizeof(g_err),
                      "wasm mir: %s reads nil register %d; this path has no "
                      "nil value for numeric or comparison operands",
                      vm_opcode_name(op), nilreg);
+            return 3;
+        }
+        if (strreg >= 0) {
+            snprintf(g_err, sizeof(g_err),
+                     "wasm mir: %s reads string register %d; this path has no "
+                     "string value for numeric or comparison operands",
+                     vm_opcode_name(op), strreg);
             return 3;
         }
     }
@@ -2280,6 +2368,37 @@ static int mir_emit_one(MirCtx *c, const IrInsn *in) {
         bput(c->w, W_LOCAL_SET); bleb_u(c->w, (unsigned long)c->slot[in->dst]);
         return 0;
     }
+    case OP_LOADK_STRING: {
+        int idx = r2;
+        unsigned long off = 0;
+        int slen;
+        long long packed;
+        if (idx < 0 || idx >= c->m->nkstr || !c->m->kstr) return 1;
+        if (mir_string_offset(c->m, idx, &off)) return 1;
+        slen = c->m->kstr[idx].length - 1;
+        if (slen < 0) return 1;
+        packed = (long long)(((unsigned long long)(unsigned int)slen << 32) |
+                             (unsigned int)off);
+        if (in->dst < 0 || in->dst >= MIR_MAX_REGS || c->slot[in->dst] < 0)
+            return 1;
+        if (c->kind[in->dst] == MIR_K_FLOAT) {
+            g_kind_writes++;
+            if (c->next_extra >= c->int_total) {
+                snprintf(g_err, sizeof(g_err),
+                         "wasm mir: OP_LOADK_STRING needs a new string local for "
+                         "register %d but none was reserved", in->dst);
+                return 3;
+            }
+            c->slot[in->dst] = c->next_extra++;
+        } else if (claim_slot(c, in->dst, MIR_K_STRING, op)) {
+            return 3;
+        }
+        mir_push_i64(c, packed);
+        bput(c->w, W_LOCAL_SET); bleb_u(c->w, (unsigned long)c->slot[in->dst]);
+        c->kind[in->dst] = MIR_K_STRING;
+        c->kind_op[in->dst] = OP_LOADK_STRING;
+        return 0;
+    }
     case OP_MOV:
         /* A move is a write too: copying a float register into an integer slot
            is the same invalid module as a direct float store, reached by a
@@ -2293,12 +2412,14 @@ static int mir_emit_one(MirCtx *c, const IrInsn *in) {
         if (r2 < 0 || r2 >= MIR_MAX_REGS || c->slot[r2] < 0) return 1;
         {
             int src_kind = c->kind[r2];
-            if (src_kind == MIR_K_BOOL && c->kind[in->dst] == MIR_K_FLOAT) {
+            if ((src_kind == MIR_K_BOOL || src_kind == MIR_K_STRING) &&
+                c->kind[in->dst] == MIR_K_FLOAT) {
                 g_kind_writes++;
                 if (c->next_extra >= c->int_total) {
                     snprintf(g_err, sizeof(g_err),
-                             "wasm mir: OP_MOV needs a new bool local for "
-                             "register %d but none was reserved", in->dst);
+                             "wasm mir: OP_MOV needs a new %s local for "
+                             "register %d but none was reserved",
+                             mir_kind_name(src_kind), in->dst);
                     return 3;
                 }
                 c->slot[in->dst] = c->next_extra++;
@@ -2308,7 +2429,9 @@ static int mir_emit_one(MirCtx *c, const IrInsn *in) {
             if (src_kind == MIR_K_BOOL) {
                 c->kind[in->dst] = MIR_K_BOOL;
                 c->kind_op[in->dst] = OP_MOV;
-            } else if (src_kind == MIR_K_NIL || c->kind[in->dst] == MIR_K_NIL) {
+            } else if (src_kind == MIR_K_NIL || c->kind[in->dst] == MIR_K_NIL ||
+                       src_kind == MIR_K_STRING ||
+                       c->kind[in->dst] == MIR_K_STRING) {
                 c->kind[in->dst] = src_kind;
             }
         }
@@ -2420,6 +2543,12 @@ static int mir_emit_one(MirCtx *c, const IrInsn *in) {
         if (src < 0 || src >= MIR_MAX_REGS || c->slot[src] < 0) return 1;
         if (dst < 0 || dst >= MIR_MAX_REGS || c->slot[dst] < 0) return 1;
         src_kind = c->kind[src];
+        if (src_kind == MIR_K_STRING) {
+            snprintf(g_err, sizeof(g_err),
+                     "wasm mir: OP_NOT reads string register %d; this path has no "
+                     "string truthiness lowering", src);
+            return 3;
+        }
         src_slot = c->slot[src];
         if (c->kind[dst] == MIR_K_FLOAT) {
             g_kind_writes++;
@@ -2465,6 +2594,13 @@ static int mir_emit_one(MirCtx *c, const IrInsn *in) {
         if (dst < 0 || dst >= MIR_MAX_REGS || c->slot[dst] < 0) return 1;
         ka = c->kind[r2];
         kb = c->kind[r3];
+        if (ka == MIR_K_STRING || kb == MIR_K_STRING) {
+            snprintf(g_err, sizeof(g_err),
+                     "wasm mir: %s reads string register %d; this path has no "
+                     "string truthiness lowering for boolean operands",
+                     vm_opcode_name(op), ka == MIR_K_STRING ? r2 : r3);
+            return 3;
+        }
         sa = c->slot[r2];
         sb = c->slot[r3];
         if (c->kind[dst] == MIR_K_FLOAT) {
@@ -2772,6 +2908,19 @@ static int mir_emit_one(MirCtx *c, const IrInsn *in) {
            im_print_int and not "the first local function".  The four printers
            are declared in this order, and the mapping is spelled out here
            instead of inferred from a counter. */
+        if (c->kind[reg] == MIR_K_STRING) {
+            /* A string value is packed into one i64: the low 32 bits are its
+               offset in the module's data segment and the high 32 bits are its
+               length without the NUL terminator that the pool stores. */
+            bput(c->w, W_I32_WRAP_I64);
+            bput(c->w, W_LOCAL_GET); bleb_u(c->w, (unsigned long)c->slot[reg]);
+            mir_push_i64(c, 32);
+            bput(c->w, W_I64_SHR_U);
+            bput(c->w, W_I32_WRAP_I64);
+            bput(c->w, W_CALL);
+            bleb_u(c->w, MIR_IMP_PRINT_STRING);
+            return 0;
+        }
         if (c->kind[reg] == MIR_K_BOOL) {
             /* im_print_bool takes i32 and a register is an i64 slot, so the
                value is narrowed at the call rather than stored as i32 -- the
@@ -2812,14 +2961,20 @@ static int mir_emit_one(MirCtx *c, const IrInsn *in) {
     case OP_JUMP_IF_TRUE: {
         int cond = in->dst;
         if (cond < 0 || cond >= MIR_MAX_REGS || c->slot[cond] < 0) return 1;
-        bput(c->w, W_LOCAL_GET); bleb_u(c->w, (unsigned long)c->slot[cond]);
-        if (c->kind[cond] == MIR_K_FLOAT) {
+        if (c->kind[cond] == MIR_K_STRING) {
+            /* vm_truthy returns 1 for every string, so the branch condition is
+               a constant and the packed value need not be decoded here. */
+            bput(c->w, W_I32_CONST);
+            bleb_s(c->w, op == OP_JUMP_IF_TRUE ? 1 : 0);
+        } else if (c->kind[cond] == MIR_K_FLOAT) {
+            bput(c->w, W_LOCAL_GET); bleb_u(c->w, (unsigned long)c->slot[cond]);
             mir_push_f64(c, 0.0);
             /* f64.eq turns 0.0 and -0.0 into true and NaN into false, which is
                exactly `!vm_truthy`: JUMP_IF_FALSE branches on it directly, and
                JUMP_IF_TRUE branches on the inequality (NaN is truthy). */
             bput(c->w, op == OP_JUMP_IF_FALSE ? W_F64_EQ : W_F64_NE);
         } else {
+            bput(c->w, W_LOCAL_GET); bleb_u(c->w, (unsigned long)c->slot[cond]);
             /* An i64 local (int or bool; bool is stored as 0/1) is falsy iff 0.
                i64.eqz gives the JUMP_IF_FALSE condition; JUMP_IF_TRUE negates
                the i32 result. */
@@ -2859,7 +3014,7 @@ static int mir_emit_one(MirCtx *c, const IrInsn *in) {
    reads it from here instead of restating the list in its own file: two copies
    of "what can this lowering emit" is the defect this batch is about. */
 static const char *kMirCases =
-    "OP_LOADK_INT,OP_LOADK_BOOL,OP_LOADK_FLOAT,OP_LOADK_I64,OP_MOV,OP_NEG,OP_NOT,OP_EQ,OP_NEQ,OP_LT,OP_GT,OP_LE,OP_GE,OP_AND,OP_OR,OP_ADD,OP_SUB,OP_MUL,OP_DIV,OP_MOD,OP_LOAD_GLOBAL,OP_IS_NIL,OP_JUMP,OP_JUMP_IF_FALSE,OP_JUMP_IF_TRUE,OP_SAY,OP_STOP,OP_RETURN,OP_HALT";
+    "OP_LOADK_INT,OP_LOADK_BOOL,OP_LOADK_FLOAT,OP_LOADK_I64,OP_LOADK_STRING,OP_MOV,OP_NEG,OP_NOT,OP_EQ,OP_NEQ,OP_LT,OP_GT,OP_LE,OP_GE,OP_AND,OP_OR,OP_ADD,OP_SUB,OP_MUL,OP_DIV,OP_MOD,OP_LOAD_GLOBAL,OP_IS_NIL,OP_JUMP,OP_JUMP_IF_FALSE,OP_JUMP_IF_TRUE,OP_SAY,OP_STOP,OP_RETURN,OP_HALT";
 
 const char *wasm_mir_cases(void) { return kMirCases; }
 
@@ -2883,6 +3038,7 @@ int wasm_compile_mir(const IrModule *m, const char *output_path) {
     Buf bodies = {0};
     Buf s = {0};
     int nfuncs;
+    unsigned long str_total = 0, mem_pages = 1;
     FILE *f;
 
     g_err[0] = 0;
@@ -2891,6 +3047,32 @@ int wasm_compile_mir(const IrModule *m, const char *output_path) {
     if (!m || m->nfuncs <= 0) {
         snprintf(g_err, sizeof(g_err), "wasm mir: empty module");
         return -1;
+    }
+    if (m->nkstr > 0) {
+        if (!m->kstr) {
+            snprintf(g_err, sizeof(g_err),
+                     "wasm mir: string pool has no byte view");
+            return -1;
+        }
+        for (int i = 0; i < m->nkstr; i++) {
+            if (!m->kstr[i].start || m->kstr[i].length <= 0) {
+                snprintf(g_err, sizeof(g_err),
+                         "wasm mir: string pool entry %d has no bytes", i);
+                return -1;
+            }
+            if (str_total > 0xFFFFFFFFUL - (unsigned long)m->kstr[i].length) {
+                snprintf(g_err, sizeof(g_err),
+                         "wasm mir: string pool exceeds 4 GiB");
+                return -1;
+            }
+            str_total += (unsigned long)m->kstr[i].length;
+        }
+        mem_pages = (str_total + 65535UL) / 65536UL;
+        if (mem_pages > 65536UL) {
+            snprintf(g_err, sizeof(g_err),
+                     "wasm mir: string data needs too many pages");
+            return -1;
+        }
     }
     nfuncs = m->nfuncs;
     if (nfuncs > 256) {
@@ -3002,6 +3184,7 @@ int wasm_compile_mir(const IrModule *m, const char *output_path) {
             switch (in->op) {
             case OP_LOADK_FLOAT: c.kind[d] = MIR_K_FLOAT; break;
             case OP_LOADK_BOOL:  c.kind[d] = MIR_K_BOOL;  break;
+            case OP_LOADK_STRING: c.kind[d] = MIR_K_STRING; break;
             case OP_LOAD_GLOBAL: c.kind[d] = (ir_insn_r2(in) == -1)
                                                 ? MIR_K_NIL : MIR_K_INT;
                                   break;
@@ -3075,9 +3258,12 @@ int wasm_compile_mir(const IrModule *m, const char *output_path) {
         {
             int boolized[MIR_MAX_REGS];
             int scan_bool[MIR_MAX_REGS];
+            int scan_string[MIR_MAX_REGS];
             memset(boolized, 0, sizeof(boolized));
-            for (int r = 0; r < MIR_MAX_REGS; r++)
+            for (int r = 0; r < MIR_MAX_REGS; r++) {
                 scan_bool[r] = (c.kind[r] == MIR_K_BOOL);
+                scan_string[r] = (c.kind[r] == MIR_K_STRING);
+            }
             for (int i = 0; i < fn->ninsns; i++) {
                 const IrInsn *in = &fn->insns[i];
                 int d = in->dst;
@@ -3090,19 +3276,30 @@ int wasm_compile_mir(const IrModule *m, const char *output_path) {
                      scan_bool[s]);
                 int writes_int = (in->op == OP_MOD);
                 int writes_nil = (in->op == OP_LOAD_GLOBAL && s == -1);
-                if ((writes_bool || writes_int) && d >= 0 && d < MIR_MAX_REGS &&
+                int writes_string = (in->op == OP_LOADK_STRING) ||
+                    (in->op == OP_MOV && s >= 0 && s < MIR_MAX_REGS &&
+                     scan_string[s]);
+                if ((writes_bool || writes_int || writes_string) &&
+                    d >= 0 && d < MIR_MAX_REGS &&
                     assigned[d] && c.kind[d] == MIR_K_FLOAT && !boolized[d]) {
                     extra_int++;
                     boolized[d] = 1;
                 }
                 if (d >= 0 && d < MIR_MAX_REGS) {
                     if (in->op == OP_MOV) {
-                        if (s >= 0 && s < MIR_MAX_REGS)
+                        if (s >= 0 && s < MIR_MAX_REGS) {
                             scan_bool[d] = scan_bool[s];
+                            scan_string[d] = scan_string[s];
+                        }
                     } else if (writes_int || writes_nil) {
                         scan_bool[d] = 0;
+                        scan_string[d] = 0;
                     } else if (writes_bool) {
                         scan_bool[d] = 1;
+                        scan_string[d] = 0;
+                    } else if (writes_string) {
+                        scan_bool[d] = 0;
+                        scan_string[d] = 1;
                     }
                 }
             }
@@ -3191,22 +3388,24 @@ int wasm_compile_mir(const IrModule *m, const char *output_path) {
     bput(&mod, 0x00); bput(&mod, 'a'); bput(&mod, 's'); bput(&mod, 'm');
     bput(&mod, 1); bput(&mod, 0); bput(&mod, 0); bput(&mod, 0);
 
-    bleb_u(&s, 5);
+    bleb_u(&s, 6);
     bput(&s, 0x60); bleb_u(&s, 1); bleb_u(&s, 0x7E); bleb_u(&s, 0);
     bput(&s, 0x60); bleb_u(&s, 1); bleb_u(&s, 0x7C); bleb_u(&s, 0);
     bput(&s, 0x60); bleb_u(&s, 1); bleb_u(&s, 0x7F); bleb_u(&s, 0);
     bput(&s, 0x60); bleb_u(&s, 0);    bleb_u(&s, 0);
     bput(&s, 0x60); bleb_u(&s, 0);    bleb_u(&s, 1); bleb_u(&s, 0x7F);
+    bput(&s, 0x60); bleb_u(&s, 2); bleb_u(&s, 0x7F); bleb_u(&s, 0x7F); bleb_u(&s, 0);
     bput(&mod, 1); bleb_u(&mod, (unsigned long)s.n);
     for (size_t i = 0; i < s.n; i++) bput(&mod, s.b[i]);
     s.n = 0;
 
-    bleb_u(&s, 5);
+    bleb_u(&s, MIR_IMPORTS);
     bword(&s, "env"); bword(&s, "im_print_int");   bput(&s, 0x00); bleb_u(&s, 0);
     bword(&s, "env"); bword(&s, "im_print_float"); bput(&s, 0x00); bleb_u(&s, 1);
     bword(&s, "env"); bword(&s, "im_print_bool");  bput(&s, 0x00); bleb_u(&s, 2);
     bword(&s, "env"); bword(&s, "im_print_nil");   bput(&s, 0x00); bleb_u(&s, 3);
     bword(&s, "env"); bword(&s, "im_error");       bput(&s, 0x00); bleb_u(&s, 4);
+    bword(&s, "env"); bword(&s, "im_print_string"); bput(&s, 0x00); bleb_u(&s, 5);
     bput(&mod, 2); bleb_u(&mod, (unsigned long)s.n);
     for (size_t i = 0; i < s.n; i++) bput(&mod, s.b[i]);
     s.n = 0;
@@ -3218,7 +3417,7 @@ int wasm_compile_mir(const IrModule *m, const char *output_path) {
     for (size_t i = 0; i < s.n; i++) bput(&mod, s.b[i]);
     s.n = 0;
 
-    bleb_u(&s, 1); bput(&s, 0x00); bleb_u(&s, 1);
+    bleb_u(&s, 1); bput(&s, 0x00); bleb_u(&s, mem_pages);
     bput(&mod, 5); bleb_u(&mod, (unsigned long)s.n);
     for (size_t i = 0; i < s.n; i++) bput(&mod, s.b[i]);
     s.n = 0;
@@ -3253,6 +3452,21 @@ int wasm_compile_mir(const IrModule *m, const char *output_path) {
     bleb_u(&mod, (unsigned long)(bodies.n + 1));   /* +1: the count byte itself */
     bleb_u(&mod, (unsigned long)(nfuncs + 3));
     for (size_t i = 0; i < bodies.n; i++) bput(&mod, bodies.b[i]);
+
+    if (str_total > 0) {
+        Buf d = {0};
+        bleb_u(&d, 1);               /* one active data segment */
+        bput(&d, 0x00);              /* memory index 0 */
+        bput(&d, W_I32_CONST); bleb_s(&d, 0);
+        bput(&d, W_END);
+        bleb_u(&d, str_total);
+        for (int i = 0; i < m->nkstr; i++)
+            mir_put_string(&d, m->kstr[i].start, m->kstr[i].length);
+        bput(&mod, 11);
+        bleb_u(&mod, (unsigned long)d.n);
+        for (size_t i = 0; i < d.n; i++) bput(&mod, d.b[i]);
+        free(d.b);
+    }
 
     f = fopen(output_path, "wb");
     if (!f) {

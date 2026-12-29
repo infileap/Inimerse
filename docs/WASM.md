@@ -42,11 +42,11 @@ inimerse run p.im                                # 解释器运行（判据基�
 | `inimerse_run(i32)` | 入口；测试程序传 `0` |
 | `bench_sum_scalar(i32) -> f64` / `bench_sum_simd(i32) -> f64` | §8 的测量对 |
 
-唯一的对外副作用通道是固定的 5 个 `env` 导入（PAL 原则：不隐式访问 FS / 网络 / DOM）：
+唯一的对外副作用通道是 `env` 导入：AST 路径固定 5 个；MIR 路径另有第 6 个 `env.im_print_string(i32,i32)`（PAL 原则：不隐式访问 FS / 网络 / DOM）：
 
 ```
 env.im_print_int(i64)   env.im_print_float(f64)   env.im_print_bool(i32)
-env.im_print_nil()      env.im_error(i32)
+env.im_print_nil()      env.im_error(i32)      env.im_print_string(i32,i32)
 ```
 
 `tools/wasm_run.js` 是参考宿主：`fmtFloat` 镜像 `vts_double()`（`src/vm/vm.c`），
@@ -63,7 +63,7 @@ env.im_print_nil()      env.im_error(i32)
 
 一个「值」的槽是 16 字节：`[tag i32 @+0][pad][payload i64 @+8]`。
 tag：`0=nil 1=int 2=float 3=bool 4=str 5=array`。
-整型运算是 64 位整数：越过 int64 报 `numeric_overflow`（`im_error(7)`），**不提升为 float**（v3.1，见 `docs/AUDIT.md` §1.14）；`str` 仍由解释器负责，后端在编译期拒绝。
+整型运算是 64 位整数：越过 int64 报 `numeric_overflow`（`im_error(7)`），**不提升为 float**（v3.1，见 `docs/AUDIT.md` §1.14）；AST 路径在编译期拒绝 `str`，MIR 路径现支持 `OP_LOADK_STRING` 的最小字符串值模型（字面量、`SAY` 与字符串真值跳转，字符串运算仍拒绝）。
 
 ## 4. 堆：线性内存 + 显式耗尽（"heaps" 这一段）
 
