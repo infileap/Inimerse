@@ -2,6 +2,7 @@
 #define DESUGAR_MOD_H
 
 #include "vm.h"
+#include "lexer/lexer.h"
 
 /* CLI: inimerse --desugar in.im out.im (out optional: stdout) */
 int desugar_file(const char *in, const char *out);
@@ -13,6 +14,13 @@ int desugar_file(const char *in, const char *out);
    and ran fine two commands later.  Returns a newly allocated string the
    caller owns, or NULL on allocation failure. */
 char *desugar_source(const char *src);
+
+/* Same rewrite as desugar_source(), but also returns a position map from
+   every output byte back to the original source line/column (and the original
+   source EOF position).  `*out_map` is set to a newly allocated map owned by
+   the caller and released with desugar_map_free(); on failure it is NULL. */
+char *desugar_source_mapped(const char *src, DesugarMap **out_map);
+void desugar_map_free(DesugarMap *map);
 void desugar_mod_register(VM *vm);
 
 #endif

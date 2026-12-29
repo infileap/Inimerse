@@ -13,6 +13,7 @@ any suite.  Same three assertions, plus the negative control that the engine doe
 where the shell probe could not.
 """
 import os
+import json
 import subprocess
 import sys
 import tempfile
@@ -20,6 +21,21 @@ from pathlib import Path
 
 SOURCE = 'say@chat "hello"\nsay@ai "trace";\nprint "plain"\n'
 REWRITES = ('say_target("chat", "hello")', 'say_target("ai", "trace")', 'say "plain"')
+
+# (label, source, expected original line/column of the `@` parse error).
+# Every rewrite shifts the `@` column in the desugared text, so an unmapped
+# parser would report a different column (or a different line).
+ERROR_CASES = (
+    ("print", 'print "x" @\n', 1, 11),
+    ("increment", 'x++ @\n', 1, 5),
+    ("and", 'x = a && @\n', 1, 10),
+    ("or", 'x = a || @\n', 1, 10),
+    ("unless", 'unless x @ {\n', 1, 10),
+    ("say_at", 'say@chat @\n', 1, 10),
+    ("fn", 'fn @\n', 1, 4),
+    ("eof", 'fn', 1, 3),
+    ("after_line", 'print "ok"\nprint "x" @\n', 2, 11),
+)
 
 
 def find_engine():
@@ -36,6 +52,17 @@ def find_engine():
         if cand.is_file() and os.access(cand, os.X_OK):
             return cand.resolve()
     return None
+
+
+def json_error(stderr, label):
+    for line in reversed(stderr.splitlines()):
+        line = line.strip()
+        if line.startswith("{") and '"error"' in line:
+            try:
+                return json.loads(line)
+            except json.JSONDecodeError:
+                pass
+    raise AssertionError(f"{label}: no JSON diagnostic in stderr:\n{stderr}")
 
 
 def main():
@@ -63,6 +90,28 @@ def main():
                              errors="replace", timeout=60)
         if not (rc2.returncode != 0): raise AssertionError("the engine ran `say@chat` without --desugar; the rewrite is no longer "
             f"the only path\n{rc2.stdout}\n{rc2.stderr}")
+
+        # Parse errors must report the ORIGINAL source position even though
+        # desugaring shifted columns on the same line.
+        for label, source, want_line, want_col in ERROR_CASES:
+            case_src = Path(td) / f"error_{label}.im"
+            case_src.write_text(source, encoding="utf-8")
+            for mode, argv in (
+                ("run", [str(engine), "--err-json", "--no-mods", "run", "--desugar", str(case_src)]),
+                ("compile", [str(engine), "--err-json", "--no-mods", "--run-desugar", "compile",
+                             str(case_src), str(Path(td) / f"error_{label}.inim")]),
+            ):
+                r = subprocess.run(argv, capture_output=True, text=True, encoding="utf-8",
+                                   errors="replace", timeout=60)
+                if not (r.returncode != 0):
+                    raise AssertionError(f"{label} ({mode}): expected a parse error, got rc=0\n{r.stdout}\n{r.stderr}")
+                err = json_error(r.stderr, f"{label} ({mode})")
+                if err.get("error") != "parse":
+                    raise AssertionError(f"{label} ({mode}): expected a parse error, got {err!r}\n{r.stderr}")
+                if (err.get("line"), err.get("col")) != (want_line, want_col):
+                    raise AssertionError(
+                        f"{label} ({mode}): want original position {want_line}:{want_col}, "
+                        f"got {err.get('line')}:{err.get('col')} ({err!r})\n{r.stderr}")
 
     print("desugar tests: ok")
     return 0

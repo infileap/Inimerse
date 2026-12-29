@@ -81,7 +81,7 @@ static Token make_token(Lexer *lex, InimerseTokenType type, const char *start, i
     tok.span.col = lex->tokCol;
     tok.span.endLine = lex->line;
     tok.span.endCol = lex->pos - lex->lineStart + 1;
-    lex->col = tok.span.col;
+    if (lex->desugar_map) desugar_map_apply_span(lex->desugar_map, &tok.span); lex->col = tok.span.col;
     return tok;
 }
 
@@ -357,7 +357,17 @@ void lexer_init(Lexer *lex, const char *source) {
     lex->tokStart = 0;
     lex->tokLine = 1;
     lex->tokCol = 1;
+    lex->desugar_map = NULL;
     lex->current = lexer_next(lex);
+}
+
+void lexer_init_mapped(Lexer *lex, const char *source, const DesugarMap *map) {
+    lexer_init(lex, source);
+    lex->desugar_map = map;
+    /* The initial token was produced by lexer_init() before the map was
+       installed; map its position now.  This only touches
+       the already-created token, not the scanner state. */
+    if (map) desugar_map_apply_span(map, &lex->current.span);
 }
 
 Token lexer_peek(Lexer *lex) {

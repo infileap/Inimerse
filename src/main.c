@@ -649,7 +649,7 @@ static void main_write_build_record(const char *output, int abi_version, const c
    executable and append the compiled bytecode — the result self-executes via
    bytecode_load_from_exe.  The optimizing AOT backend remains future work. */
 static int main_aot_package(const char *input, const char *output) {
-    Program *prog = parse_program_file(input);
+    Program *prog = parse_script_or_desugared(input);
     if (!prog) { fprintf(stderr, "error: cannot read script '%s'\n", input); return 1; }
     Compiler *comp = compiler_new();
     comp->abi_version = INIM_ABI_VERSION;
@@ -687,7 +687,7 @@ static int main_dump_bytecode(const char *input) {
     char *abs_in = make_abs_path_loose(input);
     if (!abs_in) abs_in = strdup(input);
     char *abs_script = chdir_to_script_dir(input); /* imports resolve against script dir */
-    Program *prog = parse_program_file(abs_script ? abs_script : abs_in);
+    Program *prog = parse_script_or_desugared(abs_script ? abs_script : abs_in);
     if (!prog) {
         fprintf(stderr, "error: cannot read script '%s'\n", input);
         free(abs_in); free(abs_script);
@@ -755,7 +755,7 @@ static int main_compile_cmd(const char *input, const char *output,
         deps_free(deps, ndeps);
     }
 
-    Program *prog = parse_program_file(input);
+    Program *prog = parse_script_or_desugared(input);
     if (!prog) { fprintf(stderr, "error: cannot read script '%s'\n", input); return 1; }
 
     if (is_wasm) {
@@ -993,7 +993,7 @@ unsigned long timeout_ms = 0;
     /* 鏃犲弬鏁帮細鍏堝皾璇曞唴宓屽瓧鑺傜爜锛堟墦鍖呭悗�?exe锛夛紝鍚﹀垯杩涘叆 REPL */        /* leading flags: repeatable and order-independent (--safe / --err-json) */
     for (;;) {
         if (argc >= 2 && strcmp(argv[1], "--err-json") == 0) g_err_json = 1;
-        if (argc >= 3 && strcmp(argv[1], "--desugar") == 0) {
+        else if (argc >= 3 && strcmp(argv[1], "--desugar") == 0) {
             return desugar_file(argv[2], argc >= 4 ? argv[3] : NULL);
         }
         else if (argc >= 2 && strcmp(argv[1], "--safe") == 0) safe_mode = 1;
@@ -1340,7 +1340,7 @@ unsigned long timeout_ms = 0;
         }
         const char *output = auto_out;
         char *abs_script = chdir_to_script_dir(input); /* imports resolve against script dir */
-        Program *prog = parse_program_file(abs_script ? abs_script : abs_in);
+        Program *prog = parse_script_or_desugared(abs_script ? abs_script : abs_in);
         if (!prog) { fprintf(stderr, "error: cannot read script '%s'\n", input); free(abs_in); free(abs_script); exit_rc = 1; goto vm_cleanup; }
         Compiler *comp = compiler_new();
         comp->abi_version = (abi_version >= 0) ? abi_version : INIM_ABI_VERSION;
@@ -1397,7 +1397,11 @@ static Program *parse_script_or_desugared(const char *path) {
     if (!g_desugar) return parse_program_file(path);
     char *raw = inim_load_text(path);
     if (!raw) return NULL;
-    char *desugared = desugar_source(raw);
+    DesugarMap *map = NULL;
+    char *desugared = desugar_source_mapped(raw, &map);
     free(raw);
-    return desugared ? parse_program(desugared) : NULL;
+    if (!desugared) return NULL;
+    /* Keep the map alive just like the transformed buffer: token/AST spans and
+       parser diagnostics can still consult it after the parse returns. */
+    return parse_program_mapped(desugared, map);
 }

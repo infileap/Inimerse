@@ -13,6 +13,9 @@ typedef struct {
 } Parser;
 
 Program *parse_program(const char *source);
+/* Like parse_program(), but maps every token span (and thus diagnostic
+   line/column) through the position map produced by desugar_source_mapped(). */
+Program *parse_program_mapped(const char *source, const DesugarMap *map);
 
 /* 同 parse_program()，但语法错误不终止进程：诊断写 stderr，返回 NULL。
    给宿主进程必须活下来的嵌入方用（xlang 桥接层）。CLI 仍走 parse_program()/

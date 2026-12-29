@@ -64,6 +64,47 @@ typedef struct {
     int endCol;
 } SourceSpan;
 
+/* Position map for desugared source: one entry per output byte (excluding the
+   terminating NUL), giving the original source line/column of that byte and
+   the position just past it.  `eof_line`/`eof_col` are the original position
+   of the end of the source, used for the TOK_EOF span. */
+typedef struct DesugarMap {
+    int *line;
+    int *col;
+    int *end_line;
+    int *end_col;
+    int length;
+    int eof_line;
+    int eof_col;
+} DesugarMap;
+
+/* Rewrite a span's line/column fields through `map`.  Byte offsets stay in
+   the transformed buffer; only positions are mapped. */
+static inline void desugar_map_apply_span(const DesugarMap *map, SourceSpan *span) {
+    if (!map || !span) return;
+    int s = span->start;
+    if (s < 0) s = 0;
+    if (s < map->length) {
+        span->line = map->line[s];
+        span->col = map->col[s];
+    } else {
+        span->line = map->eof_line;
+        span->col = map->eof_col;
+    }
+    int e = span->end;
+    if (e > 0) {
+        int last = e - 1;
+        if (last >= map->length) last = map->length - 1;
+        if (last >= 0) {
+            span->endLine = map->end_line[last];
+            span->endCol = map->end_col[last];
+            return;
+        }
+    }
+    span->endLine = span->line;
+    span->endCol = span->col;
+}
+
 typedef struct {
     InimerseTokenType type;
     StringView text;
@@ -84,12 +125,14 @@ typedef struct {
     int tokStart;   /* byte offset of the token being scanned */
     int tokLine;    /* 1-based line of the token being scanned */
     int tokCol;     /* 1-based byte column of the token being scanned */
+    const DesugarMap *desugar_map; /* NULL unless lexing desugared source */
     Token current;
     char *strbuf;   /* lIU �(W&2+͜`�() */
     int strcap;
 } Lexer;
 
 void lexer_init(Lexer *lex, const char *source);
+void lexer_init_mapped(Lexer *lex, const char *source, const DesugarMap *map);
 Token lexer_next(Lexer *lex);
 Token lexer_peek(Lexer *lex);
 

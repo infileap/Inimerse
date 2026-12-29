@@ -1945,3 +1945,19 @@ Program *parse_program_file(const char *path) {
     /* �?free(src)：AST �?StringView 名字指向源码缓冲区，需保持到编译完�?       （泄漏量=脚本大小，每文件一次，可接受） */
     return prog;
 }
+
+/* Mapped twin of parse_program(): the transformed source is what gets parsed,
+   but every token span (and therefore every diagnostic line/column) is mapped
+   back to the original source via the desugarer's position map. */
+Program *parse_program_mapped(const char *source, const DesugarMap *map) {
+    Parser p = {0}; lexer_init_mapped(&p.lex, source, map);
+    Program *prog = calloc(1, sizeof(Program)); prog->stmts = NULL; prog->count = 0; int cap = 0;
+    while (peek(&p).type != TOK_EOF) {
+        while (peek(&p).type == TOK_SEMI) advance(&p);
+        if (peek(&p).type == TOK_EOF) break;
+        Stmt *s = parse_stmt(&p);
+        if (prog->count >= cap) { cap = cap == 0 ? 8 : cap * 2; prog->stmts = realloc(prog->stmts, cap * sizeof(Stmt*)); }
+        prog->stmts[prog->count++] = s;
+    }
+    return prog;
+}
