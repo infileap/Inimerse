@@ -1,0 +1,8 @@
+class A { x; }
+class B { y; }
+class U = A | B
+class D {
+  f: class U = 1;
+  m(p: class A - B) -> class U { return 0; }
+  init() { return 0; }
+}

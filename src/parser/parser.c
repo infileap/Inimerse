@@ -924,14 +924,14 @@ static Stmt *try_parse_thread_wait(Parser *p) {
 
 static Stmt **parse_block(Parser *p, int *count) {
     consume(p, TOK_LBRACE, "'{'");
-    Stmt **stmts = NULL; *count = 0;
+    Stmt **stmts = NULL; *count = 0; p->block_depth++;
     while (!match(p, TOK_RBRACE) && peek(p).type != TOK_EOF) {
         while (peek(p).type == TOK_SEMI) advance(p);
         if (peek(p).type == TOK_RBRACE || peek(p).type == TOK_EOF) continue;
         Stmt *s = parse_stmt(p);
         stmts = realloc(stmts, (*count + 1) * sizeof(Stmt*));
         stmts[(*count)++] = s;
-    }
+    } p->block_depth--;
     return stmts;
 }
 
@@ -1351,7 +1351,7 @@ static Stmt *parse_throw(Parser *p) {
     return s;
 }
 
-static Stmt *parse_stmt_impl(Parser *p);
+static Stmt *parse_stmt_impl(Parser *p); static Stmt *parse_class_decl(Parser *p);
 
 /* parse_stmt: records the source line of the statement's first token for the
    debug line table (--debug-info sidecar), and records its full span. */
@@ -1369,7 +1369,7 @@ static Stmt *parse_stmt_impl(Parser *p) {
     /* resource declaration: declare { ... } */
     if (t.type == TOK_DECLARE) return parse_declare(p);
     if (t.type == TOK_CASE) return parse_case(p);
-    if (t.type == TOK_TYPE) return parse_type_stmt(p);
+    if (t.type == TOK_TYPE) return parse_type_stmt(p); if (t.type == TOK_CLASS) return parse_class_decl(p);
     if (t.type == TOK_RECORD) return parse_record_stmt(p);
     if (t.type == TOK_CONST || t.type == TOK_FINAL) return parse_const_stmt(p);
     if (t.type == TOK_TAG) return parse_tag_stmt(p);
@@ -1960,4 +1960,184 @@ Program *parse_program_mapped(const char *source, const DesugarMap *map) {
         prog->stmts[prog->count++] = s;
     }
     return prog;
+}
+
+/* ==================== class declarations / shape expressions ==================== */
+
+static void parse_class_error(Parser *p, const char *msg) {
+    Token t = peek(p);
+    if (g_err_json) {
+        char got[96];
+        snprintf(got, sizeof(got), "%.*s", (int)t.text.length, t.text.start);
+        err_json("parse", t.span.line, t.span.col, msg, got,
+                 "fix the class declaration syntax");
+        parse_fatal();
+    }
+    fprintf(stderr, "Error at line %d: %s\n", t.span.line, msg);
+    parse_fatal();
+}
+
+static ClassShapeExpr *parse_shape_expr(Parser *p);
+
+static ClassShapeExpr *shape_binary(ClassShapeType type, ClassShapeExpr *left,
+                                    ClassShapeExpr *right, SourceSpan span) {
+    ClassShapeExpr *e = calloc(1, sizeof(*e));
+    e->type = type;
+    e->left = left;
+    e->right = right;
+    e->span = span;
+    return e;
+}
+
+static ClassShapeExpr *parse_shape_atom(Parser *p) {
+    if (match(p, TOK_LPAREN)) {
+        ClassShapeExpr *e = parse_shape_expr(p);
+        consume(p, TOK_RPAREN, "')'");
+        return e;
+    }
+    Token t = consume(p, TOK_IDENT, "class name or '('");
+    ClassShapeExpr *e = calloc(1, sizeof(*e));
+    e->type = CLASS_SHAPE_NAME;
+    e->span = t.span;
+    e->name = t.text;
+    if (peek(p).type == TOK_DOT)
+        parse_class_error(p, "qualified class names are not supported in P0");
+    return e;
+}
+
+static ClassShapeExpr *parse_shape_intersection(Parser *p) {
+    ClassShapeExpr *left = parse_shape_atom(p);
+    while (match(p, TOK_AMP)) {
+        ClassShapeExpr *right = parse_shape_atom(p);
+        SourceSpan span = span_join(left->span, p->last);
+        left = shape_binary(CLASS_SHAPE_INTERSECTION, left, right, span);
+    }
+    return left;
+}
+
+static ClassShapeExpr *parse_shape_difference(Parser *p) {
+    ClassShapeExpr *left = parse_shape_intersection(p);
+    while (match(p, TOK_MINUS)) {
+        ClassShapeExpr *right = parse_shape_intersection(p);
+        SourceSpan span = span_join(left->span, p->last);
+        left = shape_binary(CLASS_SHAPE_DIFFERENCE, left, right, span);
+    }
+    return left;
+}
+
+static ClassShapeExpr *parse_shape_expr(Parser *p) {
+    ClassShapeExpr *left = parse_shape_difference(p);
+    while (match(p, TOK_PIPE)) {
+        ClassShapeExpr *right = parse_shape_difference(p);
+        SourceSpan span = span_join(left->span, p->last);
+        left = shape_binary(CLASS_SHAPE_UNION, left, right, span);
+    }
+    return left;
+}
+
+/* Only class/shape type annotations are part of the P0 front end.  Scalar
+   annotations (`x: int`) remain the existing `type`/bind system and are not
+   accepted in class signatures. */
+static ClassShapeExpr *parse_class_type_annotation(Parser *p) {
+    if (peek(p).type != TOK_CLASS)
+        parse_class_error(p,
+            "class member types must be `class <shape>`; the scalar `type` set system is separate");
+    consume(p, TOK_CLASS, "'class'");
+    return parse_shape_expr(p);
+}
+
+static void parse_class_param_list(Parser *p, ClassMember *m) {
+    consume(p, TOK_LPAREN, "'('");
+    if (match(p, TOK_RPAREN)) return;
+    for (;;) {
+        Token pn = consume(p, TOK_IDENT, "parameter name");
+        ClassParam cp = {0};
+        cp.name = pn.text;
+        cp.span = pn.span;
+        if (match(p, TOK_COLON))
+            cp.type = parse_class_type_annotation(p);
+        m->params = realloc(m->params, (m->paramCount + 1) * sizeof(ClassParam));
+        m->params[m->paramCount++] = cp;
+        if (match(p, TOK_RPAREN)) return;
+        consume(p, TOK_COMMA, "',' or ')'");
+        if (match(p, TOK_RPAREN)) return; /* trailing comma */
+    }
+}
+
+static void append_class_member(Stmt *s, ClassMember m) {
+    s->classStmt.members = realloc(s->classStmt.members,
+                                   (s->classStmt.memberCount + 1) * sizeof(ClassMember));
+    s->classStmt.members[s->classStmt.memberCount++] = m;
+}
+
+static void parse_class_body(Parser *p, Stmt *s) {
+    consume(p, TOK_LBRACE, "'{'");
+    while (peek(p).type != TOK_RBRACE && peek(p).type != TOK_EOF) {
+        while (match(p, TOK_SEMI)) {}
+        if (peek(p).type == TOK_RBRACE) break;
+        Token name = consume(p, TOK_IDENT, "member name");
+        if (sv_eq_cstr(name.text, "init") && peek(p).type != TOK_LPAREN)
+            parse_class_error(p, "`init` is reserved for the zero-argument initializer method");
+        ClassMember m = {0};
+        m.name = name.text;
+        if (peek(p).type == TOK_LPAREN) {
+            m.kind = CLASS_MEMBER_METHOD;
+            m.isInit = sv_eq_cstr(name.text, "init");
+            parse_class_param_list(p, &m);
+            if (match(p, TOK_ARROW)) {
+                if (m.isInit)
+                    parse_class_error(p, "`init` cannot declare a return type");
+                m.type = parse_class_type_annotation(p);
+                m.hasType = true;
+            }
+            if (m.isInit && m.paramCount != 0)
+                parse_class_error(p, "`init` must take zero arguments");
+            if (peek(p).type == TOK_LBRACE) {
+                m.body = parse_block(p, &m.bodyCount);
+                m.hasBody = true;
+            } else if (match(p, TOK_SEMI)) {
+                m.hasBody = false;
+            } else {
+                parse_class_error(p, "expected '{' or ';' after method signature");
+            }
+        } else {
+            m.kind = CLASS_MEMBER_FIELD;
+            if (match(p, TOK_COLON)) {
+                m.type = parse_class_type_annotation(p);
+                m.hasType = true;
+            }
+            if (match(p, TOK_EQ))
+                m.defaultValue = parse_expr(p);
+            consume(p, TOK_SEMI, "';'");
+        }
+        m.span = span_join(name.span, p->last);
+        append_class_member(s, m);
+    }
+    consume(p, TOK_RBRACE, "'}'");
+}
+
+static Stmt *parse_class_decl(Parser *p) {
+    if (p->block_depth > 0)
+        parse_class_error(p, "class declarations are only allowed at top level");
+    advance(p); /* class */
+    Stmt *s = calloc(1, sizeof(Stmt));
+    s->type = STMT_CLASS;
+    Token name = consume(p, TOK_IDENT, "class name");
+    s->classStmt.name = name.text;
+    if (peek(p).type == TOK_COLON)
+        parse_class_error(p,
+            "inheritance `:` is not supported; use `class C = A & B` (intersection)");
+    if (match(p, TOK_EQ))
+        s->classStmt.shape = parse_shape_expr(p);
+    if (peek(p).type == TOK_PLUS)
+        parse_class_error(p,
+            "mixin `+` is not supported; use `&` (intersection), `|` (union), or `-` (difference)");
+    if (peek(p).type == TOK_LBRACE) {
+        s->classStmt.hasBody = true;
+        parse_class_body(p, s);
+    }
+    if (!s->classStmt.shape && !s->classStmt.hasBody)
+        parse_class_error(p, "expected '=' shape expression or '{' class body");
+    match(p, TOK_SEMI); /* optional terminator */
+    return s;
 }

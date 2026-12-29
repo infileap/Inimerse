@@ -13,7 +13,7 @@
 
 typedef struct Expr Expr;
 typedef struct Stmt Stmt;
-typedef struct Tag Tag;
+typedef struct Tag Tag; typedef struct ClassShapeExpr ClassShapeExpr; typedef struct ClassMember ClassMember;
 
 typedef struct {
     int mode;                 /* 0=value list, 1=comparison, 2=else */
@@ -102,7 +102,7 @@ typedef enum {
     STMT_BIND,
     STMT_TRY,
     STMT_THROW,
-    STMT_CONTINUE, STMT_LABEL, STMT_GOTO_LABEL, STMT_THREAD_GOTO
+    STMT_CONTINUE, STMT_LABEL, STMT_GOTO_LABEL, STMT_THREAD_GOTO, STMT_CLASS /* appended: keeps all pre-existing numeric kinds stable */
 } StmtType;
 
 struct Stmt {
@@ -180,7 +180,7 @@ struct Stmt {
         int count;
     } tagStmt;
     struct { StringView name; Expr *set; Expr *init; } bindStmt;
-    struct { StringView name; Expr *set; } typeStmt;
+    struct { StringView name; Expr *set; } typeStmt; struct { StringView name; ClassShapeExpr *shape; ClassMember *members; int memberCount; bool hasBody; } classStmt;
     struct { Stmt **body; int bodyCount; StringView varName; Stmt **handler; int handlerCount; Stmt **finallyBody; int finallyCount; } tryStmt;
     struct { Expr *expr; } throwStmt;
     };
@@ -190,5 +190,48 @@ typedef struct {
     Stmt **stmts;
     int count;
 } Program;
+
+/* class shapes: `A & B - C | D` (precedence: &, -, |; all left-assoc). */
+typedef enum {
+    CLASS_SHAPE_NAME,
+    CLASS_SHAPE_INTERSECTION,
+    CLASS_SHAPE_DIFFERENCE,
+    CLASS_SHAPE_UNION
+} ClassShapeType;
+
+struct ClassShapeExpr {
+    ClassShapeType type;
+    SourceSpan span;
+    StringView name;                 /* CLASS_SHAPE_NAME */
+    struct ClassShapeExpr *left;     /* binary forms */
+    struct ClassShapeExpr *right;
+};
+
+typedef enum {
+    CLASS_MEMBER_FIELD,
+    CLASS_MEMBER_METHOD
+} ClassMemberKind;
+
+typedef struct {
+    StringView name;
+    SourceSpan span;
+    ClassShapeExpr *type;            /* optional `: class <shape>` */
+} ClassParam;
+
+struct ClassMember {
+    StringView name;
+    SourceSpan span;
+    ClassMemberKind kind;
+    ClassShapeExpr *type;            /* field `: class T` / method `-> class T` */
+    bool hasType;
+    ClassParam *params;              /* method only */
+    int paramCount;
+    Expr *defaultValue;              /* field only */
+    Stmt **body;                     /* method only; NULL when declared with ';' */
+    int bodyCount;
+    bool hasBody;
+    bool isInit;
+};
+
 
 #endif
