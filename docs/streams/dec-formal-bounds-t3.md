@@ -194,3 +194,25 @@ python3 tools/z3bounds/extract_probe_table.py --bin "$PWD/build/inimerse" --root
 其中 `CASES` 行原文：`→ CASES|total=93|same=90|differ=3|from_source=tools/dec_construct_matrix.py:38` [obs: 11ce42c6]
 
 `tools/z3bounds/extract_probe_table.py` 的 `BASELINE` 从 `92/89/3` 更新为 `93/90/3`；新增探针 `large-int-literal` 断言 `5000000000`、`9007199254740993`、`-5000000000` 及比较/取模在 C 与自举路由下逐字一致（`MARK=5000000000,9007199254740993,-5000000000,true,0`）；三个 expected-differ 不变（`WHY` 未改）。自举定点（`tools/dec_selfcompile_probe.py --bin ./build/inimerse`）：stage1 / stage1-rerun / stage2 / image-text 文本 `f0a205448d7c00d705694bf8f9f70dca1568679d2b5cb2dc9ff0c0d2acfe6275`（15,609 行 / 270,375 B），INIMBC 镜像 `74bfba07193705669da5831ad5ad9cf2f1060a26bad0f5abee776528e9fcd7fa`（6,611 行 / 235,197 B）；C 前端生成的 INIMBC 镜像字节数随输出目录变化，不作固定基线；`image1 == image2`。
+## 15. 后续读数：wasm MIR 根返回（2026-12-29）
+
+分支 `ir/wasm-mir-return`（基于 `57a41275`）给 wasm MIR 路径补根函数的 `OP_RETURN`：VM 的 `L_RETURN`（`src/vm/vm.c:4145`）在 `frame_count == 0` 时把返回值写进 `t->result` 后停止运行，CLI 不打印该值也不改退出码；非根返回需要把值交给调用者，但本路径不支持 `OP_CALL_FUNC`。解析器只在 `}` 或 EOF 前接受无值 `return`（`src/parser/parser.c:1618`），编译器为它发 `OP_RETURN`（`src/compiler/compiler.c:2979`）。实现上根函数返回发 `W_RETURN`，函数体返回按名拒绝；`OP_RETURN` 之后的代码仍为其他分支路径发射。 [obs: 57a41275]
+
+构造矩阵与 probe table 的读数：
+
+```
+python3 tools/dec_construct_matrix.py --bin "$PWD/build/inimerse"
+→ dec-constructs: probes=94 same=91 differ=0 c-fails=0 sh-fails=0 expected-differ=3
+```
+
+```
+python3 tools/z3bounds/extract_probe_table.py --bin "$PWD/build/inimerse" --root .
+→ VERDICTS|same=91|differ=3|c-fails=0|sh-fails=0|skip=0
+→ EXPECT|total=94|same=91|differ=3|status=match|source=pinned-baseline
+```
+
+其中 `CASES` 行原文：`→ CASES|total=94|same=91|differ=3|from_source=tools/dec_construct_matrix.py:38` [obs: 57a41275]
+
+`tools/z3bounds/extract_probe_table.py` 的 `BASELINE` 从 `93/90/3` 更新为 `94/91/3`；新增探针 `top-level-return` 断言顶层 `if true { say "MARK=inside"; return 5 }` 后的 `say "MARK=after"` 不执行，C 与自举路由逐字一致（`MARK=before`/`MARK=inside`）；三个 expected-differ 不变（`WHY` 未改）。自举定点（`tools/dec_selfcompile_probe.py --bin ./build/inimerse`）：stage1 / stage1-rerun / stage2 / image-text 文本 `f0a205448d7c00d705694bf8f9f70dca1568679d2b5cb2dc9ff0c0d2acfe6275`（15,609 行 / 270,375 B），INIMBC 镜像 `74bfba07193705669da5831ad5ad9cf2f1060a26bad0f5abee776528e9fcd7fa`（6,611 行 / 235,197 B）；C 前端生成的 INIMBC 镜像本工作树读数 233,229 B，不作固定基线（输出目录相关）；`image1 == image2`；outlet `gen1-vs-gen2` 同镜像。
+
+wasm MIR 读数：`kMirCases` 28→29；`IR-WASM-MIR-TABLE|impl=mir|cases=29|enum=67`、`IR-WASM-MIR-CLAIMS|claimed=29|driven=29|undriven=(none)`、`IR-WASM-MIR-VERDICT|PASS|shell-mentions=6|walks=yes|moved=29|driven=29|enum=67|agree-program=no|incomplete=38|gate=reported`、`IR-WASM-MIR-KIND-CONFLICT|rows=134|writes=543|conflicts=2|type-checks=0|type-conflicts=0|clash-rows=2`、`WALK|rows=134|agrees=134|problems=0`、`OP_RETURN rows=3 rows-agree=3`；still-on-ast 38 个。`check_baseline_counts` 的 `src/` 68,061 行 / `.c` 64,770 行（11/11 match）与 `check_line_refs` assertions=0 均通过；相关 CTest 25/25 passed。 [obs: 57a41275]

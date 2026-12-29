@@ -2830,6 +2830,26 @@ static int mir_emit_one(MirCtx *c, const IrInsn *in) {
         bleb_u(c->w, (unsigned long)mir_branch_depth(c, r2));
         return 0;
     }
+    case OP_RETURN:
+        /* Only the root function's return is lowered.  At the root the VM
+           records the value in t->result and stops the run; the CLI never
+           prints that value or maps it to an exit code, so the void wasm
+           return matches.  A callee's return value would have to travel to
+           its caller, and this path lowers no call (OP_CALL_FUNC is outside
+           the subset), so a callee return is refused instead of silently
+           dropping its value.  The instruction is not a terminator for the
+           emitter: code after it is still emitted for the other paths of an
+           enclosing conditional and for jump targets. */
+        if (c->fn->id != 0) {
+            snprintf(g_err, sizeof(g_err),
+                     "wasm mir: OP_RETURN in function %d is refused; only the "
+                     "root function's return is lowered (callee return values "
+                     "need CALL_FUNC, which this path does not support)",
+                     c->fn->id);
+            return 3;
+        }
+        bput(c->w, W_RETURN);
+        return 0;
     default:
         return 1;
     }
@@ -2839,7 +2859,7 @@ static int mir_emit_one(MirCtx *c, const IrInsn *in) {
    reads it from here instead of restating the list in its own file: two copies
    of "what can this lowering emit" is the defect this batch is about. */
 static const char *kMirCases =
-    "OP_LOADK_INT,OP_LOADK_BOOL,OP_LOADK_FLOAT,OP_LOADK_I64,OP_MOV,OP_NEG,OP_NOT,OP_EQ,OP_NEQ,OP_LT,OP_GT,OP_LE,OP_GE,OP_AND,OP_OR,OP_ADD,OP_SUB,OP_MUL,OP_DIV,OP_MOD,OP_LOAD_GLOBAL,OP_IS_NIL,OP_JUMP,OP_JUMP_IF_FALSE,OP_JUMP_IF_TRUE,OP_SAY,OP_STOP,OP_HALT";
+    "OP_LOADK_INT,OP_LOADK_BOOL,OP_LOADK_FLOAT,OP_LOADK_I64,OP_MOV,OP_NEG,OP_NOT,OP_EQ,OP_NEQ,OP_LT,OP_GT,OP_LE,OP_GE,OP_AND,OP_OR,OP_ADD,OP_SUB,OP_MUL,OP_DIV,OP_MOD,OP_LOAD_GLOBAL,OP_IS_NIL,OP_JUMP,OP_JUMP_IF_FALSE,OP_JUMP_IF_TRUE,OP_SAY,OP_STOP,OP_RETURN,OP_HALT";
 
 const char *wasm_mir_cases(void) { return kMirCases; }
 

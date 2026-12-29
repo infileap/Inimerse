@@ -352,6 +352,20 @@ WALK_CASES = [
     # the stop observable: a lowering that kept emitting after it would print
     # both 1 and 2.
     ("OP_STOP",        "say 1\nstop all\nsay 2\n",  "1"),
+    # OP_RETURN at the root stops the run; the VM's terminal result is not
+    # printed, so the observable answer is the output already produced.  The
+    # bare form parses only when the next token is the block close or EOF, so
+    # this row is also the driver for the parser's `return` with no value.
+    ("OP_RETURN",      "say 1\nreturn\n",           "1"),
+    # A return inside a forward conditional must end the root run without
+    # printing the statement after the conditional; the interpreter's last line
+    # is 2, and the return's value 5 is not printed.
+    ("OP_RETURN",      "say 1\nif true {\n    say 2\n    return 5\n}\nsay 3\n", "2"),
+    # A callee return is not the root return: its value belongs to the caller,
+    # and this path lowers no call, so it is refused by name rather than
+    # silently dropping the value.
+    ("OP_RETURN",      "func f() {\n    return 7\n}\nsay 1\n",
+                      ("refused", "OP_RETURN in function")),
     ("OP_HALT",        "say 0\n",                   "0"),
 ]
 

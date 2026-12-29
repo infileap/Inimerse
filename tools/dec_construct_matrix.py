@@ -51,6 +51,7 @@ PROBES = [
     ("import", 'import "libx.im"\nsay "MARK=" + str(libx_value())\n', None),
     ("include-statement", 'include "libx.im"\nsay "MARK=" + str(libx_value())\n', None),
     ("stop-all", 'say "MARK=before"\nstop all\n', None),
+    ("top-level-return", 'say "MARK=before"\nif true {\n    say "MARK=inside"\n    return 5\n}\nsay "MARK=after"\n', None),
     ("elif-chain", 'x = 3\nif x == 1 {\n    say "MARK=a"\n} elif x == 2 {\n    say "MARK=b"\n} elif x == 3 {\n    say "MARK=c"\n} else {\n    say "MARK=d"\n}\n', None),
     ("nested-dict-array", 'd = {"a": [1, {"b": 2}]}\nsay "MARK=" + str(d["a"][1]["b"])\n', None),
     ("float-literal", 'f = 1.5 + 2.25\nsay "MARK=" + str(f)\n', None),
