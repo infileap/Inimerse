@@ -97,7 +97,10 @@ def main():
         # desugaring shifted columns on the same line.
         for label, source, want_line, want_col in ERROR_CASES:
             case_src = Path(td) / f"error_{label}.im"
-            case_src.write_text(source, encoding="utf-8")
+            # write_bytes avoids text-mode newline translation (\n -> \r\n on
+            # Windows), which would turn the CRLF fixture into a lone CR + CRLF
+            # and shift the expected line number.
+            case_src.write_bytes(source.encode("utf-8"))
             for mode, argv in (
                 ("run", [str(engine), "--err-json", "--no-mods", "run", "--desugar", str(case_src)]),
                 ("compile", [str(engine), "--err-json", "--no-mods", "--run-desugar", "compile",
