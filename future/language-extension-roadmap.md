@@ -13,7 +13,9 @@
 5. **宏机制**：调研主流语言与实验性/前沿语言的宏实现，再决定 Inimerse 的宏模型。
 6. **性能目标**：解释运行对标 Python，编译器调优对标 C++ `-O1`/`-O2`；先固化可重复基准，再谈优化承诺。
 
-## 2. 已核实事实（截至本草案）
+## 2. 已核实事实与来源（截至本草案）
+
+标记/标签盘点条目来自 `marker-inventory` 子智能体报告；2026-12-29 已在本地做最小抽查复核：词法器没有 `@` 的 `case`（`@` 落到未知 token；`at` 映射 `TOK_AT`）、`record` 标签只识别 `store`/`scope`/`merge` 的字面量键值、AOT 的 `OP_RECORD` 明写 “no record store on this route”、`src/` 中无 `eidos` 字样、`say@console 42` 在未启用 `--desugar` 时报 `expected 'expression', but got '@'`。其余“仅设计/仅路线图”的条目仍以对应文档的原文为准；本草案不把它们升格为实现承诺。
 
 - **源码位置**：`span-frontend` 已合入，token/expr/stmt/ident 已带 span，并注册 `parser_span_probe` 回归；后续脱糖、宏展开、class 组合等合成节点必须显式设置 span，否则会破坏诊断、行号与源映射。
 - **标记现状**：现有实现以关键字形式为主（如 `const`/`final`、`tag`、`record` 标签、`type`、标签跳转等）；通用 `@` 前缀标记机制尚未实现。宏/标记设计文档中的 `@use`、`@ban`、`@allow`、`@bits`、`@bytes`、`@frozen`、`@owned`、`@unfold`、`@mixin`、`@inline` 等均不得视为已实现。
