@@ -2084,7 +2084,7 @@ int wasm_compile_program(Program *prog, const char *output_path) {
    coverage reading rather than approximated here.
    ======================================================================== */
 
-enum { MIR_K_INT = 0, MIR_K_FLOAT = 1, MIR_K_BOOL = 2 };
+enum { MIR_K_INT = 0, MIR_K_FLOAT = 1, MIR_K_BOOL = 2, MIR_K_NIL = 3 };
 
 #define MIR_MAX_REGS 120
 /* The printers plus the error hook; they occupy function indices 0..4 and
@@ -2094,6 +2094,7 @@ enum { MIR_K_INT = 0, MIR_K_FLOAT = 1, MIR_K_BOOL = 2 };
 
 typedef struct {
     const IrModule *m;
+    const IrFunc  *fn;
     Buf             *w;
     int              slot[MIR_MAX_REGS];    /* reg -> wasm local index, -1 unset */
     int              kind[MIR_MAX_REGS];    /* MIR_K_*: picks the printer, and
@@ -2131,7 +2132,45 @@ static int mir_branch_depth(const MirCtx *c, int target) {
 static int op_writes_bool(int op) {
     return op == OP_NOT || op == OP_EQ || op == OP_NEQ ||
            op == OP_LT || op == OP_GT || op == OP_LE || op == OP_GE ||
-           op == OP_AND || op == OP_OR;
+           op == OP_AND || op == OP_OR || op == OP_IS_NIL;
+}
+
+static int mir_is_target(const MirCtx *c, int target) {
+    for (int k = 0; k < c->jump_target_count; k++)
+        if (c->jump_targets[k] == target) return 1;
+    return 0;
+}
+
+static int mir_op_reads_numeric(int op) {
+    return op == OP_NEG || op == OP_EQ || op == OP_NEQ ||
+           op == OP_LT || op == OP_GT || op == OP_LE || op == OP_GE ||
+           op == OP_ADD || op == OP_SUB || op == OP_MUL ||
+           op == OP_DIV || op == OP_MOD;
+}
+
+static int mir_op_writes_result(int op) {
+    switch (op) {
+    case OP_LOADK_INT: case OP_LOADK_BOOL: case OP_LOADK_FLOAT:
+    case OP_LOADK_I64: case OP_NEG: case OP_NOT: case OP_EQ: case OP_NEQ:
+    case OP_LT: case OP_GT: case OP_LE: case OP_GE:
+    case OP_AND: case OP_OR: case OP_ADD: case OP_SUB: case OP_MUL:
+    case OP_DIV: case OP_MOD: case OP_LOAD_GLOBAL: case OP_IS_NIL:
+        return 1;
+    default:
+        return 0;
+    }
+}
+
+static const char *mir_kind_name(int kind) {
+    return kind == MIR_K_FLOAT ? "float" :
+           kind == MIR_K_BOOL ? "bool" :
+           kind == MIR_K_NIL ? "nil" : "integer";
+}
+
+static const char *mir_kind_article(int kind) {
+    return kind == MIR_K_FLOAT ? "a float" :
+           kind == MIR_K_BOOL ? "a bool" :
+           kind == MIR_K_NIL ? "a nil" : "an integer";
 }
 
 /* One wasm local holds one value type, and every instruction that writes a
@@ -2160,9 +2199,9 @@ static int claim_slot(MirCtx *c, int dst, int kind, int op) {
         snprintf(g_err, sizeof(g_err),
                  "wasm mir: register %d was made %s by %s, and %s "
                  "writes %s into it; one wasm local holds one value type",
-                 dst, c->kind[dst] == MIR_K_FLOAT ? "float" : (c->kind[dst] == MIR_K_BOOL ? "bool" : "integer"),
+                 dst, mir_kind_name(c->kind[dst]),
                  vm_opcode_name(c->kind_op[dst]), vm_opcode_name(op),
-                 kind == MIR_K_FLOAT ? "a float" : (kind == MIR_K_BOOL ? "a bool" : "an integer"));
+                 mir_kind_article(kind));
         return 3;
     }
     /* A bool-result instruction may retag a register to bool.  A later write
@@ -2182,7 +2221,7 @@ static int claim_slot(MirCtx *c, int dst, int kind, int op) {
                  "writes %s into it; this path cannot relabel a bool register "
                  "for a later instruction",
                  dst, vm_opcode_name(c->kind_op[dst]), vm_opcode_name(op),
-                 kind == MIR_K_FLOAT ? "a float" : "an integer");
+                 mir_kind_article(kind));
         return 3;
     }
     return 0;
@@ -2195,6 +2234,22 @@ static int mir_emit_one(MirCtx *c, const IrInsn *in) {
     int r2 = (int)ir_insn_r2(in);
     int r3 = (int)ir_insn_r3(in);
     int s1, s2;
+    if (mir_op_reads_numeric(op)) {
+        int nilreg = -1;
+        if (r2 >= 0 && r2 < MIR_MAX_REGS && c->slot[r2] >= 0 &&
+            c->kind[r2] == MIR_K_NIL)
+            nilreg = r2;
+        else if (op != OP_NEG && r3 >= 0 && r3 < MIR_MAX_REGS &&
+                 c->slot[r3] >= 0 && c->kind[r3] == MIR_K_NIL)
+            nilreg = r3;
+        if (nilreg >= 0) {
+            snprintf(g_err, sizeof(g_err),
+                     "wasm mir: %s reads nil register %d; this path has no "
+                     "nil value for numeric or comparison operands",
+                     vm_opcode_name(op), nilreg);
+            return 3;
+        }
+    }
     switch (op) {
     case OP_LOADK_INT:
         if (claim_slot(c, in->dst, MIR_K_INT, op)) return 3;
@@ -2253,12 +2308,72 @@ static int mir_emit_one(MirCtx *c, const IrInsn *in) {
             if (src_kind == MIR_K_BOOL) {
                 c->kind[in->dst] = MIR_K_BOOL;
                 c->kind_op[in->dst] = OP_MOV;
+            } else if (src_kind == MIR_K_NIL || c->kind[in->dst] == MIR_K_NIL) {
+                c->kind[in->dst] = src_kind;
             }
         }
         s1 = c->slot[in->dst]; s2 = c->slot[r2];
         bput(c->w, W_LOCAL_GET); bleb_u(c->w, (unsigned long)s2);
         bput(c->w, W_LOCAL_SET); bleb_u(c->w, (unsigned long)s1);
         return 0;
+    case OP_LOAD_GLOBAL: {
+        if (r2 != -1) {
+            snprintf(g_err, sizeof(g_err),
+                     "wasm mir: OP_LOAD_GLOBAL of global %d is refused: this "
+                     "path only loads the VM nil result from index -1", r2);
+            return 3;
+        }
+        if (in->dst < 0 || in->dst >= MIR_MAX_REGS || c->slot[in->dst] < 0)
+            return 1;
+        if (claim_slot(c, in->dst, MIR_K_NIL, op)) return 3;
+        mir_push_i64(c, 0);
+        bput(c->w, W_LOCAL_SET); bleb_u(c->w, (unsigned long)c->slot[in->dst]);
+        c->kind[in->dst] = MIR_K_NIL;
+        c->kind_op[in->dst] = OP_LOAD_GLOBAL;
+        return 0;
+    }
+    case OP_IS_NIL: {
+        int src = r2;
+        int dst = in->dst;
+        int src_kind, dst_slot;
+        if (src < 0 || src >= MIR_MAX_REGS || c->slot[src] < 0) return 1;
+        if (dst < 0 || dst >= MIR_MAX_REGS || c->slot[dst] < 0) return 1;
+        /* The static kind of a register is not a runtime tag: a register
+           written by different branches can hold different kinds when this
+           instruction runs.  This first nil driver only tests a value that
+           the immediately preceding instruction just produced, and only when
+           a branch cannot land directly on the test. */
+        if (c->ip <= 0 || mir_is_target(c, c->ip) || !c->fn ||
+            c->fn->insns[c->ip - 1].dst != src ||
+            !mir_op_writes_result(c->fn->insns[c->ip - 1].op)) {
+            snprintf(g_err, sizeof(g_err),
+                     "wasm mir: OP_IS_NIL at instruction %d tests register %d "
+                     "but this path only tests a value written by the "
+                     "immediately preceding instruction; the static kind is "
+                     "not a runtime tag", c->ip, src);
+            return 3;
+        }
+        src_kind = c->kind[src];
+        if (c->kind[dst] == MIR_K_FLOAT) {
+            g_kind_writes++;
+            if (c->next_extra >= c->int_total) {
+                snprintf(g_err, sizeof(g_err),
+                         "wasm mir: OP_IS_NIL needs a new bool local for "
+                         "register %d but none was reserved", dst);
+                return 3;
+            }
+            dst_slot = c->next_extra++;
+            c->slot[dst] = dst_slot;
+        } else {
+            if (claim_slot(c, dst, MIR_K_BOOL, op)) return 3;
+            dst_slot = c->slot[dst];
+        }
+        mir_push_i64(c, src_kind == MIR_K_NIL ? 1 : 0);
+        bput(c->w, W_LOCAL_SET); bleb_u(c->w, (unsigned long)dst_slot);
+        c->kind[dst] = MIR_K_BOOL;
+        c->kind_op[dst] = op;
+        return 0;
+    }
     case OP_NEG: {
         /* The operand keeps its kind: float negates with f64.neg, an integer
            is 0 - operand.  A boolean operand is refused because the result is
@@ -2664,7 +2779,9 @@ static int mir_emit_one(MirCtx *c, const IrInsn *in) {
             bput(c->w, W_I32_WRAP_I64);
         }
         bput(c->w, W_CALL);
-        bleb_u(c->w, c->kind[reg] == MIR_K_FLOAT ? 1 : (c->kind[reg] == MIR_K_BOOL ? 2 : 0));
+        bleb_u(c->w, c->kind[reg] == MIR_K_FLOAT ? 1 :
+                    (c->kind[reg] == MIR_K_BOOL ? 2 :
+                     (c->kind[reg] == MIR_K_NIL ? 3 : 0)));
         return 0;
     }
     case OP_HALT:
@@ -2722,7 +2839,7 @@ static int mir_emit_one(MirCtx *c, const IrInsn *in) {
    reads it from here instead of restating the list in its own file: two copies
    of "what can this lowering emit" is the defect this batch is about. */
 static const char *kMirCases =
-    "OP_LOADK_INT,OP_LOADK_BOOL,OP_LOADK_FLOAT,OP_LOADK_I64,OP_MOV,OP_NEG,OP_NOT,OP_EQ,OP_NEQ,OP_LT,OP_GT,OP_LE,OP_GE,OP_AND,OP_OR,OP_ADD,OP_SUB,OP_MUL,OP_DIV,OP_MOD,OP_JUMP,OP_JUMP_IF_FALSE,OP_JUMP_IF_TRUE,OP_SAY,OP_STOP,OP_HALT";
+    "OP_LOADK_INT,OP_LOADK_BOOL,OP_LOADK_FLOAT,OP_LOADK_I64,OP_MOV,OP_NEG,OP_NOT,OP_EQ,OP_NEQ,OP_LT,OP_GT,OP_LE,OP_GE,OP_AND,OP_OR,OP_ADD,OP_SUB,OP_MUL,OP_DIV,OP_MOD,OP_LOAD_GLOBAL,OP_IS_NIL,OP_JUMP,OP_JUMP_IF_FALSE,OP_JUMP_IF_TRUE,OP_SAY,OP_STOP,OP_HALT";
 
 const char *wasm_mir_cases(void) { return kMirCases; }
 
@@ -2775,7 +2892,7 @@ int wasm_compile_mir(const IrModule *m, const char *output_path) {
         memset(assigned, 0, sizeof(assigned));
 
         memset(&c, 0, sizeof(c));
-        c.m = m; c.w = &code;
+        c.m = m; c.fn = fn; c.w = &code;
         for (int i = 0; i < MIR_MAX_REGS; i++) { c.slot[i] = -1; c.kind[i] = MIR_K_INT; }
 
         /* Collect and validate forward jump targets before Pass A touches the
@@ -2865,10 +2982,13 @@ int wasm_compile_mir(const IrModule *m, const char *output_path) {
             switch (in->op) {
             case OP_LOADK_FLOAT: c.kind[d] = MIR_K_FLOAT; break;
             case OP_LOADK_BOOL:  c.kind[d] = MIR_K_BOOL;  break;
+            case OP_LOAD_GLOBAL: c.kind[d] = (ir_insn_r2(in) == -1)
+                                                ? MIR_K_NIL : MIR_K_INT;
+                                  break;
             case OP_NOT:         c.kind[d] = MIR_K_BOOL;  break;
             case OP_EQ: case OP_NEQ:
             case OP_LT: case OP_GT: case OP_LE: case OP_GE:
-            case OP_AND: case OP_OR:
+            case OP_AND: case OP_OR: case OP_IS_NIL:
                                  c.kind[d] = MIR_K_BOOL;  break;
             case OP_MOV: {
                 int s = (int)ir_insn_r2(in);
@@ -2949,6 +3069,7 @@ int wasm_compile_mir(const IrModule *m, const char *output_path) {
                     (in->op == OP_MOV && s >= 0 && s < MIR_MAX_REGS &&
                      scan_bool[s]);
                 int writes_int = (in->op == OP_MOD);
+                int writes_nil = (in->op == OP_LOAD_GLOBAL && s == -1);
                 if ((writes_bool || writes_int) && d >= 0 && d < MIR_MAX_REGS &&
                     assigned[d] && c.kind[d] == MIR_K_FLOAT && !boolized[d]) {
                     extra_int++;
@@ -2958,7 +3079,7 @@ int wasm_compile_mir(const IrModule *m, const char *output_path) {
                     if (in->op == OP_MOV) {
                         if (s >= 0 && s < MIR_MAX_REGS)
                             scan_bool[d] = scan_bool[s];
-                    } else if (writes_int) {
+                    } else if (writes_int || writes_nil) {
                         scan_bool[d] = 0;
                     } else if (writes_bool) {
                         scan_bool[d] = 1;

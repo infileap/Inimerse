@@ -305,6 +305,26 @@ WALK_CASES = [
     ("OP_MOD",         "say 1\nsay 7 % 0.0\n",      "1"),
     ("OP_MOD",         "say 1\nsay 7 % 0.5\n",      "1"),
     ("OP_MOD",         "say 1\nsay 7 % (0.0 / 0.0)\n", "1"),
+    # OP_LOAD_GLOBAL with index -1 is how the VM's nil reaches an IR program;
+    # index -1 is also what an unresolved name loads.  Both spellings must
+    # print through the host's nil printer rather than becoming an integer 0
+    # (which is what a straight i64 local would print without the NIL kind).
+    ("OP_LOAD_GLOBAL", "say nosuchglobal\n",        "nil"),
+    ("OP_LOAD_GLOBAL", "say nil\n",                 "nil"),
+    # OP_IS_NIL only tests a value produced by the immediately preceding
+    # instruction: a static kind is not a runtime tag, because a register
+    # written on two branches can hold different kinds when the test runs.
+    # The coalescing rows drive nil/int/zero/bool sources.  The nested row is
+    # refused by name, and a branch landing on an IS_NIL instruction is refused
+    # too because the immediately preceding writer is no longer the value the
+    # test sees on every path.  A float-only dead branch OP_MOV would be the
+    # value-type clash boundary already pinned by EXPECT_CLASH_ROWS.
+    ("OP_IS_NIL",      "say nosuchglobal ?? 2\n",   "2"),
+    ("OP_IS_NIL",      "say 1 ?? 2\n",              "1"),
+    ("OP_IS_NIL",      "say 0 ?? 2\n",              "0"),
+    ("OP_IS_NIL",      "say true ?? 2\n",           "true"),
+    ("OP_IS_NIL",      "say (nosuchglobal ?? 2) ?? 3\n",
+                       ("refused", "static kind is not a runtime tag")),
     # Forward jumps lower to nested wasm `block`s whose ends are the jump
     # targets.  OP_JUMP is unconditional; OP_JUMP_IF_FALSE/TRUE use the VM's
     # vm_truthy for int/bool (nonzero) and float (nonzero, with NaN true and
