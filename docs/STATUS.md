@@ -24053,7 +24053,7 @@ set_tests_properties(op_hot_regression PROPERTIES ... PASS_REGULAR_EXPRESSION "o
 | `case_counts.py:110`、`:219` | `.case_counts_base_XXXX.py` | **点前缀** |
 | `self_test_verdict_audit.py`（**5 处**） | `tmpXXXXXXXX` | **裸名** |
 
-**第三个是那个没跟上队的。** 它用 `tempfile.TemporaryDirectory(dir=TOOLS_DIR)` 且不给 `prefix`，于是目录名是 `tmpon7a42wz` 这种普通名字 —— `copytree` 一定会复制它，而它在复制途中会被删掉。这正是 §10.333 修过的同一个窗口，只是制造者不同。
+**第三个是那个没跟上队的。** 它用 `tempfile.TemporaryDirectory(dir=TOOLS_DIR)` 且不给 `prefix`，于是目录名是 `tmpon7a42wz` 这种普通名字 —— `copytree` 一定会复制它，而它在复制途中会被删掉。这正是 §10.333 修过的同一个窗口，只是制造者不同。**后续又查到两个用 `TemporaryDirectory(dir=CHECKER.parent)` 的写入者**（`tools/self_ref_mutation_audit.py` 与 `tools/gate_readings_mutation_audit.py`，也落在 `tools/` 下）；它们同样改为点前缀（`.self_ref_audit_` / `.gate_readings_audit_`，commit `066ade71`），`check_python_asserts` 的扫描窗口因此也不再看见 `tmp*/probe_covered.py`。这说明下面的 grep 不是全称证明：它只匹配 `dir=TOOLS_DIR` 字面量。
 
 **它的理由是真的，所以不能简单挪走。** docstring 逐字写着：临时目录**必须在 `tools/` 里**，因为工具从 `__file__` 推仓库根，放到子目录会让它推出 `tools/` 从而找不到 `build/`，而那会被普查读成一个它没挣到的 `GUARDED`（§10.307 实测过）。⇒ **位置不能动，名字可以动。**
 
@@ -24072,7 +24072,7 @@ set_tests_properties(op_hot_regression PROPERTIES ... PASS_REGULAR_EXPRESSION "o
     ignored: ['.case_counts_base_y.py', '.empty_suites_ab.py', '.verdict_audit_x']
     copied : ['mir_express_probe.c', 'tmpold', 'wasm_probe.c']
 
-**「`tmpold` 仍会被复制」是有意的**：修完三个写入者之后，**没有任何工具再产生裸 `tmp` 名字**（`grep 'TemporaryDirectory(dir=TOOLS_DIR)' | grep -v 'prefix='` = **0**）。过滤器只认点前缀，不认「看起来像临时的名字」—— 后者是不可判定的。
+**「`tmpold` 仍会被复制」是有意的**：修完 §10.336 的三个写入者及后续 `self_ref_mutation_audit.py`、`gate_readings_mutation_audit.py` 两个 `dir=CHECKER.parent` 写入者之后，当前没有再产生裸 `tmp` 目录的工具；但上句原来的 `grep 'TemporaryDirectory(dir=TOOLS_DIR)' | grep -v 'prefix='` = **0** 只覆盖一种写法，**不能作为全称证据**，审计时应检查所有 `TemporaryDirectory(dir=...)` 变体。过滤器只认点前缀，不认「看起来像临时的名字」—— 后者是不可判定的。
 
 **自检 5 → 7 条，两条新的各测一个方向。**
 
