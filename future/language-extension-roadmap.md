@@ -40,7 +40,7 @@
 | 类型声明 | `type NAME = <集合>` | 部分实现：运行期全局 + 编译期集合登记，不是通用静态类型系统 |
 | 语句标签/跳转 | `Label: {}`、`Label: <语句>`、`to Label` | 已实现；只是控制流标签。`Label: x = 1` 会被解析为声明，块需花括号 |
 | 线程修饰 | `endless`/`daemon`/`restart`/`single` | 前三个已实现；`single` 目前只是抑制重复启动 stderr 的存根。线程**命名标签**（U307/U308）仅有需求记录，无实现 |
-| 注释类标记 | `@to do`、`@to improve`、`@author`、`@version`、`@profile` | 零实现、零词法/语法入口；注释目前被跳过，不进入 AST 或文档元数据 |
+| 注释类标记 | `@to do`、`@to improve`、`@author`、`@version`、`@profile` | 本切片已实现：`--show-markers`（默认关闭）扫描注释并逐行输出到 stdout；`--lang en\|zh` 只切换标签；标记不进入 AST 或文档元数据 |
 | 编译控制标记 | `@inline`、`@noinline`、`@expand` | 零实现；仅有 `@hot`、`@unsafe`、`@asm`、`@mixin`、`@unfold`、`@reflect`、`@runtime_check` 等分散的路由图/设计提案 |
 | 类型/形状标签 | `@bits(n)`、`@bytes(n)`、`@frozen`、`@owned` | 仅 v0.6 设计；`@bits` 标签位置在文档内自相矛盾，尚未裁定 |
 | 高级设计标记 | `@mixin`、`@unfold`、`@unsafe`、`@asm`/`@asm.phys`、`@reflect`、`@runtime_check`、`@hot`、`@goal` | 设计/路线图条目，`src/` 零实现；宏系统在 v0.6 明确延期 |
@@ -112,7 +112,7 @@
 ## 6. 未决决策（必须先拍板或明确延后）
 
 - `@` 标记的语法、允许字符、未知标记是错误还是警告、是否允许用户自定义标记。
-- 注释标记 `@to do`/`@author` 的识别规则、输出到 stdout 还是 stderr、退出码/日志格式、默认关闭的精确选项名。
+- 注释标记 `@to do`/`@author` 的识别规则、输出到 stdout 还是 stderr、退出码/日志格式、默认关闭的精确选项名：本切片定为 `--show-markers`（默认关闭）与 `--lang en|zh`，输出到 stdout、每个标记一行、不改变退出码、不写入编译产物。
 - 脱糖/展开默认开关（“自动”是否可关闭）、变换后源码是否落盘、位置映射格式、错误回溯策略。
 - 语言默认英文与 `--lang`（或等价选项）的命名、覆盖范围（诊断/帮助/编译器输出）。
 - 产物平台选项命名（不要与 `--abi-target` 混淆）与默认值。

@@ -427,7 +427,7 @@ if(INIMERSE_BUILD_ENGINE)
     list(APPEND INIMERSE_ENGINE_SOURCES
       src/platform/process.c src/platform/socket.c
       src/runtime/runtime.c src/child_proc.c src/headless_server.c
-      src/isolate_mod.c src/desugar_mod.c src/lint_mod.c src/mod/mod.c
+      src/isolate_mod.c src/desugar_mod.c src/lint_mod.c src/marker_mod.c src/mod/mod.c
       src/mod/gui_mod.c src/mod/io_mod.c src/mod/net_mod.c src/mod/json_mod.c
       src/mod/record_mod.c src/mod/replay_mod.c src/mod/infiverse_mod.c src/mod/verse_dist_mod.c
       src/mod/server_mod.c src/mod/identity_mod.c src/mod/social_mod.c
@@ -438,7 +438,7 @@ if(INIMERSE_BUILD_ENGINE)
     list(APPEND INIMERSE_ENGINE_SOURCES src/runtime/runtime_posix.c
       src/mod/mod_posix.c src/mod/net_mod_posix.c src/mod/server_mod_posix.c src/mod/say_mod_posix.c src/mod/say_stream.c src/platform/socket.c
       src/platform/process.c src/isolate_mod.c
-      src/platform/posix_stubs.c src/platform/http_posix.c src/verse/json_min.c src/verse/crp.c src/verse/upp.c src/platform/http_client.c src/platform/serial_posix.c src/platform/websocket.c src/platform/crp_session.c src/desugar_mod.c src/lint_mod.c
+      src/platform/posix_stubs.c src/platform/http_posix.c src/verse/json_min.c src/verse/crp.c src/verse/upp.c src/platform/http_client.c src/platform/serial_posix.c src/platform/websocket.c src/platform/crp_session.c src/desugar_mod.c src/lint_mod.c src/marker_mod.c
       src/headless_server_posix.c src/mod/replay_mod.c src/mod/json_mod.c src/mod/result_mod.c
       src/mod/infiverse_mod.c src/mod/record_mod.c src/mod/verse_dist_mod.c)
   endif()
@@ -2878,3 +2878,12 @@ add_test(NAME parser_span_probe
                  ${INIMERSE_TEST_PYTHON} ${CMAKE_SOURCE_DIR}/tools/span_spans.test.py
                  $<TARGET_FILE:parser_span_probe>)
 set_tests_properties(parser_span_probe PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR} TIMEOUT 60 LABELS "parser;regression")
+
+# Comment-marker options regression (--show-markers / --lang): default off,
+# comment-vs-string distinction, en/zh labels, option placement, compile output.
+add_test(NAME markers_options_regression
+         COMMAND ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/gated_run.py
+                 --shape "markers options: ok" --exit 0 --
+                 ${INIMERSE_TEST_PYTHON} ${CMAKE_SOURCE_DIR}/tools/markers_options.test.py
+                 $<TARGET_FILE:inimerse>)
+set_tests_properties(markers_options_regression PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR} TIMEOUT 60 LABELS "language;regression")

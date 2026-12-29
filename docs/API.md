@@ -439,8 +439,12 @@ inimerse <script.inim> [参数]
 | `--safe` | 能力受限的安全模式 | `:905` 区段 |
 | `--no-mods` | 不加载 world 模组 | 同上 |
 | `--lint` | 静态诊断 | 同上 |
+| `--show-markers` | 扫描源码注释中的 `@to do` / `@to improve` / `@author` / `@version` / `@profile`，每个标记一行打印到 stdout；**默认关闭**，关闭时输出与退出码保持不变 | 本切片新增，`src/marker_mod.c` |
+| `--lang en\|zh` | **仅**选择上述标记的标签语言：en 为 `To Do:` 等，zh 为 `待实现：` 等；默认 en。其他诊断/错误消息保持英文，不受本选项影响 | 同上 |
 | `--limit-mem MB` / `--limit-vram MB` / `--limit-time SEC` | 资源上限 | 同上 |
 | `--low-config` | 低配预设（64 / 32 / 10） | `:914` |
+
+> 注释标记输出（`--show-markers`）只扫描注释：`#` 行注释、`//` 行注释与 `#[...]` 块注释按项目词法规则处理，字符串和代码里的同样文本不会输出；`<内容>` 取标记后到注释行尾并去掉首尾空白。关闭时不产生任何标记行，也不会把标记写入 `.inim` 编译产物。本切片中 `--lang` 只影响标记标签，不本地化其他诊断。
 
 > ⚠️ **修正：`--no-gui` 不存在**。`docs/archive/API_REFERENCE.md` 把 `--no-gui` 列为常用选项，但 `src/main.c` 未找到该选项（请用 `--headless` / `--no-mods` 等实际存在的选项）。
 

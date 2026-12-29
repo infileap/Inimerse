@@ -24,7 +24,7 @@ extern int build_project_impl(void *vm, const char *cfgPath, int mode, const cha
 #include "isolate_mod.h"
 #include "desugar_mod.h"
 #include "lint_mod.h"
-
+#include "marker_mod.h"
 #include "parser.h"
 #include "compiler.h"
 #include "vm.h"
@@ -326,7 +326,7 @@ static int load_and_run(VM *vm, const char *path) {
         if (vm->last_error) return 1;
         return 0;
     }
-    Program *prog = parse_script_or_desugared(path);
+    if (markers_enabled()) markers_print_file(path); Program *prog = parse_script_or_desugared(path);
     if (!prog) { if (g_err_json) { main_err_json("io", path, "check that the script path exists"); return 1; } fprintf(stderr, "error: cannot read script '%s'\n", path); return 1; }
     Compiler *comp = compiler_new();
 
@@ -723,7 +723,7 @@ static int main_dump_bytecode(const char *input) {
 static int main_compile_cmd(const char *input, const char *output,
                             int abi_version, const char *abi_target,
                             int emit_symbols, int incremental, int force,
-                            int reproducible, int debug_info) {
+                            int reproducible, int debug_info) { if (markers_enabled()) markers_print_file(input);
     if (abi_version >= 0 && abi_version != INIM_ABI_VERSION) {
         fprintf(stderr, "error: ABI version mismatch: requested %d, toolchain provides %d (see --abi-version)\n",
                 abi_version, INIM_ABI_VERSION);
@@ -829,7 +829,7 @@ static int main_compile_cmd(const char *input, const char *output,
 }
 
 int main(int argc, char **argv) {
-
+    for (int ai = 1; ai < argc; ai++) { if (strcmp(argv[ai], "--show-markers") == 0) { markers_enable(); for (int k = ai; k < argc - 1; k++) argv[k] = argv[k + 1]; argc--; ai--; } else if (strcmp(argv[ai], "--lang") == 0) { if (ai + 1 >= argc) { fprintf(stderr, "markers: --lang expects en|zh\n"); return 2; } int lrc = markers_set_lang(argv[ai + 1]); if (lrc) { fprintf(stderr, "markers: --lang expects en|zh\n"); return lrc; } for (int k = ai; k < argc - 2; k++) argv[k] = argv[k + 2]; argc -= 2; ai--; } }
 
 #ifdef _WIN32
     SetUnhandledExceptionFilter(inimerse_crash_handler);
@@ -998,14 +998,14 @@ unsigned long timeout_ms = 0;
         }
         else if (argc >= 2 && strcmp(argv[1], "--safe") == 0) safe_mode = 1;
         else if (argc >= 2 && strcmp(argv[1], "--no-mods") == 0) load_mods = 0;
-        else if (argc >= 2 && strcmp(argv[1], "--lint") == 0) g_lint = 1; else if (argc >= 2 && strcmp(argv[1], "--run-desugar") == 0) g_desugar = 1;
+        else if (argc >= 2 && strcmp(argv[1], "--lint") == 0) g_lint = 1; else if (argc >= 2 && strcmp(argv[1], "--run-desugar") == 0) g_desugar = 1; else if (argc >= 2 && strcmp(argv[1], "--show-markers") == 0) markers_enable(); else if (argc >= 3 && strcmp(argv[1], "--lang") == 0) { int lrc = markers_set_lang(argv[2]); if (lrc) { fprintf(stderr, "markers: --lang expects en|zh\n"); return lrc; } } else if (argc >= 2 && strcmp(argv[1], "--lang") == 0) { fprintf(stderr, "markers: --lang expects en|zh\n"); return 2; }
         else if (argc >= 3 && strcmp(argv[1], "--limit-mem") == 0) { g_lim_mem = atof(argv[2]); }
         else if (argc >= 3 && strcmp(argv[1], "--limit-vram") == 0) { g_lim_vram = atof(argv[2]); }
         else if (argc >= 3 && strcmp(argv[1], "--limit-time") == 0) { g_lim_time = atof(argv[2]); }
         else if (argc >= 2 && strcmp(argv[1], "--low-config") == 0) { g_lim_mem = 64; g_lim_vram = 32; g_lim_time = 10; }
         else break;
         int delta = 1;
-        if (argc >= 3 && (strcmp(argv[1], "--limit-mem") == 0 || strcmp(argv[1], "--limit-vram") == 0 || strcmp(argv[1], "--limit-time") == 0)) delta = 2;
+        if (argc >= 3 && (strcmp(argv[1], "--limit-mem") == 0 || strcmp(argv[1], "--limit-vram") == 0 || strcmp(argv[1], "--limit-time") == 0 || strcmp(argv[1], "--lang") == 0)) delta = 2;
         for (int i = 1; i < argc - delta; i++) argv[i] = argv[i + delta];
         argc -= delta;
     }
@@ -1038,13 +1038,13 @@ unsigned long timeout_ms = 0;
         else if (strcmp(o, "--incremental") == 0) { incremental_mode = 1; delta = 1; }
         else if (strcmp(o, "--reproducible") == 0) { reproducible_mode = 1; delta = 1; }
         else if (strcmp(o, "--debug-info") == 0) { debug_info_mode = 1; delta = 1; }
-        else if (strcmp(o, "--force") == 0 || strcmp(o, "-f") == 0) { force_build = 1; delta = 1; }
+        else if (strcmp(o, "--force") == 0 || strcmp(o, "-f") == 0) { force_build = 1; delta = 1; } else if (strcmp(o, "--show-markers") == 0) { markers_enable(); delta = 1; } else if (v && strcmp(o, "--lang") == 0) { int lrc = markers_set_lang(v); if (lrc) { fprintf(stderr, "markers: --lang expects en|zh\n"); return lrc; } delta = 2; } else if (strcmp(o, "--lang") == 0) { fprintf(stderr, "markers: --lang expects en|zh\n"); return 2; }
         else break;
         for (int i = base; i < argc - delta; i++) argv[i] = argv[i + delta];
         argc -= delta;
     }
 
-    if (argc == 1 && g_lint) {
+    if (argc == 1 && (g_lint || markers_enabled())) {
     /* `--lint` needs a file to lint.  Without this check `inimerse --lint $FILES`
        fell through to the interactive REPL when $FILES was empty or unset, printed
        the banner and exited 0 -- so a gate that meant to check lint findings passed
@@ -1053,7 +1053,7 @@ unsigned long timeout_ms = 0;
        --limit-*, and by the same mechanism --entry/--extern) all fail loudly when
        their operand is missing; this was the one exception (docs/SYNTAX.md §7.2
        M11: --lint cannot be used as a predicate; §7.1 D5: silence reads as success). */
-        fprintf(stderr, "lint: no input file\n");
+        fprintf(stderr, "%s: no input file\n", g_lint ? "lint" : "markers");
         return 2;
     }
     /* Heap-allocate the VM.  sizeof(VM) is ~1.16 MiB, so a stack frame
@@ -1234,7 +1234,7 @@ unsigned long timeout_ms = 0;
             } else {
                 snprintf(aot_out, sizeof(aot_out), "%s.exe", abs_in_aot);
             }
-            int rc_aot = main_aot_package(abs_script_aot ? abs_script_aot : abs_in_aot, aot_out);
+            if (markers_enabled()) markers_print_file(input); int rc_aot = main_aot_package(abs_script_aot ? abs_script_aot : abs_in_aot, aot_out);
             if (rc_aot == 0) printf("aot: %s -> %s\n", input, aot_out);
             free(abs_in_aot);
             free(abs_script_aot);
