@@ -49,9 +49,25 @@ typedef enum {
     THREAD_OP_RESTART = 4
 } ThreadOp;
 
+/* Source span of a token or AST node.
+   Offsets are byte offsets into the source text (end is exclusive).
+   Lines and columns are 1-based; columns count BYTES on the line (UTF-8
+   continuation bytes each count as one column).  endLine/endCol name the
+   position just past the span's last byte, so an empty span has end == start
+   and endLine/endCol == line/col. */
+typedef struct {
+    int start;
+    int end;
+    int line;
+    int col;
+    int endLine;
+    int endCol;
+} SourceSpan;
+
 typedef struct {
     InimerseTokenType type;
     StringView text;
+    SourceSpan span;
     union {
         int64_t intVal;
         double floatVal;
@@ -62,8 +78,12 @@ typedef struct {
 typedef struct {
     const char *src;
     int pos;
-    int line;
-    int col;
+    int line;       /* 1-based line of the scanner position */
+    int col;        /* 1-based byte column of the most recent token's start */
+    int lineStart;  /* byte offset of the first byte of the current line */
+    int tokStart;   /* byte offset of the token being scanned */
+    int tokLine;    /* 1-based line of the token being scanned */
+    int tokCol;     /* 1-based byte column of the token being scanned */
     Token current;
     char *strbuf;   /* lIU �(W&2+͜`�() */
     int strcap;

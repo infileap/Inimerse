@@ -17,7 +17,7 @@
 | 词法规则 | `src/lexer/lexer.c`（`lexer_next`、`skip_comment`、`skip_whitespace`） |
 | 语句语法 | `src/parser/parser.c`（`parse_stmt_impl`、`parse_simple_stmt`） |
 | 表达式语法 | `src/parser/parser.c`（`parse_expr` 及其下降链） |
-| AST 形状 | `src/parser/ast.h:41-49`（`ExprType`）、`:84-104`（`StmtType`） |
+| AST 形状 | `src/parser/ast.h:41-49`（`ExprType`）、`:86-106`（`StmtType`） |
 | 语义与字节码 | `src/compiler/compiler.c`、`src/compiler/bytecode.h` |
 | 内建函数 | `vm_register_builtin*` 调用点，全仓 447 个（见第 5 节） |
 | 可运行语料 | `vtest/*.im`（45 个）、`examples/`、`selfhost/*.im` |
@@ -31,12 +31,12 @@
 ### 1.1 源文件与编码
 
 - 源文件按**字节**读取，UTF-8 原样透传。
-- 标识符接受任何 `>= 0x80` 的字节（`src/lexer/lexer.c:236`：`isalpha(c) || c == '_' || (c & 0x80)`），因此中文标识符可用，但**任何非 ASCII 垃圾字节也会被当作标识符**。
+- 标识符接受任何 `>= 0x80` 的字节（`src/lexer/lexer.c:250`：`isalpha(c) || c == '_' || (c & 0x80)`），因此中文标识符可用，但**任何非 ASCII 垃圾字节也会被当作标识符**。
 - 源码文件本身**没有**编码校验：仓库里有 14 个受版本控制的文件含 U+FFFD 替换字符（见 §7.4）。
 
 ### 1.2 注释
 
-两种行注释，**加一种嵌套块注释**（`src/lexer/lexer.c:78-105` 的 `skip_comment`、`:109-112` 的跳过循环）：
+两种行注释，**加一种嵌套块注释**（`src/lexer/lexer.c:89-115` 的 `skip_comment`、`:119-122` 的跳过循环）：
 
 ```im
 // C/JS 风格行注释
@@ -48,8 +48,8 @@
 
 **块注释的两条实测性质**（本机，`build/inimerse` 实测）：
 
-1. **可嵌套**：`#[ a #[ b ] c ]` 整段被吃掉（`skip_comment` 用 `depth` 计数，`src/lexer/lexer.c:83-92`）。
-2. **块注释结束后同行余下内容也被丢弃**：实现上块注释配平后**顺接**行注释的跳读（`src/lexer/lexer.c:93-96`），所以 `x = 3 #[ inline ] say 88` 里 `say 88` 不会执行 —— 块注释要**独占到行尾**，或在下一行再写代码。
+1. **可嵌套**：`#[ a #[ b ] c ]` 整段被吃掉（`skip_comment` 用 `depth` 计数，`src/lexer/lexer.c:94-103`）。
+2. **块注释结束后同行余下内容也被丢弃**：实现上块注释配平后**顺接**行注释的跳读（`src/lexer/lexer.c:104-106`），所以 `x = 3 #[ inline ] say 88` 里 `say 88` 不会执行 —— 块注释要**独占到行尾**，或在下一行再写代码。
 
 ### 1.3 标识符
 
@@ -57,7 +57,7 @@
 [A-Za-z_][A-Za-z0-9_]*   外加任意 >=0x80 字节
 ```
 
-关键字优先于标识符：`src/lexer/lexer.c:244-247` 先查 `keywords[]`，命中即返回关键字 token。因此**保留字不能用作变量名、函数名或参数名**——实测 `func int(x) { }` 报 `expected 'function name', but got 'int' (type 29)`。
+关键字优先于标识符：`src/lexer/lexer.c:258-261` 先查 `keywords[]`，命中即返回关键字 token。因此**保留字不能用作变量名、函数名或参数名**——实测 `func int(x) { }` 报 `expected 'function name', but got 'int' (type 29)`。
 
 ### 1.4 数字字面量
 
@@ -65,23 +65,23 @@
 |---|---|---|
 | 十进制整数 | `42` | ✓ |
 | 浮点 | `1.5` | ✓ |
-| 前导点浮点 | `.5` | ✓（`src/lexer/lexer.c:197`） |
+| 前导点浮点 | `.5` | ✓（`src/lexer/lexer.c:212`） |
 | 十六进制 | `0x1F`、`0Xab` | ✓（`say str(0x1F + 1)` → `32`） |
-| 科学计数 | `1e6`、`1.5e-3`、`2E4` | ✓；**非法指数会回退**（`1.5e` = `1.5` 后跟标识符 `e`，`src/lexer/lexer.c:225-232`） |
+| 科学计数 | `1e6`、`1.5e-3`、`2E4` | ✓；**非法指数会回退**（`1.5e` = `1.5` 后跟标识符 `e`，`src/lexer/lexer.c:239-246`） |
 
-`..` 不参与浮点切分：`1..5` 是 `1` `..` `5`（`src/lexer/lexer.c:202`：`lex->src[lex->pos+1] != '.'`）。
+`..` 不参与浮点切分：`1..5` 是 `1` `..` `5`（`src/lexer/lexer.c:216`：`lex->src[lex->pos+1] != '.'`）。
 
-> **实现细节（冗余）**：十六进制有**两条扫描路径**——`src/lexer/lexer.c:190-195` 的顶层早返回分支，以及 `:205-213` 嵌在十进制扫描器内部的回退分支。顶层分支只设 `text` 不设 `intVal`，靠编译器重新解析文本；两条路径重复且只有一条可达（见 §7.3）。
+> **实现细节（冗余）**：十六进制有**两条扫描路径**——`src/lexer/lexer.c:205-210` 的顶层早返回分支，以及 `:219-227` 嵌在十进制扫描器内部的回退分支。顶层分支只设 `text` 不设 `intVal`，靠编译器重新解析文本；两条路径重复且只有一条可达（见 §7.3）。
 
 ### 1.5 字符串字面量
 
-单双引号等价（`src/lexer/lexer.c:139` 起用 `qc` 记录起始引号）：
+单双引号等价（`src/lexer/lexer.c:153` 起用 `qc` 记录起始引号）：
 
 ```im
 "double"   'single'
 ```
 
-转义（`src/lexer/lexer.c:153-183`）：`\n` `\t` `\r` `\\` `\"` `\'` `\0` `\xNN`。
+转义（`src/lexer/lexer.c:168-198`）：`\n` `\t` `\r` `\\` `\"` `\'` `\0` `\xNN`。
 未知转义**原样保留反斜杠**（`default` 分支回写 `\` + 字符）。
 
 **⚠ 危险**：`\0` 与 `\x00` 会写入**真正的 NUL 字节**。token 带显式长度，但下游大量消费者走 `strlen`，于是字符串被截断——实测 `s = "a\0b"` 后 `len(s)` 为 **1**（应为 3）。见 §7.1。
@@ -92,14 +92,14 @@
 $"hello {name}"
 ```
 
-- 词法：`src/lexer/lexer.c:296-305`，`$"` 起始，扫描到**下一个 `"`** 为止。
-- 解析：`src/parser/parser.c:126-182`（`parse_fstring`）生成字符串拼接表达式。
+- 词法：`src/lexer/lexer.c:310-333`，`$"` 起始，扫描到**下一个 `"`** 为止。
+- 解析：`src/parser/parser.c:139-198`（`parse_fstring`）生成字符串拼接表达式。
 
 **⚠ 危险**：f-string 扫描器**不处理转义、不支持嵌套引号**（`while (lex->src[fend] && lex->src[fend] != '"') fend++;`）。`$"a\"b"` 会在 `\"` 处提前结束。
 
 ### 1.7 运算符与分隔符总表
 
-来自 `src/lexer/lexer.c:259-315`。
+来自 `src/lexer/lexer.c:273-343`。
 
 | 符号 | Token | 说明 |
 |---|---|---|
@@ -127,9 +127,9 @@ $"hello {name}"
 
 ### 1.8 空白、换行与语句结束
 
-- 空白：空格、`\t`、`\n`、`\r`、`\r\n`（`src/lexer/lexer.c:54-70`）。`\n`/`\r` 递增 `lex->line`，**且 `lexer_next` 先跳空白再返回当前 token**，所以 `p->lex.line` 是**当前 token 起始行**。
+- 空白：空格、`\t`、`\n`、`\r`、`\r\n`（`src/lexer/lexer.c:54-73`）。`\n`/`\r` 递增 `lex->line`，**且 `lexer_next` 先跳空白再返回当前 token**，所以 `p->lex.line` 是**当前 token 起始行**。
 - **换行不是语句分隔符**；语句结束靠语法推断。★ **相邻表达式是两条语句，不是调用**：`say len "abc"` 读作 `say(len)` 然后丢弃 `"abc"`（**不是** `len("abc")`，本方言只有 `f(args)` 一种调用写法），故打印 `nil` 且不报错；`say 1 say 2` 是两条 `say`、`x = 1 x = 2` 后者生效、`say 1 throw "boom"` 真的抛。★ **`say f -5` 是减法**：`say bit_not - 5` 读作 `say(bit_not - 5)`，`bit_not` 是变量 `nil` ⇒ `type_mismatch`；负数实参必须写 `f(-5)`（`bit_not(-5)`=4、`shr(-8,1)`=-4）。
-- `;` 是**可选的语句分隔符**，被容忍并跳过：顶层 `src/parser/parser.c:1731`，块内 `:827`、`:925`、`:1002`、`:1720`，`case` 分支内 `:1012`，`declare` 内 `:936`。
+- `;` 是**可选的语句分隔符**，被容忍并跳过：顶层 `src/parser/parser.c:1792`，块内 `:876`、`:978`、`:1055`、`:1779`，`case` 分支内 `:1065`，`declare` 内 `:989`。
 - **块由 `{ }` 界定，且只在特定位置**——见 §7.1 的裸 `{}` 陷阱。
 
 ---
@@ -170,13 +170,13 @@ $"hello {name}"
 | 11 | `parse_postfix:503` | 调用、索引、成员、`?.`、`?`、`-> 类型`、集合区间 | 后缀 |
 | 12 | `parse_primary:183` | 字面量、标识符、分组、列表、字典 | — |
 
-**链式比较**：`a < b < c` 不是 `(a<b)<c`，而是生成 `EXPR_CHAIN_COMPARE`（`src/parser/parser.c:635-644`、`:662-665`）。证据 `vtest/chained_comparison_v04.im`。
+**链式比较**：`a < b < c` 不是 `(a<b)<c`，而是生成 `EXPR_CHAIN_COMPARE`（`src/parser/parser.c:671-680`、`:698-701`）。证据 `vtest/chained_comparison_v04.im`。
 
-**`in`** 是比较级运算符（`:632`）。**`match`** 在中缀位置降为 `match(a, b)` 内建调用（`:646-657`）；实测 `3 match 3` → `true`。
+**`in`** 是比较级运算符（`:668`）。**`match`** 在中缀位置降为 `match(a, b)` 内建调用（`:682-693`）；实测 `3 match 3` → `true`。
 
 **`and` / `or` 的求值结果**（2026-10-03 定案，见 `docs/AUDIT.md` §1.0）：一律产出**布尔**，并且**短路**。`1 and 5` → `true`（**不是** `5`），`0 or 7` → `true`（**不是** `7`）。这与 Python/JS 的「返回决定结果的那个操作数」不同，是本仓的**有意选择**；选它的原因是另外两个后端（AOT、wasm）本来就给布尔，而「解释器给操作数」是三者中唯一的少数派。`not` 的优先级见上表（10 级），实测 `not 0` → `true`。
 
-> **⚠ 危险**：`>>` 的循环（`:724`）在 `|>` 的循环（`:732`）**之前**且两者**顺序执行而非统一循环**，所以**两者不能混用**。实测 `3 |> inc >> dbl` → `Error: expected 'expression', but got '>>' (type 137)`。见 §7.2。
+> **⚠ 危险**：`>>` 的循环（`:764`）在 `|>` 的循环（`:772`）**之前**且两者**顺序执行而非统一循环**，所以**两者不能混用**。实测 `3 |> inc >> dbl` → `Error: expected 'expression', but got '>>' (type 137)`。见 §7.2。
 （**2026-11 更正（§10.263）**：原记作 `Error at line 4: expected '')'', but got '>>' (type 137)` ——
 token 与种类码不变，报错的位置描述从「line 4 / expected '')''」变成「无行号 / expected 'expression'」。）
 
@@ -191,11 +191,11 @@ token 与种类码不变，报错的位置描述从「line 4 / expected '')''」
 | `?.name` | 安全成员访问 | 曾恒为 `nil`，**已修复并补上断言**（D11(a)） |
 | `.name` | 成员访问 | 对字典**实测恒为 `nil`**（D11(b)，命名空间读取，非缺陷）；`.` 后可跟保留字（见下） |
 | `[expr]` | 索引 | |
-| `?` | Result 传播（`EXPR_PROPAGATE`） | `??` 会让位（`:551-555`） |
+| `?` | Result 传播（`EXPR_PROPAGATE`） | `??` 会让位（`:581-586`） |
 | `-> int\|float\|str\|bool` | 类型转换（`EXPR_ARROW_CAST`） | 与 lambda 冲突 |
 | `(args)` | 调用 | 命名实参不支持 |
 
-**`.` 后可跟保留字**（`src/parser/parser.c:532-540`）：`x.int`、`x.float`、`x.str`、`x.bool`、`x.type`、`x.match` 都合法。这是**访问 `type` 的唯一途径**——`type` 是保留字，`type(x)` 直接是解析错误（见 §7.1）。**元属性 `.range` 与 `.declared`**（2026-10 T2 裁定）答的是两个不同的问题——`.range` 答**这个值**（与写法无关），`.declared` 答**这个名字被声明成什么**（对象不是裸标识符则答 `nil`）；完整对照表、T2 之前「答哪个问题取决于写法」的行为、以及两处诚实边界都记在 [TYPESET_V06.md](TYPESET_V06.md) §3.8。**这一节刻意不再展开**：本节及其后各节的行号被其它文档按行引用着，在这里多加一行，那些坐标会集体漂移（同 §7.4 H4 子项）。
+**`.` 后可跟保留字**（`src/parser/parser.c:561-570`）：`x.int`、`x.float`、`x.str`、`x.bool`、`x.type`、`x.match` 都合法。这是**访问 `type` 的唯一途径**——`type` 是保留字，`type(x)` 直接是解析错误（见 §7.1）。**元属性 `.range` 与 `.declared`**（2026-10 T2 裁定）答的是两个不同的问题——`.range` 答**这个值**（与写法无关），`.declared` 答**这个名字被声明成什么**（对象不是裸标识符则答 `nil`）；完整对照表、T2 之前「答哪个问题取决于写法」的行为、以及两处诚实边界都记在 [TYPESET_V06.md](TYPESET_V06.md) §3.8。**这一节刻意不再展开**：本节及其后各节的行号被其它文档按行引用着，在这里多加一行，那些坐标会集体漂移（同 §7.4 H4 子项）。
 
 ### 3.3 函数式糖
 
@@ -210,7 +210,7 @@ token 与种类码不变，报错的位置描述从「line 4 / expected '')''」
 | Result 传播 | `f()?` | `vtest/result_propagation_v04.im` |
 | Result 解包 | `unwrap(e)`、`unwrap_or(e, d)`、`ok(e)`、`err(e)`、`is_ok(e)` | `vtest/result_v04.im` |
 
-**⚠ `->` 的双重身份**：`parse_lambda_prefix`（`:700-719`）在**表达式最顶端**运行，所以 `ident -> …` **永远是 lambda**；`->` 只在后置位置（非 ident 的操作数）才当类型转换。实测：
+**⚠ `->` 的双重身份**：`parse_lambda_prefix`（`:739-759`）在**表达式最顶端**运行，所以 `ident -> …` **永远是 lambda**；`->` 只在后置位置（非 ident 的操作数）才当类型转换。实测：
 
 ```
 x = 5 ; say str(x -> int)      → Error: expected 'expression', but got 'int' (type 29)
@@ -237,7 +237,7 @@ f = x -> str(x) ; say f(5)     → 5      （这是 lambda，不是「转成 str
 | `a[1~2]` | 以 `a` 为基集的区间 | `set(? interval)` |
 
 判定逻辑：
-- `looks_like_bare_interval:425-452`——括号内**顶层有 `,` 或 `~`** 才是区间。所以 `(1,2)` 是区间而 `(x)` 是分组；`[1,2]` 因为闭括号是 `]` 而**不是**区间（`:440`），于是成了列表。按方案1（2026-12）：`[a, b]` **永远是数组/列表**，闭区间必须写 `[a~b]`；需要闭区间的 `[...]` 写法时不要依赖逗号形式。
+- `looks_like_bare_interval:451-478`——括号内**顶层有 `,` 或 `~`** 才是区间。所以 `(1,2)` 是区间而 `(x)` 是分组；`[1,2]` 因为闭括号是 `]` 而**不是**区间（`:466`），于是成了列表。按方案1（2026-12）：`[a, b]` **永远是数组/列表**，闭区间必须写 `[a~b]`；需要闭区间的 `[...]` 写法时不要依赖逗号形式。
 - `looks_like_interval:375-397`——前缀是内置集名（`name_is_builtin_set:357-372`）或括号内有 `~` 才是区间。
 
 **⚠ 危险**：
@@ -245,7 +245,7 @@ f = x -> str(x) ; say f(5)     → 5      （这是 lambda，不是「转成 str
 2. **`[1,2]` 与 `(1,2)` 语义完全不同**（列表 vs 区间），只差一个括号形状；数组和区间已经用 `~`/混合括号分开，`[a,b]` 固定为列表。
 3. **`a[i~j]` 与 `a[i]` 语义完全不同**（集合区间 vs 索引）。
 4. **`N`/`Z`/`Z+`/`Z-`/`Float1`…`Float9` 被硬编码为集合前缀**（`name_is_builtin_set`），同名用户函数**无法调用**——实测 `func Z(a,b) { return 999 }` 后 `Z(1,5)` 得到 `set(Z interval)`。
-5. **`..` 不是通用表达式运算符**：`say str(1..5)` → `expected '')'', but got '..'`。`..` 只在 `for x in a..b` 里有效（`:1432-1444`）。
+5. **`..` 不是通用表达式运算符**：`say str(1..5)` → `expected '')'', but got '..'`。`..` 只在 `for x in a..b` 里有效（`:1486-1498`）。
 
 见 §7.1 / §7.2。
 
@@ -261,13 +261,13 @@ f = x -> str(x) ; say f(5)     → 5      （这是 lambda，不是「转成 str
 x = 1                 // 简单赋值
 x += 1  x -= 1  x *= 2  x /= 2
 x++     x--           // 仅简单变量
-x = 1 (scope: "a")    // 赋值后接记录标签（src/parser/parser.c:1657-1659）
+x = 1 (scope: "a")    // 赋值后接记录标签（src/parser/parser.c:1712-1714）
 int x = 1             // 带类型标注
 array xs = [1, 2]
 ```
 
-- 复合赋值与 `++`/`--` 在 `:1626-1656` 降为普通二元表达式。
-- `++`/`--` 只支持简单变量，否则**硬退出**：`Error: '++'/'--' currently only supported on simple variables`（`:1633-1636`）。
+- 复合赋值与 `++`/`--` 在 `:1681-1711` 降为普通二元表达式。
+- `++`/`--` 只支持简单变量，否则**硬退出**：`Error: '++'/'--' currently only supported on simple variables`（`:1688-1691`）。
 - 赋值目标可以是任意表达式（`a.b = 1`、`a[i] = 1`）。
 
 **⚠ 危险**：`int` / `float` / `str` / `bool` / `array` 前缀标注**完全不生效**——`parse_simple_stmt:1722-1723` 只取变量名与初值，类型信息被丢弃。实测：
@@ -303,10 +303,10 @@ wait 100                            // 等待
 wait until cond
 ```
 
-- `unless` 在语句位置降为 `if` + 取反（`:1391-1401`）。
-- 后缀 `if`/`unless` 在 `:1661-1675`（普通表达式语句）与 `:1700-1712`（`say`）两处，**必须与宿主语句同行**（提交 `37d4ea6` 的修复，`postfix_cond_here:46-49` 比较 `p->lex.line == p->prevLine`）。
-- `range(...)` 特判只在 `for ... in` 内生效（`:1420-1427`）；`range` 无参时**硬退出** `range requires arguments`。
-- `do { } until cond` 的 `until` 是必需项（`:1466` 的 `consume(p, TOK_UNTIL, "expected 'until'")`）。
+- `unless` 在语句位置降为 `if` + 取反（`:1445-1455`）。
+- 后缀 `if`/`unless` 在 `:1716-1730`（普通表达式语句）与 `:1759-1771`（`say`）两处，**必须与宿主语句同行**（提交 `37d4ea6` 的修复，`postfix_cond_here:46-49` 比较 `p->lex.line == p->prevLine`）。
+- `range(...)` 特判只在 `for ... in` 内生效（`:1474-1481`）；`range` 无参时**硬退出** `range requires arguments`。
+- `do { } until cond` 的 `until` 是必需项（`:1521` 的 `consume(p, TOK_UNTIL, "expected 'until'")`）。
 
 **⚠ `until`/`till` 不是独立循环关键字**：实测 `until i >= 2 { }` → `Error: expected 'expression', but got 'until' (type 20)`。它们只在 `do ... until` 里出现。见 §7.2。
 
@@ -331,7 +331,7 @@ return
 return expr
 ```
 
-- 定义 `:1479-1495`；参数只接受 `IDENT`（`:1486`），**不支持默认值、可变参数、类型标注**。
+- 定义 `:1534-1550`；参数只接受 `IDENT`（`:1541`），**不支持默认值、可变参数、类型标注**。
 - lambda 捕获被拒绝（`vtest/lambda_capture_rejected_v04.im`）。
 
 **⚠ 危险**：**调用时参数个数完全不校验**。实测 `func h(n) { return n }`：
@@ -366,11 +366,11 @@ case [try] subject { ... }
 | 正则匹配 | `match "b": …` | ✓ |
 | 默认 | `else: …` | ✓ |
 | 别名 | `… as name:` | `vtest/case_alias_v04.im` |
-| 守卫 | `<绑定名> \| <条件>:`（多条件用 `,` 连接） | `:1044-1055`；**只能挂在绑定名后**，见 §7.2 M12 |
+| 守卫 | `<绑定名> \| <条件>:`（多条件用 `,` 连接） | `:1096-1107`；**只能挂在绑定名后**，见 §7.2 M12 |
 
-分支体可以是 `{ }` 或单个语句，以 `:` 引导（`:1057`）。证据：`vtest/case_collection_patterns_v04.im`、`vtest/case_structural_v04.im`、`vtest/case_nested_patterns_v04.im`、`vtest/case_try_v04.im`。
+分支体可以是 `{ }` 或单个语句，以 `:` 引导（`:1109`）。证据：`vtest/case_collection_patterns_v04.im`、`vtest/case_structural_v04.im`、`vtest/case_nested_patterns_v04.im`、`vtest/case_try_v04.im`。
 
-**⚠ `match` 是上下文敏感关键字**（`src/parser/ast.h` 的 `no_infix_match`）：在 `case` 分支体里 `match` 是**分支关键字**，不是中缀运算符（`src/parser/parser.c:633` 的 `!p->no_infix_match && …`）。同一个词在两处含义不同。见 §7.2。
+**⚠ `match` 是上下文敏感关键字**（`src/parser/ast.h` 的 `no_infix_match`）：在 `case` 分支体里 `match` 是**分支关键字**，不是中缀运算符（`src/parser/parser.c:669` 的 `!p->no_infix_match && …`）。同一个词在两处含义不同。见 §7.2。
 
 ### 4.5 并发
 
@@ -390,19 +390,19 @@ yield
 Label:  /  thread1 to Label        // 线程跳转
 ```
 
-- 定义 `:1527-1560`；`task` 与 `thread` 只差 `THREAD_FLAG_TASK`（`:1535`）。
-- 名字后的 `:` 是**可选**的（`:1544`、`:1557` 的 `match(p, TOK_COLON)`）。
-- **`join` 的双重身份**：后跟 `(` 时走内建函数调用，否则是语句（`src/parser/parser.c:1652` 的 `peek_next(p).type != TOK_LPAREN`）。
-- `send name expr` **没有分隔符**（`:1609-1613`）：`send worker "hi"`。
-- `lock`/`unlock` 共用 `STMT_LOCK`，用 `isBlock` 区分 0/1/2（`:1600-1608`）。
+- 定义 `:1582-1615`；`task` 与 `thread` 只差 `THREAD_FLAG_TASK`（`:1590`）。
+- 名字后的 `:` 是**可选**的（`:1599`、`:1612` 的 `match(p, TOK_COLON)`）。
+- **`join` 的双重身份**：后跟 `(` 时走内建函数调用，否则是语句（`src/parser/parser.c:1707` 的 `peek_next(p).type != TOK_LPAREN`）。
+- `send name expr` **没有分隔符**（`:1664-1668`）：`send worker "hi"`。
+- `lock`/`unlock` 共用 `STMT_LOCK`，用 `isBlock` 区分 0/1/2（`:1655-1663`）。
 
-**⚠ 危险（已缓解）**：循环体内定义 `task`/`thread` **曾经静默无效**；现在在 `:1529-1533` 硬拒绝：
+**⚠ 危险（已缓解）**：循环体内定义 `task`/`thread` **曾经静默无效**；现在在 `:1584-1588` 硬拒绝：
 
 ```
 Error at line %d: task/thread definitions inside a loop are silently ineffective; define at top level
 ```
 
-注意 `parse_if_tail` 等**不**递增 `loop_depth`，只有 `while`/`for`/`repeat` 递增（`:1412`、`:1450`、`:1458`）——所以「循环」只算这三种。
+注意 `parse_if_tail` 等**不**递增 `loop_depth`，只有 `while`/`for`/`repeat` 递增（`:1466`、`:1504`、`:1512`）——所以「循环」只算这三种。
 
 ### 4.6 模块
 
@@ -413,8 +413,8 @@ using modname
 using thread
 ```
 
-- `import` `:1593-1599`；`include` `src/parser/parser.c:1695`；`using` `:1682-1687`。
-- 多文件解析在**编译期**递归处理（`compiler.c`），带命名空间前缀、去重与环检测；旧实现（拼接 + `rename_stmt`）已废弃（见 `src/parser/parser.c:1740-1741` 的注释）。
+- `import` `:1593-1599`；`include` `src/parser/parser.c:1752`；`using` `:1737-1744`。
+- 多文件解析在**编译期**递归处理（`compiler.c`），带命名空间前缀、去重与环检测；旧实现（拼接 + `rename_stmt`）已废弃（见 `src/parser/parser.c:1802-1803` 的注释）。
 
 ### 4.7 声明与元数据
 
@@ -431,21 +431,21 @@ with scope: "entity", store: "both" { }
 declare { mem 64 MB }            // 见下
 ```
 
-- `名字: <集合> [= 初值]` 走 `STMT_BIND`（`src/parser/parser.c:1415-1420`）；旧的 `be` 路径已删除，`be` 现在是**带行号的解析错误**（`src/parser/parser.c:1376`），不是别名。
-- `const` `:1141-1153`；`global` `:1517-1526`；`type` `:1192-1203`；`record` `:1154-1191`；`tag` `:1111-1140`；`with` `:1204-1213`；`declare` `:927-1002`。
+- `名字: <集合> [= 初值]` 走 `STMT_BIND`（`src/parser/parser.c:1469-1474`）；旧的 `be` 路径已删除，`be` 现在是**带行号的解析错误**（`src/parser/parser.c:1430`），不是别名。
+- `const` `:1194-1206`；`global` `:1572-1581`；`type` `:1245-1256`；`record` `:1207-1244`；`tag` `:1164-1193`；`with` `:1257-1266`；`declare` `:979-1054`。
 - `record` 与 `recorded` 是同一 token（`src/lexer/lexer.c:42`）。实测 `record score = 42, level: 3` → `42`。
 - `record default store = …` 是 `parse_record_stmt:1163-1172` 里对 `IDENT` 文本 `"default"` 的**字符串比对特例**。
-- 标签语法 `parse_record_tags:1085-1109`：`key: value` 或 `key = value`，逗号分隔；**`key` 必须有值**（`:1096` 无条件 `parse_expr`）。
+- 标签语法 `parse_record_tags:1137-1162`：`key: value` 或 `key = value`，逗号分隔；**`key` 必须有值**（`:1148` 无条件 `parse_expr`）。
 
 **⚠ `declare` 的实际语法**：`parse_declare:927-1002` 逐个 `consume(TOK_IDENT)` 后 `consume(TOK_NUMBER)`。实测 `declare { mem64MB; threads8 }` → `Error: expected 'number', but got ';' (type 100)`，因为 `mem64MB` 是**一个标识符**。键与数值必须分开书写。
 
-**⚠ 死代码：`show`/`new`/`block`/`int x` 上的后置 `with` 子句不可达。** `src/parser/parser.c:1690`、`:1692`、`:1693`、`:1722` 都用
+**⚠ 死代码：`show`/`new`/`block`/`int x` 上的后置 `with` 子句不可达。** `src/parser/parser.c:1747`、`:1749`、`:1750`、`:1783` 都用
 
 ```c
 if (peek(p).type == TOK_IDENT && sv_eq_cstr(peek(p).text, "with"))
 ```
 
-判断后置 `with`，但 `with` 在 `keywords[]` 里是 `TOK_WITH`，**永远不会是 `TOK_IDENT`**。实测 `show "a.png" with foo` → 解析失败。独立的 `with … { }` 语句（`:1279` 经 `TOK_WITH`）是好的。见 §7.3。
+判断后置 `with`，但 `with` 在 `keywords[]` 里是 `TOK_WITH`，**永远不会是 `TOK_IDENT`**。实测 `show "a.png" with foo` → 解析失败。独立的 `with … { }` 语句（`:1332` 经 `TOK_WITH`）是好的。见 §7.3。
 
 ### 4.8 GUI / 游戏指令
 
@@ -466,8 +466,8 @@ fixed / ghost / clickable / drag / secret
 
 **实现机制（这是本节最重要的事实）**：除 `window`/`show`/`hide`/`new`/`delete`/`cursor`/`say`/`stop` 有专门语法外，其余 GUI 关键字统一走 `parse_gui_stmt:895-924`，它只做两件事：
 
-1. `stmt->guiStmt.verb = t.text;`——**把关键字原文当字符串存下来**（`:899`）；
-2. 解析一串**逗号分隔、无类型约束**的实参（`:903-912`）。
+1. `stmt->guiStmt.verb = t.text;`——**把关键字原文当字符串存下来**（`:947`）；
+2. 解析一串**逗号分隔、无类型约束**的实参（`:951-964`）。
 
 `gui_no_args:878-894` 用一个**前瞻启发式**决定「这个动词是否无参」——它把 `stop`/`wait`/`say`/`if`/`while`/`for`/`repeat`/`break`/`return`/`func`/`thread`/`}`/`{`/EOF 都算作「无参开始」。
 
@@ -541,7 +541,7 @@ count(1, 2, Z[7~9])  # 3     -- 同上：读的是 Z[7~9] 的骨架，7~9 三个
 Error: expected 'expression', but got 'type' (type 129)
 ```
 
-唯一替代是成员访问 `x.type`（`src/parser/parser.c:532-540` 的特例）。见 §7.1。
+唯一替代是成员访问 `x.type`（`src/parser/parser.c:561-570` 的特例）。见 §7.1。
 
 ---
 
@@ -558,9 +558,9 @@ Error: expected 'expression', but got 'type' (type 129)
 | `until` | `till` | `:18`；实测两者均可 |
 | `record` | `recorded` | `:42`；实测两者均可 |
 | `final` | `finally` | `:47`；实测两者均可 |
-| `and` | `&&` | `:26` + `:314` |
-| `or` | `\|\|` | `:26` + `:306` |
-| `not` | `!` | `:26` + `:274` |
+| `and` | `&&` | `:26` + `:342` |
+| `or` | `\|\|` | `:26` + `:334` |
+| `not` | `!` | `:26` + `:288` |
 
 ### 6.2 按类别
 
@@ -588,8 +588,8 @@ age: [0~120] = 18                    // `:` 后接完整集合表达式；这里
 name be <集合或表达式> [: init]       // 已移除：报错，不静默
 ```
 
-- 新形式：`src/parser/parser.c:1415-1420`，`STMT_BIND`；`:` 之后走 `looks_like_set_start(p) ? parse_set_literal(p) : parse_expr(p)`（与 `type` 同一条规则，`src/parser/parser.c:1242`），末尾的 `= 初值` 可选。按方案1（2026-12），**`[a, b]` 永远是数组、不是集合**，闭区间必须写 `[a~b]`；`[0, 120]` 走 `parse_expr` 得到数组。`src/vm/vm.c` 的 `L_BIND` 现在在绑定前检查 `R[setReg].type != VAL_SET`，非集合（数组、未定义标识符的 `nil`）一律抛 `type_mismatch` 拒绝，不再静默退化成无约束（2026-12 落地）。实测：`age: [0, 120] = 18` / `x: NoSuchSet = 5` ⇒ `uncaught: type_mismatch`；`age: [0~120] = 18` 后 `age = 200` ⇒ `uncaught: type_mismatch`；`age: 0, 120 = 18` ⇒ `initial value out of range`（**`0, 120` 是集合 {0,120}，不是区间 0..120**）。
-- 旧形式：`src/parser/parser.c:1376-1387` 直接报 ``Error at line N: `be` declarations were removed (docs/SYNTAX.md 6.3); write `name: set [= init]` in place of `name be set [: init]` ``，exit 1。
+- 新形式：`src/parser/parser.c:1469-1474`，`STMT_BIND`；`:` 之后走 `looks_like_set_start(p) ? parse_set_literal(p) : parse_expr(p)`（与 `type` 同一条规则，`src/parser/parser.c:1295`），末尾的 `= 初值` 可选。按方案1（2026-12），**`[a, b]` 永远是数组、不是集合**，闭区间必须写 `[a~b]`；`[0, 120]` 走 `parse_expr` 得到数组。`src/vm/vm.c` 的 `L_BIND` 现在在绑定前检查 `R[setReg].type != VAL_SET`，非集合（数组、未定义标识符的 `nil`）一律抛 `type_mismatch` 拒绝，不再静默退化成无约束（2026-12 落地）。实测：`age: [0, 120] = 18` / `x: NoSuchSet = 5` ⇒ `uncaught: type_mismatch`；`age: [0~120] = 18` 后 `age = 200` ⇒ `uncaught: type_mismatch`；`age: 0, 120 = 18` ⇒ `initial value out of range`（**`0, 120` 是集合 {0,120}，不是区间 0..120**）。
+- 旧形式：`src/parser/parser.c:1430-1441` 直接报 ``Error at line N: `be` declarations were removed (docs/SYNTAX.md 6.3); write `name: set [= init]` in place of `name be set [: init]` ``，exit 1。
 - 受约束全局**每次赋值都重校验**（越界抛 `type_mismatch`），登记点是 `global_bound[]`。它的三个消费者只读这个数组，所以换语法不改语义：`src/vm/vm.c:3681-3691`（`L_STORE_GLOBAL` 重校验）、`builtin_range`／`posix_core_range`、`src/vm/vm.c:2770-2783`（**GC 标记根**）。最后一个有专门用例 `vtest/gc_bound_root_v04.im`（`gc_bound_root`），**变异验证过**：注掉 `:2770` 的根，该测试即红。**已知行为（不是笔误，是 `L_BIND` 的行为）**：约束那一格是**运行期求值的表达式**，只有求值结果是集合才登记 `global_bound[]` —— 所以 `x: N` 生效（`N` 求值为 `set(N)`）、`x: Byte` 在 `type Byte = [0~255]` **在场**时生效（求值为 `set(R interval)`），而 `age: [0, 120] = 18`（**数组**）与 `x: NoSuchSet = 5`（未定义标识符 ⇒ 求值为 `nil`）**现在都抛 `type_mismatch` 拒绝**（`vtest/bind_rejects_non_set_v06.im` 的 `bind_rejects_non_set_runtime`）；`Byte` **不声明**时同样抛 `type_mismatch`。判这条只要四行：`age: [0, 120] = 18`（`type_mismatch`）对 `age: [0~120] = 18` + `age = 200`（`type_mismatch`）。
 
 **⚠ `be` 保留在词法表里是刻意的，不是没删干净。** 两件事必须分开说（旧注释把两者混成一件，已被核验推翻）：
@@ -599,7 +599,7 @@ name be <集合或表达式> [: init]       // 已移除：报错，不静默
 
 保留 `TOK_BE` 之后三条旧写法各报一条带行号的错、exit 1（`vtest/be_removed_decl_v04.im`、`be_removed_assign_v04.im`、`be_removed_bare_v04.im`）；`be_removed_decl_runtime` 的 PASS 正则同时钉行号与替代写法提示。
 
-**⚠ 标签形式也随之收窄**：`Label: <语句>` 只在语句**不以标识符／字面量／`(`／`[` 开头**时仍是标签（`C: case 2 { }`、`W: while … { }`、`SKIP: say "x"`）；`Label: x = 1` 现在会被读成**声明**，要写成 `Label: { x = 1 }`。闸门是 `src/parser/parser.c:1396` 的 `starts_collection_expr`（`:108`）。
+**⚠ 标签形式也随之收窄**：`Label: <语句>` 只在语句**不以标识符／字面量／`(`／`[` 开头**时仍是标签（`C: case 2 { }`、`W: while … { }`、`SKIP: say "x"`）；`Label: x = 1` 现在会被读成**声明**，要写成 `Label: { x = 1 }`。闸门是 `src/parser/parser.c:1450` 的 `starts_collection_expr`（`:121`）。
 
 ---
 
@@ -698,7 +698,7 @@ present = obj?.name
 say present         →  nil    # 期望 "inimerse"
 ```
 
-`src/parser/parser.c:512-529` 把 `?.` 解析成 `EXPR_MEMBER{safe=true}`；`src/compiler/compiler.c:1038` 起的 `safe` 分支发 `OP_IS_NIL` + `OP_JUMP_IF_TRUE` + `OP_LOADK_STRING` + `OP_INDEX_GET`，**语义上等价于 `obj["name"]`，本应返回 `"inimerse"`**。根因是同一分支里的**两个独立缺陷**：
+`src/parser/parser.c:540-558` 把 `?.` 解析成 `EXPR_MEMBER{safe=true}`；`src/compiler/compiler.c:1038` 起的 `safe` 分支发 `OP_IS_NIL` + `OP_JUMP_IF_TRUE` + `OP_LOADK_STRING` + `OP_INDEX_GET`，**语义上等价于 `obj["name"]`，本应返回 `"inimerse"`**。根因是同一分支里的**两个独立缺陷**：
 
 - **缺陷①（键截断）**：`src/compiler/compiler.c:1047` 原文为 `int key_idx = bytecode_add_string(comp->curBC, expr->member.member.start);`。`expr->member.member` 是 `StringView`（`start` + `length`，指向源缓冲区内部，**不以 `\0` 结尾**），而 `src/compiler/bytecode.c:66` 的 `int bytecode_add_string(Bytecode *bc, const char *str)` 内部用 **`strcmp` 查重 + `strdup` 复制**，都是 NUL 终止语义。于是查找键不是 `"name"`，而是 **`"name"` 加上源文件剩下的一切**（引擎回显里那个 `[2]="name\nsay present\n\nmissing = nil?.name\nsay missing\n"` 就是它），`OP_INDEX_GET` 必然查不到 ⇒ `nil`。
 - **缺陷②（陈旧寄存器）**：对象为 `nil` 时 `OP_JUMP_IF_TRUE` 跳过写 `result`，而 `result` 来自 `alloc_reg()` 的回收寄存器，**保留上一次的值** —— 只修缺陷①后 `nil?.name` 会返回上一次的 `inimerse`。
@@ -720,7 +720,7 @@ say str(d.a)        →  nil    # 成员访问失败
 
 #### D12. `case` 的 `as` 别名恒绑 `nil`（已修复）
 
-`pattern as name` 把整个 subject 绑定到 `name`，语法顺序固定为 `pattern as name | guard:` —— `src/parser/parser.c:1047-1048` 先吃 `as`，紧随其后才是 `if (match(p, TOK_PIPE))` 守卫。
+`pattern as name` 把整个 subject 绑定到 `name`，语法顺序固定为 `pattern as name | guard:` —— `src/parser/parser.c:1100-1101` 先吃 `as`，紧随其后才是 `if (match(p, TOK_PIPE))` 守卫。
 
 实测（修复前）：
 
@@ -863,11 +863,11 @@ n1=type_mismatch n2=type_mismatch n3=type_mismatch n4=0
 
 #### M7. `show`/`hide`/`new`/`delete`/`cursor`/`window` 后跟 `(` 变成函数调用
 
-`src/parser/parser.c:1299-1309`：这些关键字后跟 `(` 时按**表达式**解析。所以 `show("x")` 与 `show "x"` 是两种不同的东西。
+`src/parser/parser.c:1352-1363`：这些关键字后跟 `(` 时按**表达式**解析。所以 `show("x")` 与 `show "x"` 是两种不同的东西。
 
 #### M8. `join` 的双重身份
 
-`src/parser/parser.c:1652`：`join(` 是内建函数，`join name` 是线程语句。同一个词，加个括号就换语义。
+`src/parser/parser.c:1707`：`join(` 是内建函数，`join name` 是线程语句。同一个词，加个括号就换语义。
 
 #### M9. `match` 上下文敏感
 
@@ -878,7 +878,7 @@ n1=type_mismatch n2=type_mismatch n3=type_mismatch n4=0
 提交 `37d4ea6` 引入的规则：**后缀条件必须与宿主语句同行**（`postfix_cond_here:46-49`）。这消除了原有的跨行歧义，但**残留风险**是：
 
 - 规则依赖「同一行」，所以**排版（换行）会改变语义**——把 `f(a) if true` 拆成两行就变成块形式或报错。
-- 该判定只看行号，不看缩进或语句边界；`p->lex.line` 是**当前 token 起始行**（`src/lexer/lexer.c:100-101` 先跳空白），所以 `f(a) if\n true {` 中 `if` 与 `f(a)` 同行，仍按后缀解析，条件跨行。
+- 该判定只看行号，不看缩进或语句边界；`p->lex.line` 是**当前 token 起始行**（`src/lexer/lexer.c:110-111` 先跳空白），所以 `f(a) if\n true {` 中 `if` 与 `f(a)` 同行，仍按后缀解析，条件跨行。
 
 #### M11. `--lint` 的退出码回答的不是「能不能解析」
 
@@ -957,11 +957,11 @@ inimerse-driven with NO PASS/FAIL_REGULAR_EXPRESSION and not WILL_FAIL: 73
 
 #### R2. 后置 `with` 子句是死代码
 
-见 §4.7。`src/parser/parser.c:1690`、`:1692`、`:1693`、`:1722` 用 `peek(p).type == TOK_IDENT && sv_eq_cstr(text, "with")` 判断，而 `with` 是 `TOK_WITH`，**该条件恒假**。实测 `show "a.png" with foo` 解析失败。**四段代码不可达。**
+见 §4.7。`src/parser/parser.c:1747`、`:1749`、`:1750`、`:1783` 用 `peek(p).type == TOK_IDENT && sv_eq_cstr(text, "with")` 判断，而 `with` 是 `TOK_WITH`，**该条件恒假**。实测 `show "a.png" with foo` 解析失败。**四段代码不可达。**
 
 #### R3. `parse_stmt_impl` 里重复的条件
 
-`src/parser/parser.c:1286` 与 `:1287` 是**逐字相同的一行**：
+`src/parser/parser.c:1339` 与 `:1340` 是**逐字相同的一行**：
 
 ```c
 t.type == TOK_BOUNCE || t.type == TOK_SIZE || t.type == TOK_SOUND ||
@@ -971,7 +971,7 @@ t.type == TOK_BOUNCE || t.type == TOK_SIZE || t.type == TOK_SOUND ||
 
 #### R4. 十六进制有两条扫描路径
 
-见 §1.4。`src/lexer/lexer.c:190-195` 与 `:205-213` 重复实现；顶层分支不设 `intVal`，靠编译器重新解析文本。
+见 §1.4。`src/lexer/lexer.c:205-210` 与 `:219-227` 重复实现；顶层分支不设 `intVal`，靠编译器重新解析文本。
 
 #### R5. 大量 GUI 关键字没有自己的语法
 
@@ -979,7 +979,7 @@ t.type == TOK_BOUNCE || t.type == TOK_SIZE || t.type == TOK_SOUND ||
 
 #### R6. `TOK_UNKNOWN` 无人处理
 
-`src/lexer/lexer.c:308`、`:314` 对单独 `$`、单独 `&` 返回 `TOK_UNKNOWN`，它是唯一在 `src/` 其它地方零引用的 token。落到 parser 时会报一个通用错误，没有专门提示。
+`src/lexer/lexer.c:336`、`:342` 对单独 `$`、单独 `&` 返回 `TOK_UNKNOWN`，它是唯一在 `src/` 其它地方零引用的 token。落到 parser 时会报一个通用错误，没有专门提示。
 
 #### R7. 完全没有按位运算符
 
@@ -1008,7 +1008,7 @@ C 源文件的注释是**损坏的 GBK 编码**（在 UTF-8 源码里表现为�
 | `Infiverse_standard/src/ui/app.js` | 1 |
 | `docs/archive/ROADMAP_0.5-0.6.md` | 1 |
 
-例：`src/lexer/lexer.c:151` 的 `/* lI锟? */`、`src/compiler/compiler.c:1926` 的 `/* 鍏朵粬 verb 锟?CALL_BUILTIN "gui_<verb>", args */`。**这些注释已经不可读**，等于丢失了实现说明。
+例：`src/lexer/lexer.c:166` 的 `/* lI锟? */`、`src/compiler/compiler.c:1926` 的 `/* 鍏朵粬 verb 锟?CALL_BUILTIN "gui_<verb>", args */`。**这些注释已经不可读**，等于丢失了实现说明。
 
 **2026-10-04 复核**：表格原来把 `src/mod/gui_mod.c.bak2_20260808_221050`（1485）列在第一行并计入 14，同时**漏掉了 `docs/AUDIT.md`（2）**（该文件在 `HEAD` 上就已经是 2）。删除那个备份文件后重新统计**仍是 14 个** —— 少一个、补一个，标题里的数字恰好没变；现在最坏的是 `mods/debug/debug_mod.c` 619。
 

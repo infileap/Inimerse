@@ -159,9 +159,9 @@ type NAME = <集合表达式>
 >
 > **落地时必须处理四件事**（没有一件是风格问题）：
 >
-> 1. **`:` 后必须能接完整集合表达式**，不只是类型名。依据是 `be` 今天的实现：`src/parser/parser.c:1387` `stmt->beStmt.set = looks_like_set_start(p) ? parse_set_literal(p) : parse_expr(p);`——`age be [0~120] : 18` 里的区间是**内联集合字面量**。所以 `age: [0~120] = 18` 必须合法，否则退役 `be` 会**连带丢掉内联集合**这个能力。按方案1（2026-12）：`[a, b]` 永远是**数组**，闭区间写 `[a~b]`；`age: [0, 120] = 18` 是数组、不是集合，`OP_BIND` 会抛 `type_mismatch` 拒绝，内联集合示例统一改写为 `[0~120]`/`(0,120)`。
+> 1. **`:` 后必须能接完整集合表达式**，不只是类型名。依据是 `be` 今天的实现：`src/parser/parser.c:1441` `stmt->beStmt.set = looks_like_set_start(p) ? parse_set_literal(p) : parse_expr(p);`——`age be [0~120] : 18` 里的区间是**内联集合字面量**。所以 `age: [0~120] = 18` 必须合法，否则退役 `be` 会**连带丢掉内联集合**这个能力。按方案1（2026-12）：`[a, b]` 永远是**数组**，闭区间写 `[a~b]`；`age: [0, 120] = 18` 是数组、不是集合，`OP_BIND` 会抛 `type_mismatch` 拒绝，内联集合示例统一改写为 `[0~120]`/`(0,120)`。
 > 2. **每次赋值重校验的语义要跟着过来**。今天它长在 `be` 上：`src/vm/vm.h:257` `int *be_bound; int be_bound_cap;`（per-global bound set）+ `src/vm/vm.c:3589-3598` 抛 `type_mismatch`。统一到 `:` 之后，**同一套 `be_bound` 机制应挂到 `:` 声明的全局上**（形式合并、语义不缩水）。**这一条是推论**：无异议即生效，有异议请指出。
-> 3. **`be` 退役的实现面（实测）**：`src/parser/ast.h:101`（`STMT_BE`）／`:180`（`beStmt`）、`src/parser/parser.c:1384-1389`、`src/compiler/compiler.c:2233-2240`、`src/compiler/bytecode.h:46`（`OP_BE`）、`src/vm/vm.h:257`、`src/vm/vm.c:3041`（`case OP_BE: goto L_BE;`）；规范 `docs/SYNTAX.md` §6.3（写下时 `:543-546`「`be` 语句」，引 `src/parser/parser.c:1357-1365`）与 §6.2 的关键字表（写下时 `:541`）；**19 个 `vtest/*.im`** 用到 `be`，全仓 `.im` 里 `be` 共 **42 行**。**⚠ 上面这份清单原先少列了 4 处**（2026-10 经 peer 复核，我独立验证成立）：`src/vm/vm.c:4170` 的 `L_BE` 本体（`:4187` 写 `be_bound[g]`）、**`src/runtime/runtime.c:996 builtin_range`**（`:1005-1006` 读 `be_bound`，`:1778` 注册）与**它的平台副本** **`src/runtime/runtime_posix.c:189 posix_core_range`**（`:197-198`、`:1098` 注册）、**`src/runtime/vm_exec_builtin.c:122-139`**（内建调用边界保存／恢复 `be_bound`）。另有一批不改变语义但退役时容易被漏掉的接触点：`src/vm/vm.c:1248-1272`／`:1285-1295`／`:1328-1329`／`:1491`（`be_bound` 的增长／搬迁／释放）、`:2678-2679`、`:5027`／`:5030`（调试打印标 `[be]`／`(be)`）、`:2564`（注释把 `be_bound[]` 与其它 C 侧持有者并列）。⇒ **真实面 13 处以上，且其中一对是平台副本**——`be` 的语义漏进了一个**内建** `range()`；只改 parser／compiler 会留下「`be` 没了，但 `range(x)` 在 Windows 上仍回吐旧绑定集合」。数字复核（我自己跑）：`git grep -lw be main -- '*.im'` = **28 文件**、按行计数 **42 行**，其中 `vtest/` 占 **19 文件 26 行**，其余 9 个是 `big_globals_test.im`／`busy.im`／`exc_test.im`／`inf_set_test.im`／`meta_test.im`／`nsadv_mod.im`／`projects/exc_test.im`／`set_test.im`／`timeout_test.im`。**⚠ 但这两个数都不是迁移代价**：`grep -w be` 把 `// be caught`、`say "be caught"`、注释里的 `must be visible` 一起数了进去。**真正的语法位置判据是** `^[[:space:]]*[A-Za-z_][A-Za-z0-9_]*[[:space:]]+be[[:space:]]` ⇒ **10 个文件 10 条语句**，全部在语句起始位置（无缩进、无分号后），迁移是纯文本机械替换。逐条见下方「退役节奏」第 1 段的取代说明。
+> 3. **`be` 退役的实现面（实测）**：`src/parser/ast.h:103`（`STMT_BE`）／`:183`（`beStmt`）、`src/parser/parser.c:1438-1443`、`src/compiler/compiler.c:2233-2240`、`src/compiler/bytecode.h:46`（`OP_BE`）、`src/vm/vm.h:257`、`src/vm/vm.c:3041`（`case OP_BE: goto L_BE;`）；规范 `docs/SYNTAX.md` §6.3（写下时 `:543-546`「`be` 语句」，引 `src/parser/parser.c:1411-1419`）与 §6.2 的关键字表（写下时 `:571`）；**19 个 `vtest/*.im`** 用到 `be`，全仓 `.im` 里 `be` 共 **42 行**。**⚠ 上面这份清单原先少列了 4 处**（2026-10 经 peer 复核，我独立验证成立）：`src/vm/vm.c:4170` 的 `L_BE` 本体（`:4187` 写 `be_bound[g]`）、**`src/runtime/runtime.c:996 builtin_range`**（`:1005-1006` 读 `be_bound`，`:1778` 注册）与**它的平台副本** **`src/runtime/runtime_posix.c:189 posix_core_range`**（`:197-198`、`:1098` 注册）、**`src/runtime/vm_exec_builtin.c:122-139`**（内建调用边界保存／恢复 `be_bound`）。另有一批不改变语义但退役时容易被漏掉的接触点：`src/vm/vm.c:1248-1272`／`:1285-1295`／`:1328-1329`／`:1491`（`be_bound` 的增长／搬迁／释放）、`:2678-2679`、`:5027`／`:5030`（调试打印标 `[be]`／`(be)`）、`:2564`（注释把 `be_bound[]` 与其它 C 侧持有者并列）。⇒ **真实面 13 处以上，且其中一对是平台副本**——`be` 的语义漏进了一个**内建** `range()`；只改 parser／compiler 会留下「`be` 没了，但 `range(x)` 在 Windows 上仍回吐旧绑定集合」。数字复核（我自己跑）：`git grep -lw be main -- '*.im'` = **28 文件**、按行计数 **42 行**，其中 `vtest/` 占 **19 文件 26 行**，其余 9 个是 `big_globals_test.im`／`busy.im`／`exc_test.im`／`inf_set_test.im`／`meta_test.im`／`nsadv_mod.im`／`projects/exc_test.im`／`set_test.im`／`timeout_test.im`。**⚠ 但这两个数都不是迁移代价**：`grep -w be` 把 `// be caught`、`say "be caught"`、注释里的 `must be visible` 一起数了进去。**真正的语法位置判据是** `^[[:space:]]*[A-Za-z_][A-Za-z0-9_]*[[:space:]]+be[[:space:]]` ⇒ **10 个文件 10 条语句**，全部在语句起始位置（无缩进、无分号后），迁移是纯文本机械替换。逐条见下方「退役节奏」第 1 段的取代说明。
 > 4. **这与既有计划相反**：`docs/archive/ROADMAP_3.1.md` §声明语法与兼容性原写「**传统 `:` 标注与 `be` 并存**：`a: int be type1`」，以及「`be` 继续表达约束并支持初始化 `a be type1 = -1`」。被取代的是这条计划——**该文件原文不改写**。
 >
 > **退役节奏已裁定（2026-10，人类选择 B——取代更早的「选择 A」）：立即移除 `be`，不留等价别名。**
@@ -196,7 +196,7 @@ type NAME = <集合表达式>
 
 | 形状 | 出处（逐字） | 状态 |
 | --- | --- | --- |
-| ① `b be a : 0` | `i.json#267`：`age be [0~120] : 18`、`name be set : initial_value`——「名字 `be` 集合 [`:` 初值]」 | **已实现**：`src/parser/parser.c:1383-1391`（`if (match(p, TOK_COLON)) stmt->beStmt.init = parse_expr(p);`）→ `OP_BE` → `src/vm/vm.c:4170-4212` |
+| ① `b be a : 0` | `i.json#267`：`age be [0~120] : 18`、`name be set : initial_value`——「名字 `be` 集合 [`:` 初值]」 | **已实现**：`src/parser/parser.c:1437-1445`（`if (match(p, TOK_COLON)) stmt->beStmt.init = parse_expr(p);`）→ `OP_BE` → `src/vm/vm.c:4170-4212` |
 | ③ `b: a = 0` | `i.json#721`：变量声明格式逐字为「`[@标签...] 变量名 : 类型 [= 初值]`」（示例 `@frozen y: Str`、`@owned x: Monster`）；另有 `#358` 的 `hp : N * [0~100]`、`#667` 的 eidos 字段形式 | **待做**：`:` 标注与 `be` 并存，见 `docs/archive/ROADMAP_3.1.md` §声明语法与兼容性「`a: int be type1`」 |
 
 **两者不是同一件事**：① 是**约束绑定**（每次赋值重校验，`src/vm/vm.c:3589-3598` 抛 `type_mismatch`）；③ 是**声明标注**（用类型别名，而不是约束一个集合）。同一个 `:` 在 ① 里引**初值**、在 ③ 里引**类型**——合流时必须显式处理这个歧义，登记为 §7.5。
@@ -218,7 +218,7 @@ type NAME = <集合表达式>
 **② 基数记法是 `count(A)`**（已裁定），不采用 `#A`，也不采用 `|A|`。
 
 - **`#A` 做不到**：`#` 是注释引导符，实测后果见 §9——`x = #A` **不是干净报错**，而是吞掉整行、让 `x =` 去接下一行的 token；`#[1~5]` 会被当块注释**整段吃掉**。要造出 `#A` 必须先改词法，并接受「`#A` 与 `# A` 一个空格之差、语义完全不同」；而 `docs/SYNTAX.md:39` 那句「没有块注释」本身就已经与实现不符。
-- **`|A|` 不需要**：`TOK_PIPE` 已由 `case` 的模式守卫（`src/parser/parser.c:1076`）与 `src/parser/parser.c:352` 占用，且 `|` 在本轮裁定里还要承担集合谓词（§3.5），不宜再叠一层绝对值。
+- **`|A|` 不需要**：`TOK_PIPE` 已由 `case` 的模式守卫（`src/parser/parser.c:1129`）与 `src/parser/parser.c:376` 占用，且 `|` 在本轮裁定里还要承担集合谓词（§3.5），不宜再叠一层绝对值。
 - 与 `i.json#426` 的关系：该条把 `count(A)` 保留为别名、**倾向符号记法**；本裁定反过来——`count(A)` 是**规范名**。
 
 **⚠ 这件事已裁定并已落地**（2026-10，人类选择「1、2」；实现与证据见 §7.8 第 2 条）：`count` 当**规范名**，`size` 对**集合语境**降为已弃用别名并已迁移。裁定当时 `count` 在**内建表里不存在**（`grep '"count"' src/runtime/runtime.c src/runtime/runtime_posix.c src/vm/vm.c` 为空），做同一件事的 `size` 存在——Windows `src/runtime/runtime.c:117 builtin_size`（注册 `:1818`）、POSIX `src/runtime/runtime_posix.c:30 posix_core_size`（注册 `:1171`）；`count` 现在注册在 `:1819` 与 `:1172`。选「`count` 当规范名」而不是「`count` 只做 `size` 的别名」，是因为 `size` 在本仓库**已经是 GUI 关键字**（`docs/SYNTAX.md:540` 的关键字表、`:468` 的 `argc >= 2` 参数猜测），`count` 反而消歧。
@@ -236,7 +236,7 @@ type NAME = <集合表达式>
 1. **核心必须自足**。「简单计算」= `= ≠ < ≤ > ≥` 与 `+ - * / %` 在整数／有理数上的组合，外加 `in` 成员与子集；「正则」= `Str` 上的匹配谓词。不落在这两类的谓词**不得出现在核心的 `type` 里**。
 2. **降级路径保留**：判定不了就插入可定位的运行时检查（这是 R4）。`i.json#767` 的「超时 → 降级为运行时检查」与之一致，区别只是求解器从核心移到了库。
 3. **内置已证结论表留在核心**（`i.json#767`：`Z+ in N`、`N in Z`、`Z in R`、`Z+ in Z`、`Z- in Z`、`Dec(n) in Q`、`Q in R`、`[a~b] in Z`、`[a,b] in R`、`[a~b] in [c~d] ↔ a >= c and b <= d`、`{1,2,3} in Z`）——它是「简单计算」的查表捷径，**不是求解器**。**表优先于库，库只能加不能改表。**
-4. **拓展库的入口只有既有的 `import`**（`src/parser/parser.c:1619`），核心不依赖任何求解器；缺库时**行为不降级**（只是少了额外的证明能力，运行时检查照旧）。
+4. **拓展库的入口只有既有的 `import`**（`src/parser/parser.c:1674`），核心不依赖任何求解器；缺库时**行为不降级**（只是少了额外的证明能力，运行时检查照旧）。
 
 ### 3.4 `@bits(n)`／`@bytes(n)` 的位置：后置（已裁定）
 
@@ -257,7 +257,7 @@ state: {"alive", "dead", "respawning"} @bits(2)
 positive = {x in Z | x > 0}
 ```
 
-`|` 就是 `case` 模式守卫用的那个 `TOK_PIPE`，挂载点复用 `src/parser/ast.h:25` 的 `Expr *guard;`。这不是妥协而是自洽：`case` 的守卫与集合的谓词**同为「过滤条件」**，共用一个符号；两者处在不同的文法位置（`src/parser/parser.c:1071-1082` 是 `case` 分支，集合构造子是 `src/parser/parser.c:516-537` 那一族），不产生歧义。
+`|` 就是 `case` 模式守卫用的那个 `TOK_PIPE`，挂载点复用 `src/parser/ast.h:25` 的 `Expr *guard;`。这不是妥协而是自洽：`case` 的守卫与集合的谓词**同为「过滤条件」**，共用一个符号；两者处在不同的文法位置（`src/parser/parser.c:1124-1135` 是 `case` 分支，集合构造子是 `src/parser/parser.c:545-567` 那一族），不产生歧义。
 
 ### 3.6 `Z` 的 BigInt 主干（已裁定）
 
@@ -309,8 +309,8 @@ positive = {x in Z | x > 0}
 
 ### 4.1 已有雏形（按 `file:line` 取证）
 
-- [x] **内置集合与集合字面量／区间／推导式**：`src/parser/parser.c:516-527`（字面量）、`:529-537`（区间后缀）、`:505-514`（`looks_like_set_start`）；VM 侧 `src/vm/vm.c:1777-1800`（`N/Z/Z+/Z-/FloatN/floatN/R` 内置表）。
-- [x] **`be` 约束绑定（含初值与每次赋值重校验）**：`src/parser/parser.c:1383-1391`（`STMT_BE`）→ `src/compiler/compiler.c:2233-2242`（`OP_BE`）→ `src/vm/vm.c:4170-4212`（`L_BE`，初值越界抛 `"be: initial value out of range"`）、`:3589-3598`（`L_STORE_GLOBAL` 每次赋值重校验，抛 `type_mismatch`）；`range()` 回吐绑定集合见 `src/runtime/runtime.c:1009-1041` 与 `src/runtime/runtime_posix.c:199-235`。
+- [x] **内置集合与集合字面量／区间／推导式**：`src/parser/parser.c:545-556`（字面量）、`:558-567`（区间后缀）、`:533-543`（`looks_like_set_start`）；VM 侧 `src/vm/vm.c:1777-1800`（`N/Z/Z+/Z-/FloatN/floatN/R` 内置表）。
+- [x] **`be` 约束绑定（含初值与每次赋值重校验）**：`src/parser/parser.c:1437-1445`（`STMT_BE`）→ `src/compiler/compiler.c:2233-2242`（`OP_BE`）→ `src/vm/vm.c:4170-4212`（`L_BE`，初值越界抛 `"be: initial value out of range"`）、`:3589-3598`（`L_STORE_GLOBAL` 每次赋值重校验，抛 `type_mismatch`）；`range()` 回吐绑定集合见 `src/runtime/runtime.c:1009-1041` 与 `src/runtime/runtime_posix.c:199-235`。
 - [x] **集合运算与成员／子集**：`+`／`*`／`-` 与 `in`（`src/vm/vm.c:1840-1887`、`:2041`、`:2160`、`:2201-2216`）。
 - [~] **`type NAME = <集合>`**：能解析能跑，但 `src/compiler/compiler.c:2224-2231` **把它编译成 `OP_STORE_GLOBAL`** —— 存成一个全局值，**不是编译期类型**。这是 R1 与 R3 的落点。
 - [~] **有限集合的表示窄化**：**没有**。`src/types/typeset.h:37-56` 的 `cardinality`／`materialize_enum` 具备能力，但整份 `src/types/` **零消费点**（`src/vm`、`src/compiler`、`src/parser`、`src/runtime`、`src/mod` 全部无调用）。
@@ -334,7 +334,7 @@ positive = {x in Z | x > 0}
 1. 规范、编译器、VM 和 API 文档使用同一套集合语义（ROADMAP_3.1 §验收 1）。
 2. 每个交付项都要有一条**能在 `main` 上失败**的进树回归，**并且必须断言输出的值，不能只断言退出码**。既有规则：`docs/SYNTAX.md:649`「**退出码与「跑得动」都完全掩盖它**……任何回归必须断言**数值**」；同文件 §7.2 的 **M13**（`:925`）记着「`101 个 CTest 里 66 个只断言退出码（起点 73）`」。**这条不是形式要求**：`y be Z * [0~255] : 256` 今天就 exit 1，一条只看 rc 的 R6 回归在 `main` 上会**直接变绿**，等于没测。（顺带：`docs/SYNTAX.md` §7.2 M13 的分母「101」已过时（写下时 `:805`）——`CMakeLists.txt` 现有 `add_test` **149** 条（写下时 130；现值用 `grep -c 'add_test(' CMakeLists.txt` 取），`docs/AUDIT.md:1902` 引的是同一个过时分母；与 `docs/archive/API_BUILTIN_TABLE.md` 那个「59」同病。）
 3. 可执行的判据样例——**三段的现状不同，不可一起引用**：
-   - ~~`x be Z = 2 ** 200` 成功~~ **本条已撤回（2026-10，经 peer 复核）**，撤回的是两件事：(a) **`be … = …` 不是任何裁定覆盖的形状**——`be` 只接 `:`（`src/parser/parser.c:1389` `if (match(p, TOK_COLON)) stmt->beStmt.init = parse_expr(p);`），按「唯一形式」它应当是**语法错误**；(b) **`2 ** 200` 这个写法在 `src/` 与 `i.json` 里都不存在**——`**`／`^`／`pow` 在 `src/` 零命中（`git grep 'builtin_pow\|"pow"\|TOK_CARET' main -- src` 为空，`^` 连 token 都没有），`i.json` 里 `**` 紧跟数字的 198 处抽样全是 markdown 粗体（`**1. …`），唯一一处表达式是 `#236` 的 `(a+b)**n`，指数在 `#156`／`#246`／`#248` 一律以 `^` 写在散文里（`2^18`、`10^9`）。⇒ 「R2 的输入语法」从未被设计过，**已于 2026-10 裁定**（见 §3.7），验收样例随之改为 **`x: Z = 123456789012345678901234567890` 成功**（字面量溢出切堆）；`2 ** 200` **不是合法语法**，不作为判据。
+   - ~~`x be Z = 2 ** 200` 成功~~ **本条已撤回（2026-10，经 peer 复核）**，撤回的是两件事：(a) **`be … = …` 不是任何裁定覆盖的形状**——`be` 只接 `:`（`src/parser/parser.c:1443` `if (match(p, TOK_COLON)) stmt->beStmt.init = parse_expr(p);`），按「唯一形式」它应当是**语法错误**；(b) **`2 ** 200` 这个写法在 `src/` 与 `i.json` 里都不存在**——`**`／`^`／`pow` 在 `src/` 零命中（`git grep 'builtin_pow\|"pow"\|TOK_CARET' main -- src` 为空，`^` 连 token 都没有），`i.json` 里 `**` 紧跟数字的 198 处抽样全是 markdown 粗体（`**1. …`），唯一一处表达式是 `#236` 的 `(a+b)**n`，指数在 `#156`／`#246`／`#248` 一律以 `^` 写在散文里（`2^18`、`10^9`）。⇒ 「R2 的输入语法」从未被设计过，**已于 2026-10 裁定**（见 §3.7），验收样例随之改为 **`x: Z = 123456789012345678901234567890` 成功**（字面量溢出切堆）；`2 ** 200` **不是合法语法**，不作为判据。
    - `y: Z * [0~255] = 256` 报错 ⇐ **语义已成立，写法待阶段 5**（今天能解析的是 `y be Z * [0~255] : 256`，实测抛 `[exception] uncaught: be: initial value out of range`，rc=1）。
    - `x: Z * [0~255]` 的字段在 `eidos` 里占 1 字节（`i.json#354` §6.3 的三个字段 1+1+1 字节）⇐ 属阶段 3／6，未实现。
 4. **「`int` 是 32 位还是 64 位」在语言层不可提出**：`docs/` 与语法规范中不再出现未由一条 `type` 定义的宽度名（这是本条目标的可证伪形式）。
@@ -385,7 +385,7 @@ positive = {x in Z | x > 0}
 4. **【已裁定】谓词集合的可判定边界** = **简单计算 + 正则表达式**；常用集合库／SMT 求解器与形式化验证工具作**拓展库**接入，核心自足且不依赖它们——规范条文见 §3.3。（`#631`／`#633`／`#635` 的 `@runtime_check` 与正则封闭性讨论、`#767` 的内置已证结论表都收在这一条下面：**表留核心、求解器进库**。）
 5. **同一个 `:` 的两个用途**。形状 ① 的 `b be a : 0` 用 `:` 引**初值**，形状 ③ 的 `b: a = 0` 用 `:` 引**类型**；合流时 `a be B : C` 会歧义。
 6. **`@bits(n)`／`@bytes(n)` 的位置**。`i.json#779` 用的是**后置**（`hp: N * [0~999] @bits(16)`），而更早的 `#721` 裁定「**所有标签只出现在声明最前面**，不允许出现在类型表达式的中间或后面」。R3 目前沿用后置形式，**这一条待定**。
-7. **谓词集合的语法复用**。`{x in Z | x > 0}` 这一形态**在仓库里不存在**，但「`|` 谓词」这个语法家族**已经存在**——只是长在 `case` 分支的模式守卫上（`src/parser/ast.h:25` `Expr *guard;` 注释 `optional \`|\` predicate`，接线于 `src/parser/parser.c:1071-1082`，用 `TOK_AND` 合成）。要定的不是「要不要 `|`」，而是「集合构造子是否复用同一个 `guard` 挂载点」。**→ 已裁定复用，见 §3.5。**
+7. **谓词集合的语法复用**。`{x in Z | x > 0}` 这一形态**在仓库里不存在**，但「`|` 谓词」这个语法家族**已经存在**——只是长在 `case` 分支的模式守卫上（`src/parser/ast.h:25` `Expr *guard;` 注释 `optional \`|\` predicate`，接线于 `src/parser/parser.c:1124-1135`，用 `TOK_AND` 合成）。要定的不是「要不要 `|`」，而是「集合构造子是否复用同一个 `guard` 挂载点」。**→ 已裁定复用，见 §3.5。**
 
 ### 7.8 仍未决（本轮没有结论，不得当成已定）
 
@@ -401,7 +401,7 @@ positive = {x in Z | x > 0}
    - **迁移分类（口径：在 `f6b3d87` 上重数）**：29 处里 **16 处是集合语境调用，已迁 `count`**——其中 **15 处是纯改名、输出逐字节不变**（`set_comp_test.im:5/9/13`、`set_op_test.im:8/15/34`、`projects/set_comp_test.im:4/8/12`、`projects/set_op_test.im:8/15/34`、`projects/tt4.im:2`、`vtest/set_components_enumerable_v05.im:32`、`inf_set_test.im:97`；最后那处改名后 PASS 正则至今仍要求 `size=3`，不变红即是证据）；**1 处必须改意图、不许改名了事**——`inf_set_test.im:85 o = size(1,2,3)` 印出 `3` 只是因为**内建只读最后一个实参**（= `size(3)`），纯属巧合而不是 `{1,2,3}` 的基数，改名成 `count(1,2,3)` 会得 `nil`，已改成先绑 `o = 1,2,3` 再 `count(o)`；**10 处不是集合语境、保留 `size`**——9 处数组（`arr_test.im:4`、`err_test.im:15`、`lp2.im:4`、`lp3.im:4`、`params_test.im:6`、`t_lp3.im:4`、`t_push.im:6`，以及 `set_op_test.im:39`／`projects/set_op_test.im:39` 的 `l = list(a)`——**`list()` 返的是数组，不是集合**）与 1 处字典（`vtest/posix_core_api_v04.im:15`）；另有 **3 处只出现在注释里**（`vtest/set_str_component_count_v06.im:8/18`、`vtest/sum_components_int64_v06.im:30`），无代码改动。
    - **多参陷阱（本流实测发现，登记在案）**：**只有最后一个实参会被读到**——每个内建只读栈顶 `vm_cur_stack(vm)[vm_cur_sp(vm)]`，而 `src/vm/vm.c:3805` 虽记了 `vm->cur_argc = ins.r3` 却**无人消费**，多出的实参被静默忽略。实测：`size(5,5,5)` = `5`、`size(7,8)` = `8`、`len(9)` = `9`、`count(7,8)` = `nil`、`sum(7)` = `nil`。⇒ 写 `count(1,2,3)` 期待「三个元素」是**错的**，要先把集合绑到名字上。已由 `vtest/count_builtin_v06.im`（CTest `count_builtin_runtime`）钉成显式行为。
    - **GUI `size` 的覆盖缺口（如实记录，不留给下一个人以为验过了）**：GUI 语境在 346 个受版控 `.im` 里出现 **0 次** ⇒ CTest 对它**零覆盖**，**「门禁全绿」不能当作「GUI `size` 没被动过」的证据**。本流没有改 `docs/SYNTAX.md:450/468/540/910`，也没有改 `src/compiler/compiler.c:1996` 的 `strcmp(verb, "size")`，但在本流内**未做验证**。
-3. **`docs/SYNTAX.md:39` 与实现的矛盾**：那一节写「两种行注释，**没有块注释**」，而 `src/lexer/lexer.c:83-92` 确实实现了 `#[...]` 嵌套块注释，`selfhost/lexer.im:6` 也自述支持。**改文档还是删实现**，未定——本轮只记录矛盾，没有改。
+3. **`docs/SYNTAX.md:39` 与实现的矛盾**：那一节写「两种行注释，**没有块注释**」，而 `src/lexer/lexer.c:94-103` 确实实现了 `#[...]` 嵌套块注释，`selfhost/lexer.im:6` 也自述支持。**改文档还是删实现**，未定——本轮只记录矛盾，没有改。
 4. **`type` 的编译期消费（R1）仍是文档承诺**：`src/compiler/compiler.c:2224-2231` 至今把 `type NAME = <集合>` 编成 `OP_STORE_GLOBAL`。这属于 v0.6 的实做，不是记法问题，但**R1 未落地前 §3.1 的统一形状只有语法意义**。
 5. **【T2 登记，未裁】非裸标识符对象上的普通 `.` 该报错、还是该降为 `OP_INDEX_GET`**：nil 安全的 `?.` 早已实现（`src/compiler/compiler.c` 的 `expr->member.safe` 分支，降为 `OP_INDEX_GET`），而普通 `.` 对**不是裸标识符**的对象一直没有 lowering（`EXPR_MEMBER` 落到 `return -1`，调用方把 `-1` 当寄存器号用 ⇒ 段错误）。T2 已把它从崩溃改成报错（见 §3.8 边界 2），但**「报错」是不是最终答案没有裁**。两个候选：① 维持报错——保守，不改变任何今天能跑的程序；② 降成与 `?.` 同体、只差 nil 守卫的 `OP_INDEX_GET`——语义上 `.` 与 `?.` 就只差一个守卫，对字典也自然。**裁定之前，② 不得被当作既定行为写进任何文档或测试。**
 
@@ -415,7 +415,7 @@ positive = {x in Z | x > 0}
 
 | 层 | 落点 | 做什么 |
 | --- | --- | --- |
-| 语法 | `src/parser/parser.c:400` `static bool name_is_builtin_set(StringView name)`；`:407` 对「6 个字符、第 6 位是数字」的 `Float1..9`／`float1..9` 特判；`:419` `Float2(3,10)` 这类带参形态 | 去掉 18 个特判，改为可查询的内置集合名表 |
+| 语法 | `src/parser/parser.c:427` `static bool name_is_builtin_set(StringView name)`；`:434` 对「6 个字符、第 6 位是数字」的 `Float1..9`／`float1..9` 特判；`:446` `Float2(3,10)` 这类带参形态 | 去掉 18 个特判，改为可查询的内置集合名表 |
 | 编译器预置 | `src/compiler/compiler.c:2894` 注释与 `:2896` `static const char *pset[23]`（4 + 18 + 1） | 收缩到 `N Z Z+ Z- R`（`kong` 另计） |
 | VM 预置 | `src/vm/vm.c:1507-1512`（**第二份**名单）与 `:1916-1925`（`builtin_set_name`／`builtin_set_index`，表尾是两个 `"?"`） | 同上；`R` 的索引 24 与 `builtin_subset` 的硬编码格（`:2016-2019`）随之收缩 |
 | 语义 | `src/vm/vm.c:1963` `int upper = (bi - 4) % 2;`（`floatN` 不超过 N 位／`FloatN` 恰好 N 位）、`:2023`、`:2506`、`:1289-1290`、`src/vm/vm.h:60` `nameIdx` 注释 | 整条「浮点点阵」语义外移；核心不再有第 5–22 号集合 |
@@ -423,7 +423,7 @@ positive = {x in Z | x > 0}
 | 不受影响 | `src/compilation/`（AOT 与 wasm 后端）对 `FloatN` **零命中**；`selfhost/` 对 `be`／`type`／`eidos` **零命中**（`grep -c '\bbe\b'` 在 `compiler.im`／`parser.im`／`eval.im` 全是 0，唯一命中是 `selfhost/compiler.im:327` 的字符串 `"member"`） | 这两处**没有**要改的东西。但后者本身是更大的缺口：自举编译器完全不支持 `be`／`type` |
 | 文档 | `docs/SYNTAX.md` **D10**（内置集合前缀抢占用户函数名；**写下时写的是 `:139`／`:182`／`:228`／`:239`／`:630`** —— 这一串是全角斜杠 `／` 链，正则按 `[/-]` 切看不见它，五个号今天没有一个是 D10 本身）、`docs/archive/API_REFERENCE.md:55`、`docs/archive/ROADMAP_3.1.md:44`、`docs/BOARD.md:149` | 改口径；`ROADMAP_3.1.md` 不改写，由 §4.4 的取代说明承担 |
 
-**「拓展库」在仓库里的落地形态**：`src/parser/parser.c:1619` 已有 `TOK_IMPORT` → `STMT_IMPORT`（`import "文件" [as 命名空间]`，用例如 `scripts/ns_test.im:1 import "lib2.im" as lib`）。所以外移后的形态是**语言层 `.im` 库**（`type Float2 = {x in R | round(x * 100) == x * 100}` 之类），落到哪个库、由谁加载，随 v0.6 的库机制定。**本轮不预设。**
+**「拓展库」在仓库里的落地形态**：`src/parser/parser.c:1674` 已有 `TOK_IMPORT` → `STMT_IMPORT`（`import "文件" [as 命名空间]`，用例如 `scripts/ns_test.im:1 import "lib2.im" as lib`）。所以外移后的形态是**语言层 `.im` 库**（`type Float2 = {x in R | round(x * 100) == x * 100}` 之类），落到哪个库、由谁加载，随 v0.6 的库机制定。**本轮不预设。**
 
 **一条不要误报的事**：`docs/AUDIT.md` **§1.10**（main 版标题在 `:462`）里那张浮点点阵表（`len(float1[0~0.3])` 3→4、`len(Float1[0~0.3])` 2→3、`len(float1[0~0.5])` 5→6）是**「修前 → 修后」**，即**已修复**，不是未决缺陷（机制亦记在 `:490`：「`floatN` 含整数、`FloatN` 不含，所以同一区间两者基数不同」）。外移的是**语义**，不是「带病代码」。
 
@@ -432,7 +432,7 @@ positive = {x in Z | x > 0}
 - **ROADMAP_3.1 §范围里未实现的部分**：`subset` 别名**不存在**（`in` 一符两义，由 `src/compiler/bytecode.h:43` `OP_IN` 注释 `membership/subset` 与 `src/compiler/compiler.c:1713` 承担）；`@bits`／`@bytes`／`Dec(`／`predicate`／`prover`／`smt` 在 `src/` **全部零命中**（唯一 `@bits` 命中是本文写进 `docs/STATUS.md` 的那一条）；`count`／`min`／`max` 作用于集合**没有编译期常量路径**（`min`／`max` 走 `comps[]` 是运行时）。
 - **`future/` 的晋升规则**（[future/README.md](../future/README.md)）：`:26`「**不得**把本目录的内容表述为已实现功能」、`:28`「若要推动其中一项进入交付，**先写成 `docs/STATUS.md` 的路线图条目，并附上可重复的验收命令**」。本次「新文件 + `docs/STATUS.md` §4 条目 + 可复现验收（§4.3）」正是按这条规则做的，**没有绕开它**。
 - **与 `#765`／`#767` 的关系**：导出里已经给了 R3／R4 的实现机制（范围→指令宽度、基数→枚举位宽、精度→`Dec(2)`；SMT＋内置结论表，超时降级为运行时检查）。这**加强** R3／R4 的可行性论证。其中 SMT 的位置已由 §3.3 裁定（**不进核心，作拓展库**），**内置已证结论表留在核心**；剩下的只是谓词集合的语法挂载点（§7.7）。
-- **`#` 是注释引导符，而且不止行注释（这条决定了 `#A` 的可行性）**：`src/lexer/lexer.c:87` 起 `skip_comment` **无条件**把 `#` 当注释，**不要求后接空白**；`:88-98` 还实现了 `#[...]` 的**嵌套块注释**（用 `[`／`]` 计深度），`:99-104` 然后照旧吞到行尾；`:109-112` 在 `lexer_next` 里循环跳过。后果有两条：(a) `x = #A` 不是干净报错，而是**从 `#` 起吞掉整行、让 `x =` 去接下一行的 token**，即跨行静默错位；(b) `#[1~5]`（「区间集合的基数」最自然的写法）会被读成 `#[...]` 块注释，**内容整段消失**。**顺带查出一处文档与实现不符**（`4450320` 已改正：该行今天写的是「加一种嵌套块注释」）：`docs/SYNTAX.md:39` 当时写「两种行注释，**没有块注释**」，而 `:88-98` 就是块注释，`selfhost/lexer.im:6` 也自述「支持 # 行注释和 #[...] 块注释」。另：全仓 `.im` 里 `#` 后**不接空白**的只有 4 行，其中 2 行是字符串 `"#"`（`selfhost/lexer.im:42`、`examples/scripts/block_edit.im:26`），2 行是提到 `#[...]` 的注释文本——**没有任何活代码依赖「`#` 后紧跟非空白」**。
+- **`#` 是注释引导符，而且不止行注释（这条决定了 `#A` 的可行性）**：`src/lexer/lexer.c:98` 起 `skip_comment` **无条件**把 `#` 当注释，**不要求后接空白**；`:99-108` 还实现了 `#[...]` 的**嵌套块注释**（用 `[`／`]` 计深度），`:109-114` 然后照旧吞到行尾；`:119-122` 在 `lexer_next` 里循环跳过。后果有两条：(a) `x = #A` 不是干净报错，而是**从 `#` 起吞掉整行、让 `x =` 去接下一行的 token**，即跨行静默错位；(b) `#[1~5]`（「区间集合的基数」最自然的写法）会被读成 `#[...]` 块注释，**内容整段消失**。**顺带查出一处文档与实现不符**（`4450320` 已改正：该行今天写的是「加一种嵌套块注释」）：`docs/SYNTAX.md:39` 当时写「两种行注释，**没有块注释**」，而 `:88-98` 就是块注释，`selfhost/lexer.im:6` 也自述「支持 # 行注释和 #[...] 块注释」。另：全仓 `.im` 里 `#` 后**不接空白**的只有 4 行，其中 2 行是字符串 `"#"`（`selfhost/lexer.im:42`、`examples/scripts/block_edit.im:26`），2 行是提到 `#[...]` 的注释文本——**没有任何活代码依赖「`#` 后紧跟非空白」**。
 - **`#783`／`#785` 是容器，不是本文的集合论类型**：`List(T)`／`LinkedList`／`Queue`／`Deque`／`HashMap`／`BTreeMap`／`PriorityQueue` 属容器设计，勿与类型集合系统混为一谈。
 - **同名两答案：`main` 与 `origin/main`（2026-10，我自己的错）**。我核「计划里的实测是在哪个 ref 上做的」时只跑了 `git log --oneline -1 main`（答 `0e5df55`），就判定 peer 引的 `29402f8` 不是 `main`——**错了**：`29402f8` 就是 **`origin/main`**，本地 `main` 落后 **6 个提交**。⇒ **核 ref 必须说清是哪一个 ref**：`git log <name>` 回答的是「本地那个叫 `<name>` 的引用是什么」，而不是「`main` 是什么」。这与 `docs/archive/API_BUILTIN_TABLE.md` 的「59」、`docs/SYNTAX.md` §7.2 **M13** 的「101」同属一类：**名字一样、答案不一样，而没有任何东西核对哪个是权威**。
 - **`src/mod/gui_mod.c` 含 5 个 NUL 字节**（1,000,721 B），于是 `grep` 把它当**二进制**、只打印「Binary file matches」。后果：证明 `gui_fullscreen` 被注册两次的那两行（`:3690` 与 `:3697`）**在默认 `grep` 下根本看不到**——我用 `grep -a` 才拿到。⇒ **一个不可见的字节让工具静默降级，而降级的提示只去 stderr**。同族：`docs/SYNTAX.md:35` 已记「仓库里有 14 个受版本控制的文件含 U+FFFD 替换字符」。

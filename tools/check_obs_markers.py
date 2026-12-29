@@ -128,7 +128,7 @@ EXP_OBS_BASE = os.environ.get("EXP_OBS_BASE", "e3e97c71e51ba491cf28d4b7a064ecbec
 # from anywhere else: it read 156 at e8bddcd, 154 after 83a3829 turned two
 # pointers into records, 162 at 60f0572, 211 at d36f1ba, 223 at 73c7f0e5, 231 at
 # 6d002fbc, 170 at 73238105, 172 at e3a709a2, 173 at e4c55192, 174 at ee465a81,
-# and 175 at b59b3f94, 178 at 09879343, 179 at f567bfcb, 188 at d537874f, 191 here -- fifteen readings, fourteen ordinary docs/ edits and one PAYMENT.  Taking it and writing
+# and 175 at b59b3f94, 178 at 09879343, 179 at f567bfcb, 188 at d537874f, 192 here -- fifteen readings, fourteen ordinary docs/ edits and one PAYMENT.  Taking it and writing
 # it must be the same commit, or the number on
 # the page describes a tree that no longer exists.  Only docs/ moves it (this
 # file walks `docs/**/*.md`), so the tools/ and CI edits in the same commit are
@@ -152,8 +152,9 @@ EXP_OBS_BASE = os.environ.get("EXP_OBS_BASE", "e3e97c71e51ba491cf28d4b7a064ecbec
 # two (builtin-next-10 c4279f4c +1, builtin-next-11 2dfe30a5 +1).
 #
 # The FIFTEENTH reading records the three docs pointers added by builtin-next-12:
-# 188 at d537874f -> 191 here.  The old "188 here" reading is pinned to d537874f
-# so the ledger remains re-checkable as HEAD moves.
+# 188 at d537874f -> 191, and the span branch's docs refresh turns one bare lexer
+# citation into a tracked one, 191 -> 192 here.  The old "188 here" reading is
+# pinned to d537874f so the ledger remains re-checkable as HEAD moves.
 #
 # The fourth reading is the one worth keeping.  The stage was written on a branch
 # based at 60f0572, and 162 was taken there, correctly, in the commit that
@@ -236,7 +237,7 @@ EXP_OBS_BASE = os.environ.get("EXP_OBS_BASE", "e3e97c71e51ba491cf28d4b7a064ecbec
 # `73238105`, which the audit re-measures where it was actually read.  A reading
 # that names a tree that no longer moves is what keeps the ledger re-checkable
 # after the next commit.
-EXP_OBS_POINTERS_DELTA_MAX = int(os.environ.get("EXP_OBS_POINTERS_DELTA_MAX", "191"))
+EXP_OBS_POINTERS_DELTA_MAX = int(os.environ.get("EXP_OBS_POINTERS_DELTA_MAX", "192"))
 
 # Which classes may exempt a citation from the HEAD check.  A record is the
 # only one: it names its own tree.

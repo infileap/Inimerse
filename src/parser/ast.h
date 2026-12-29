@@ -51,6 +51,7 @@ typedef enum {
 
 struct Expr {
     ExprType type;
+    SourceSpan span;   /* source byte/line/column range of this expression */
     union {
         int64_t intVal;
         double floatVal;
@@ -107,6 +108,7 @@ typedef enum {
 struct Stmt {
     StmtType type;
     int line;        /* source line (filled by parse_stmt wrapper, for debug info) */
+    SourceSpan span; /* source byte/line/column range of this statement */
     union {
         struct { StringView modName; } usingStmt;
         struct { Expr *width; Expr *height; Expr *title; } windowStmt;

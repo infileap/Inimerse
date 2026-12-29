@@ -5,7 +5,7 @@
 ## 状态口径
 
 - 本文对**每一条能力断言**都给出状态标记：**已实现** / **部分实现** / **设计未实现**。
-- 断言能力的条目在括号内给出证据，形如 `（证据：src/parser/parser.c:675-686；CTest null_coalesce_runtime）`。找不到实现证据的写 `（无实现证据）`。
+- 断言能力的条目在括号内给出证据，形如 `（证据：src/parser/parser.c:713-724；CTest null_coalesce_runtime）`。找不到实现证据的写 `（无实现证据）`。
 - **项目状态与路线图的唯一权威是 [`STATUS.md`](STATUS.md)**。本文档只描述"现在代码里有什么"，**不做**进度或路线图承诺。
   > ✅ 更新（2026-10-01）：本文初稿生成时仓库内尚无 `docs/STATUS.md`；**它现已落地**，状态、路线图与版本裁定一律以其为准。原先的 `docs/archive/V04_STATUS.md` 已移入 [`archive/`](archive/)。
 - 基准二进制：`build/inimerse` = **inimerse 0.5.0**（803856 字节，2026-10-01 15:54）。本文所有"实测"输出均由该二进制产生，并加 `--no-mods` 以隔离世界模组（默认会加载 `mods/utils`、`infiverse`、`verse_dist`）。仓库根的 `./inimerse` 已于 2026-10-01 用该构建产物刷新，现同为 **0.5.0**（gitignored）；此前遗留的 `build-local/`（0.4.0）等陈旧构建树已删除。
@@ -43,9 +43,9 @@
 |---|---|---|
 | 换行或 `;` 结束语句（分号容忍） | 已实现 | `src/lexer/lexer.c`；实测 `x = 1;print x` 与多行无分号均成功 |
 | `#` 到行尾注释 | 已实现 | `src/lexer/lexer.c`；实测 |
-| `//` 到行尾注释 | 已实现 | `src/lexer/lexer.c:75-81,102-107`；实测（`t_sugar_demo.im`） |
+| `//` 到行尾注释 | 已实现 | `src/lexer/lexer.c:86-92,102-107`；实测（`t_sugar_demo.im`） |
 | 尾逗号容忍 | 部分实现 | 仅见 `docs/archive/SYNTAX_SUGAR.md` 声明，未单独核对源码 |
-| 非 ASCII（含中文）标识符 | 部分实现 | `src/lexer/lexer.c:239-241` 允许 `c & 0x80` 的字节；语义未测试 |
+| 非 ASCII（含中文）标识符 | 部分实现 | `src/lexer/lexer.c:253-255` 允许 `c & 0x80` 的字节；语义未测试 |
 
 ### 1.2 关键字（源码快照）
 
@@ -55,12 +55,12 @@
 |---|---|---|
 | `say` / `print` | `TOK_SAY` | `print` 是 `say` 的核心别名，**不需要脱糖** |
 | `func` / `fn` | `TOK_FUNC` | `fn` 是核心别名 |
-| `and` / `or` / `not` | `TOK_AND`/`TOK_OR`/`TOK_NOT` | `&&`/`\|\|` 也映射到 `TOK_AND`/`TOK_OR`（`lexer.c:303,306`） |
+| `and` / `or` / `not` | `TOK_AND`/`TOK_OR`/`TOK_NOT` | `&&`/`\|\|` 也映射到 `TOK_AND`/`TOK_OR`（`lexer.c:317,306`） |
 | `unless` | `TOK_UNLESS` | 核心前端直接支持 |
 | `at` | `TOK_AT` | 是关键字 `at`，**不是** `@` 符号 |
 | `if` `else` `while` `for` `in` `return` `break` `continue` `repeat` | 各自 TOK | |
 | `case` `record` `recorded` `with` `const` `declare` `clone` `autosave` | 各自 TOK | `recorded` 与 `record` 同 TOK |
-| `forever` `when` `on` | 各自 TOK | `parser.c:874` |
+| `forever` `when` `on` | 各自 TOK | `parser.c:923` |
 | `show` `hide` `layer` `text` `new` `cursor` `fullscreen` `fixed` `ghost` `clickable` `drag` `secret` `tag` `quit_on_escape` | 各自 TOK | UI / 宿主关键字 |
 | `int` `str` `float` `bool` | `TOK_INT`/`TOK_STR`/`TOK_FLOAT` + `TOK_BOOL` | `lexer.c:25`：既是类型名也是转换函数名 |
 
@@ -68,13 +68,13 @@
 
 | 语法 | 状态 | 证据 |
 |---|---|---|
-| 单/双引号字符串，`\` 转义 | 已实现 | `src/lexer/lexer.c:117-130`（`has_esc` 处理） |
-| f-string `$"hello {name}"` | 已实现（基础插值） | 词法 `src/lexer/lexer.c:299`（`TOK_FSTRING`），消费方 `src/parser/parser.c`；**实测** 输出 `hello world` |
-| 十进制整数 → `strtoll` | 已实现 | `src/lexer/lexer.c:234` |
-| 小数字面量 → `strtod` | 已实现 | `src/lexer/lexer.c:199-232`（含指数、前导点 `.5`） |
-| 十六进制 `0x1F` / `0Xab` | 已实现 | `src/lexer/lexer.c:208`（非法则回滚） |
-| 区间 `..` | 已实现 | `src/lexer/lexer.c:308`（`TOK_RANGE`） |
-| 集合区间 `[a,b)` / `(a~b]` | 已实现 | `src/lexer/lexer.c:304`（`TOK_TILDE`）+ `src/parser/parser.c:495-500`（`looks_like_interval`/`parse_set_interval`） |
+| 单/双引号字符串，`\` 转义 | 已实现 | `src/lexer/lexer.c:131-144`（`has_esc` 处理） |
+| f-string `$"hello {name}"` | 已实现（基础插值） | 词法 `src/lexer/lexer.c:313`（`TOK_FSTRING`），消费方 `src/parser/parser.c`；**实测** 输出 `hello world` |
+| 十进制整数 → `strtoll` | 已实现 | `src/lexer/lexer.c:248` |
+| 小数字面量 → `strtod` | 已实现 | `src/lexer/lexer.c:214-246`（含指数、前导点 `.5`） |
+| 十六进制 `0x1F` / `0Xab` | 已实现 | `src/lexer/lexer.c:222`（非法则回滚） |
+| 区间 `..` | 已实现 | `src/lexer/lexer.c:336`（`TOK_RANGE`） |
+| 集合区间 `[a,b)` / `(a~b]` | 已实现 | `src/lexer/lexer.c:332`（`TOK_TILDE`）+ `src/parser/parser.c:523-528`（`looks_like_interval`/`parse_set_interval`） |
 
 > ⚠️ **实测语义提醒（区间 vs 迭代）**：`[0,3)` 求值为**集合值** —— `say [0,3)` → `set(R interval)`，`say range(0,3)` → `set(Z interval)`；而 `for i in [0,3) { say i }` **零次迭代**。要迭代整数区间请用 `for i in 0..3` 或 `for i in range(0,3)`（两者实测均输出 `0 1 2`）。
 
@@ -87,16 +87,16 @@
 | `+ - * / %` | 算术 | 已实现 | `src/compiler/compiler.c` + `src/vm/vm.c`（`L_DIV` 等在 Wasm 后端对 int 恒用 double，见 §8） |
 | `== != < <= > >=` | 比较 | 已实现 | `src/parser/parser.c` + `src/vm/vm.c` |
 | 链式比较 `1 < x < 9` | 复合比较 | 已实现 | `src/parser/parser.c`（`EXPR_CHAIN_COMPARE`）；CTest `chained_comparison_runtime` ← `vtest/chained_comparison_v04.im` |
-| `and` `or` `not` ／ `&&` `\|\|` | 逻辑（两套拼写同 TOK） | 已实现 | `src/lexer/lexer.c:303,306`；实测 `0 \|\| 1` |
-| `??` | 空值合并（nil-coalescing，**非** Result 传播） | 已实现 | `src/parser/parser.c:675-686`（`parse_coalesce()`，注释明确此约定）；`src/compiler/compiler.c:635-639` 发射 `OP_IS_NIL`；`src/vm/vm.c:2850` 实现 `case OP_IS_NIL`、`vm.c:4895` 反汇编；CTest `null_coalesce_runtime` ← `vtest/null_coalesce_v04.im`；实测 `a = nil; say a ?? 7` → `7`，`say 0 ?? 7` → `0` |
-| `?.` | 安全成员访问（可写 `obj?.type`） | 已实现 | `src/parser/parser.c:501-511`（置 `EXPR_MEMBER.member.safe = true`）；`src/compiler/compiler.c:1039-1043` 发射 `OP_IS_NIL`；CTest `optional_member_runtime` ← `vtest/optional_member_v04.im`；实测 `say r?.value ?? -1` 可运行 |
-| `\|>` | 管道（降为 `fn(value, a)`） | 已实现 | `src/lexer/lexer.c:306`（`TOK_PIPELINE`）、`src/parser/parser.c:721`（`EXPR_PIPELINE`）；CTest `pipeline_runtime` ← `vtest/pipeline_v04.im`；实测 `[1,2,3,4] \|> len` → `4` |
-| `>>` | 高阶组合 | 已实现 | `src/lexer/lexer.c:280`（`TOK_COMPOSE`）、`src/parser/parser.c:713`（`EXPR_CHAIN`）；CTest `composition_runtime` ← `vtest/composition_v04.im` |
-| `expr?` | Result 错误传播（顶层 unwrap；函数体内 Err 返回，且先执行活跃 `finally`） | 已实现 | `src/parser/parser.c:540-545`（`EXPR_PROPAGATE`）；CTest `result_question_runtime`、`result_propagation_runtime`、`result_finally_propagation_runtime` |
+| `and` `or` `not` ／ `&&` `\|\|` | 逻辑（两套拼写同 TOK） | 已实现 | `src/lexer/lexer.c:317,306`；实测 `0 \|\| 1` |
+| `??` | 空值合并（nil-coalescing，**非** Result 传播） | 已实现 | `src/parser/parser.c:713-724`（`parse_coalesce()`，注释明确此约定）；`src/compiler/compiler.c:635-639` 发射 `OP_IS_NIL`；`src/vm/vm.c:2850` 实现 `case OP_IS_NIL`、`vm.c:4895` 反汇编；CTest `null_coalesce_runtime` ← `vtest/null_coalesce_v04.im`；实测 `a = nil; say a ?? 7` → `7`，`say 0 ?? 7` → `0` |
+| `?.` | 安全成员访问（可写 `obj?.type`） | 已实现 | `src/parser/parser.c:529-539`（置 `EXPR_MEMBER.member.safe = true`）；`src/compiler/compiler.c:1039-1043` 发射 `OP_IS_NIL`；CTest `optional_member_runtime` ← `vtest/optional_member_v04.im`；实测 `say r?.value ?? -1` 可运行 |
+| `\|>` | 管道（降为 `fn(value, a)`） | 已实现 | `src/lexer/lexer.c:334`（`TOK_PIPELINE`）、`src/parser/parser.c:761`（`EXPR_PIPELINE`）；CTest `pipeline_runtime` ← `vtest/pipeline_v04.im`；实测 `[1,2,3,4] \|> len` → `4` |
+| `>>` | 高阶组合 | 已实现 | `src/lexer/lexer.c:294`（`TOK_COMPOSE`）、`src/parser/parser.c:754`（`EXPR_CHAIN`）；CTest `composition_runtime` ← `vtest/composition_v04.im` |
+| `expr?` | Result 错误传播（顶层 unwrap；函数体内 Err 返回，且先执行活跃 `finally`） | 已实现 | `src/parser/parser.c:570-576`（`EXPR_PROPAGATE`）；CTest `result_question_runtime`、`result_propagation_runtime`、`result_finally_propagation_runtime` |
 | `lambda`：`x -> expr`、`(a,b) -> expr`、`(x) -> expr` | 函数值 | 已实现 | `src/parser/parser.c`（`parse_lambda_prefix`，`EXPR_LAMBDA`）；CTest `lambda_runtime`、`lambda_capture_runtime`、`lambda_nested_runtime`、`function_value_lifetime_runtime`、`function_thread_lifetime_runtime`；实测 `(x -> x + 1)(4)` → `5` |
-| 集合推导 `{ x in source \| cond }` | 筛选式推导 | **部分实现** | `src/parser/parser.c:310`（`EXPR_SETCOMP`）；CTest `collection_comprehension_runtime` ← `vtest/collection_comprehension_v04.im`（`selected = { x in source \| x > 1 }; say len(selected) + 100`）；实测 `{ x in [1,2,3] \| x > 1 }` → `set(2)`。设计文档写的映射式 `{ f(x) \| x in S, cond }` **无实现证据** |
-| `++` / `--` | 自增 / 自减 | 已实现 | `src/lexer/lexer.c:261,264`（`TOK_PLUS_PLUS`/`TOK_MINUS_MINUS`，编译器直接处理）；外糖层另有等价展开（§3） |
-| 后缀条件 `expr if cond` / `expr unless cond` | 后缀条件 | 已实现 | `src/parser/parser.c:1650-1651,1689-1690`（`invert` 取反）；CTest `postfix_condition_runtime` |
+| 集合推导 `{ x in source \| cond }` | 筛选式推导 | **部分实现** | `src/parser/parser.c:331`（`EXPR_SETCOMP`）；CTest `collection_comprehension_runtime` ← `vtest/collection_comprehension_v04.im`（`selected = { x in source \| x > 1 }; say len(selected) + 100`）；实测 `{ x in [1,2,3] \| x > 1 }` → `set(2)`。设计文档写的映射式 `{ f(x) \| x in S, cond }` **无实现证据** |
+| `++` / `--` | 自增 / 自减 | 已实现 | `src/lexer/lexer.c:275,264`（`TOK_PLUS_PLUS`/`TOK_MINUS_MINUS`，编译器直接处理）；外糖层另有等价展开（§3） |
+| 后缀条件 `expr if cond` / `expr unless cond` | 后缀条件 | 已实现 | `src/parser/parser.c:1705-1706,1689-1690`（`invert` 取反）；CTest `postfix_condition_runtime` |
 | `try/catch/finally` | 异常式清理 | 已实现 | CTest `try_finally_runtime`、`finally_return_override_runtime` |
 | cleanup 中 `break`/`continue`/`goto`（需传播路径） | 编译期报错 | 已实现 | CTest `finally_break_diagnostic`、`finally_continue_diagnostic`、`finally_goto_diagnostic` |
 | `in` | 标量/数组/集合成员判定 | 已实现 | CTest `type_collection_runtime`、`range_meta_runtime` ← `vtest/range_meta_v04.im` |
@@ -142,9 +142,9 @@
 |---|---|
 | `fn` | `src/lexer/lexer.c:9-` 关键字表 `fn → TOK_FUNC` |
 | `print` | 同表 `print → TOK_SAY` |
-| `&&` / `\|\|` | `src/lexer/lexer.c:303,306` → `TOK_AND`/`TOK_OR` |
-| `//` | `src/lexer/lexer.c:75-81,102-107` 行注释 |
-| `unless` | `src/lexer/lexer.c:9-`（`TOK_UNLESS`）+ `src/parser/parser.c:1380`（语句）、`:1650-1651,1689-1690`（后缀条件取反） |
+| `&&` / `\|\|` | `src/lexer/lexer.c:317,306` → `TOK_AND`/`TOK_OR` |
+| `//` | `src/lexer/lexer.c:86-92,102-107` 行注释 |
+| `unless` | `src/lexer/lexer.c:9-`（`TOK_UNLESS`）+ `src/parser/parser.c:1434`（语句）、`:1650-1651,1689-1690`（后缀条件取反） |
 
 **实测（`build/inimerse --no-mods`，无需 `--desugar`）**：`print "a"` / `print "b"` 输出两行；`fn add(a, b) { return a + b }` + `print add(1, 2)` → `3`；`if true { print 1 }` → `1`；`x = 1` + `print x` → `1`。→ 结论：这六者应当记为**已实现的内糖**；外糖层只是**额外**提供一份文本级等价改写，供不想依赖前端糖的渠道使用。
 
@@ -392,8 +392,8 @@ POSIX 构建**不包含**这些源文件：`mod/io_mod.c`、`mod/gui_mod.c`、`m
 
 | 行为 | 事实 | 证据 |
 |---|---|---|
-| 整数字面量 | 十进制 `strtoll`；十六进制 `0x..` | `src/lexer/lexer.c:234,208` |
-| 小数字面量 | 直接交给 `strtod` → IEEE-754 double | `src/lexer/lexer.c:232` |
+| 整数字面量 | 十进制 `strtoll`；十六进制 `0x..` | `src/lexer/lexer.c:248,208` |
+| 小数字面量 | 直接交给 `strtod` → IEEE-754 double | `src/lexer/lexer.c:246` |
 | 浮点 → 字符串 | 17 位有效数字保护网，避免 `%g` 截断（仍非任意精度） | `src/vm/vm.c` 的 `vts_double`（`tools/wasm_run.js` 的 `fmtFloat` 为其复刻） |
 | 精度回归 | `vtest/float_precision_v04.im`：`value = 1.2345678901234567; say str(value)` | CTest `float_precision_runtime` |
 | 整型区间元数据 | `in` 对整型与超大浮点边界的行为 | CTest `range_meta_runtime` ← `vtest/range_meta_v04.im` |

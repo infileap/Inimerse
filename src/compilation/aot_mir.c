@@ -1809,7 +1809,7 @@ static const char *const kMirValBlock =
 " * the count.\n"
 " *\n"
 " * THE DOMAIN IS ALWAYS R.  The compiler defaults the base name to \"R\"\n"
-" * (src/parser/parser.c:514) and the only other spellings the parser reaches are\n"
+" * (src/parser/parser.c:542) and the only other spellings the parser reaches are\n"
 " * the builtin set names, whose intervals are a DIFFERENT shape -- measured:\n"
 " * `Z[0~3]` is a FINITE set (kind 0 with one component, `set(4)`, members\n"
 " * enumerated) while `R[0~3)` is kind 2 (`set(0)`, no members).  Only the second\n"

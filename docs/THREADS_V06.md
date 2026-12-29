@@ -27,8 +27,8 @@
 |---|---|
 | 关键字 `thread` / `task` | `src/lexer/lexer.h:8`、`src/lexer/lexer.c:12` | [obs: HEAD]
 | 四个修饰 `endless` / `daemon` / `restart` / `single` | `src/lexer/lexer.c:13-14` | [obs: HEAD]
-| 定义形 `thread name: {}` 与 `thread name(params) {}` | `src/parser/parser.c:1594` | [obs: HEAD]
-| `start` / `join` | `src/parser/parser.c:247` 把 `TOK_JOIN` 映成 `"join"` | [obs: HEAD]
+| 定义形 `thread name: {}` 与 `thread name(params) {}` | `src/parser/parser.c:1650` | [obs: HEAD]
+| `start` / `join` | `src/parser/parser.c:266` 把 `TOK_JOIN` 映成 `"join"` | [obs: HEAD]
 | `thread_await` / `thread_result` / `thread_release` | `src/mod/result_mod.c:232-234` | [obs: HEAD]
 | 三个原子 `atomic_add` / `atomic_get` / `atomic_set` | `src/runtime/runtime.c:2015-2017`、`src/runtime/runtime_posix.c:1393-1395` [obs: HEAD] |
 | 真 OS 线程 | `src/platform/thread.c`（WIN32 `:20`/`:29`、POSIX `:58`/`:69`） |
@@ -97,7 +97,7 @@ vs `src/vm/vm.c:42-46`（5 个，**没有 TASK**，被 `#ifndef THREAD_FLAG_ENDL
 ⇒ ★ **是拒绝，不是描述。**
 
 ★★ **而 `p->loop_depth` 的全部出现都在 `src/parser/parser.c`**
-（`:1479`/`:1481`、`:1517`/`:1519`、`:1525`/`:1527` 三对增/减 + `:1596` 唯一读点）；
+（`:1534`/`:1536`、`:1572`/`:1574`、`:1580`/`:1582` 三对增/减 + `:1651` 唯一读点）；
 `selfhost/parser.im` 里没有任何 `loop` / `top level` / `silently ineffective` 的命中，
 而 `selfhost/parser.im:381` 照常解析 `thread`。
 
@@ -140,7 +140,7 @@ POSIX = 只有原语（于是 `.type` 裸写）。★ **两处都不是「少写
 ### §2.6 `join` 是一个词两个语义（这是设计，已写进文档）
 
 ★ `docs/SYNTAX.md:393` 与 `:854`：`join(` 是内建函数，`join name` 是线程语句。
-★ C 侧判据：`src/parser/parser.c:233` / `:247`，判别点在 `src/parser/parser.c:1652` [obs: HEAD]
+★ C 侧判据：`src/parser/parser.c:252` / `:266`，判别点在 `src/parser/parser.c:1707` [obs: HEAD]
 （`peek_next(p).type != TOK_LPAREN`）。
 ★ 决定点数：`join(arr, sep)` **2 个**（`src/runtime/runtime.c:310` 与 [obs: HEAD]
 `src/runtime/runtime_posix.c:417`）；`thread_await`/`thread_result`/`thread_release` **1 个** [obs: HEAD]
