@@ -2087,10 +2087,10 @@ int wasm_compile_program(Program *prog, const char *output_path) {
 enum { MIR_K_INT = 0, MIR_K_FLOAT = 1, MIR_K_BOOL = 2 };
 
 #define MIR_MAX_REGS 120
-/* The four printers this module imports; they occupy function indices 0..3 and
+/* The printers plus the error hook; they occupy function indices 0..4 and
    every local function sits after them.  Named once so the export section and
    the CALL encoding cannot disagree. */
-#define MIR_IMPORTS 4
+#define MIR_IMPORTS 5
 
 typedef struct {
     const IrModule *m;
@@ -2172,7 +2172,7 @@ static int claim_slot(MirCtx *c, int dst, int kind, int op) {
        what the VM calls an integer. */
     if (c->kind[dst] == MIR_K_BOOL &&
         (op_writes_bool(c->kind_op[dst]) || c->kind_op[dst] == OP_MOV) &&
-        kind != MIR_K_BOOL && op != OP_LOADK_BOOL) {
+        kind != MIR_K_BOOL && op != OP_LOADK_BOOL && op != OP_MOD) {
         /* OP_LOADK_BOOL writes a bool as well: the compiler's short-circuit
            branch reloads the same register with a bool constant after a
            bool-result AND/OR, which is the same label rather than a write of
@@ -2578,6 +2578,72 @@ static int mir_emit_one(MirCtx *c, const IrInsn *in) {
             return 0;
         }
     }
+    case OP_MOD: {
+        /* The VM always yields an INT here.  For a non-float pair it is
+           i64.rem_s after a zero-divisor check.  With a float operand both
+           operands go through val_as_double and im_dbl_to_i64, which is
+           exactly f64 conversion plus i64.trunc_sat_f64_s (NaN -> 0, out of
+           range saturates, otherwise truncates toward zero); the divisor is
+           narrowed before the zero check, so 7 % 0.5 throws too.  i64.rem_s
+           returns 0 for INT64_MIN % -1, matching the VM's explicit -1 arm. */
+        if (r2 < 0 || r2 >= MIR_MAX_REGS || r3 < 0 || r3 >= MIR_MAX_REGS ||
+            c->slot[r2] < 0 || c->slot[r3] < 0)
+            return 1;
+        if (in->dst < 0 || in->dst >= MIR_MAX_REGS) return 1;
+        {
+            int fa = (c->kind[r2] == MIR_K_FLOAT);
+            int fb = (c->kind[r3] == MIR_K_FLOAT);
+            int src2 = c->slot[r2], src3 = c->slot[r3];
+            int dst_slot;
+            if (c->kind[in->dst] == MIR_K_FLOAT) {
+                g_kind_writes++;
+                if (c->next_extra >= c->int_total) {
+                    snprintf(g_err, sizeof(g_err),
+                             "wasm mir: OP_MOD needs a new integer local for "
+                             "register %d but none was reserved", in->dst);
+                    return 3;
+                }
+                dst_slot = c->next_extra++;
+                c->slot[in->dst] = dst_slot;
+            } else {
+                if (claim_slot(c, in->dst, MIR_K_INT, op)) return 3;
+                dst_slot = c->slot[in->dst];
+            }
+            if (!fa && !fb) {
+                bput(c->w, W_LOCAL_GET); bleb_u(c->w, (unsigned long)src3);
+                bput(c->w, W_I64_EQZ);
+                bput(c->w, W_IF); bput(c->w, 0x40);
+                bput(c->w, W_I32_CONST); bleb_s(c->w, 1);
+                bput(c->w, W_CALL); bleb_u(c->w, IMP_ERROR);
+                bput(c->w, W_UNREACHABLE);
+                bput(c->w, W_END);
+                bput(c->w, W_LOCAL_GET); bleb_u(c->w, (unsigned long)src2);
+                bput(c->w, W_LOCAL_GET); bleb_u(c->w, (unsigned long)src3);
+                bput(c->w, W_I64_REM_S);
+            } else {
+                bput(c->w, W_LOCAL_GET); bleb_u(c->w, (unsigned long)src3);
+                if (!fb) bput(c->w, W_F64_CONVERT_I64_S);
+                bput(c->w, 0xFC); bleb_u(c->w, 6);
+                bput(c->w, W_LOCAL_SET); bleb_u(c->w, 0);
+                bput(c->w, W_LOCAL_GET); bleb_u(c->w, 0);
+                bput(c->w, W_I64_EQZ);
+                bput(c->w, W_IF); bput(c->w, 0x40);
+                bput(c->w, W_I32_CONST); bleb_s(c->w, 1);
+                bput(c->w, W_CALL); bleb_u(c->w, IMP_ERROR);
+                bput(c->w, W_UNREACHABLE);
+                bput(c->w, W_END);
+                bput(c->w, W_LOCAL_GET); bleb_u(c->w, (unsigned long)src2);
+                if (!fa) bput(c->w, W_F64_CONVERT_I64_S);
+                bput(c->w, 0xFC); bleb_u(c->w, 6);
+                bput(c->w, W_LOCAL_GET); bleb_u(c->w, 0);
+                bput(c->w, W_I64_REM_S);
+            }
+            bput(c->w, W_LOCAL_SET); bleb_u(c->w, (unsigned long)dst_slot);
+            c->kind[in->dst] = MIR_K_INT;
+            c->kind_op[in->dst] = OP_MOD;
+            return 0;
+        }
+    }
     case OP_SAY: {
         /* SAY carries its operand in r1 -- the dump shows r1=1, r2=0 -- so the
            register is dst and not a source.  The printer follows that register's
@@ -2656,7 +2722,7 @@ static int mir_emit_one(MirCtx *c, const IrInsn *in) {
    reads it from here instead of restating the list in its own file: two copies
    of "what can this lowering emit" is the defect this batch is about. */
 static const char *kMirCases =
-    "OP_LOADK_INT,OP_LOADK_BOOL,OP_LOADK_FLOAT,OP_LOADK_I64,OP_MOV,OP_NEG,OP_NOT,OP_EQ,OP_NEQ,OP_LT,OP_GT,OP_LE,OP_GE,OP_AND,OP_OR,OP_ADD,OP_SUB,OP_MUL,OP_DIV,OP_JUMP,OP_JUMP_IF_FALSE,OP_JUMP_IF_TRUE,OP_SAY,OP_STOP,OP_HALT";
+    "OP_LOADK_INT,OP_LOADK_BOOL,OP_LOADK_FLOAT,OP_LOADK_I64,OP_MOV,OP_NEG,OP_NOT,OP_EQ,OP_NEQ,OP_LT,OP_GT,OP_LE,OP_GE,OP_AND,OP_OR,OP_ADD,OP_SUB,OP_MUL,OP_DIV,OP_MOD,OP_JUMP,OP_JUMP_IF_FALSE,OP_JUMP_IF_TRUE,OP_SAY,OP_STOP,OP_HALT";
 
 const char *wasm_mir_cases(void) { return kMirCases; }
 
@@ -2882,7 +2948,8 @@ int wasm_compile_mir(const IrModule *m, const char *output_path) {
                 int writes_bool = op_writes_bool(in->op) ||
                     (in->op == OP_MOV && s >= 0 && s < MIR_MAX_REGS &&
                      scan_bool[s]);
-                if (writes_bool && d >= 0 && d < MIR_MAX_REGS &&
+                int writes_int = (in->op == OP_MOD);
+                if ((writes_bool || writes_int) && d >= 0 && d < MIR_MAX_REGS &&
                     assigned[d] && c.kind[d] == MIR_K_FLOAT && !boolized[d]) {
                     extra_int++;
                     boolized[d] = 1;
@@ -2891,6 +2958,8 @@ int wasm_compile_mir(const IrModule *m, const char *output_path) {
                     if (in->op == OP_MOV) {
                         if (s >= 0 && s < MIR_MAX_REGS)
                             scan_bool[d] = scan_bool[s];
+                    } else if (writes_int) {
+                        scan_bool[d] = 0;
                     } else if (writes_bool) {
                         scan_bool[d] = 1;
                     }
@@ -2991,11 +3060,12 @@ int wasm_compile_mir(const IrModule *m, const char *output_path) {
     for (size_t i = 0; i < s.n; i++) bput(&mod, s.b[i]);
     s.n = 0;
 
-    bleb_u(&s, 4);
+    bleb_u(&s, 5);
     bword(&s, "env"); bword(&s, "im_print_int");   bput(&s, 0x00); bleb_u(&s, 0);
     bword(&s, "env"); bword(&s, "im_print_float"); bput(&s, 0x00); bleb_u(&s, 1);
     bword(&s, "env"); bword(&s, "im_print_bool");  bput(&s, 0x00); bleb_u(&s, 2);
     bword(&s, "env"); bword(&s, "im_print_nil");   bput(&s, 0x00); bleb_u(&s, 3);
+    bword(&s, "env"); bword(&s, "im_error");       bput(&s, 0x00); bleb_u(&s, 4);
     bput(&mod, 2); bleb_u(&mod, (unsigned long)s.n);
     for (size_t i = 0; i < s.n; i++) bput(&mod, s.b[i]);
     s.n = 0;
@@ -3014,8 +3084,8 @@ int wasm_compile_mir(const IrModule *m, const char *output_path) {
 
     bleb_u(&s, 5);
     bword(&s, "memory");                bput(&s, 0x02); bleb_u(&s, 0);
-    /* Imports share the function index space, so the first LOCAL function is
-       index 4 (four printers), not 0.  Exporting 0 pointed `inimerse_run` at
+    /* Imports share the function index space, so the first LOCAL function sits
+       after MIR_IMPORTS, not at 0.  Exporting 0 pointed `inimerse_run` at
        im_print_int, which the host then called with no argument. */
     bword(&s, "inimerse_run");          bput(&s, 0x00); bleb_u(&s, MIR_IMPORTS);
     bword(&s, "inimerse_probe");        bput(&s, 0x00); bleb_u(&s, (unsigned long)(MIR_IMPORTS + nfuncs));

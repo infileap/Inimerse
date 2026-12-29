@@ -282,6 +282,29 @@ WALK_CASES = [
     # A mixed pair would need an int->double conversion the MIR path does not
     # perform, so it is refused rather than emitted as the wrong instruction.
     ("OP_DIV",         "say 1.5 / 2\n",             ("refused", "OP_DIV mixes a float operand")),
+    # OP_MOD always produces an int in the VM.  The int path is i64.rem_s
+    # after a zero check; the float path truncates both operands with
+    # i64.trunc_sat_f64_s, matching im_dbl_to_i64, and the divisor is checked
+    # after narrowing (so 0.5 throws).  The first rows drive int signs, the
+    # float rows drive destination retag (7.5 % 2 writes into a float register)
+    # and mixed operands; the last rows print one line first so a runtime
+    # division_by_zero is still compared on both exit status and stdout.
+    ("OP_MOD",         "say 8 % 3\n",               "2"),
+    ("OP_MOD",         "say -8 % 3\n",              "-2"),
+    ("OP_MOD",         "say 8 % -3\n",              "2"),
+    ("OP_MOD",         "say -8 % -3\n",             "-2"),
+    ("OP_MOD",         "say 7.5 % 2\n",             "1"),
+    ("OP_MOD",         "say 7 % 2.5\n",             "1"),
+    ("OP_MOD",         "say 7.5 % -2\n",            "1"),
+    ("OP_MOD",         "say -7.5 % 2\n",            "-1"),
+    ("OP_MOD",         "say true % true\n",         "0"),
+    ("OP_MOD",         "say 3000000000 % 7\n",      "4"),
+    ("OP_MOD",         "say -9223372036854775808 % -1\n", "0"),
+    ("OP_MOD",         "say 7 % (1.0 / 0.0)\n",     "7"),
+    ("OP_MOD",         "say 1\nsay 7 % 0\n",        "1"),
+    ("OP_MOD",         "say 1\nsay 7 % 0.0\n",      "1"),
+    ("OP_MOD",         "say 1\nsay 7 % 0.5\n",      "1"),
+    ("OP_MOD",         "say 1\nsay 7 % (0.0 / 0.0)\n", "1"),
     # Forward jumps lower to nested wasm `block`s whose ends are the jump
     # targets.  OP_JUMP is unconditional; OP_JUMP_IF_FALSE/TRUE use the VM's
     # vm_truthy for int/bool (nonzero) and float (nonzero, with NaN true and
