@@ -121,6 +121,7 @@ static void bf64(Buf *w, double d) {
 #define W_GLOBAL_SET 0x24
 #define W_I32_LOAD 0x28
 #define W_I64_LOAD 0x29
+#define W_I32_LOAD8_U 0x2D
 #define W_I32_STORE 0x36
 #define W_I64_STORE 0x37
 #define W_I32_EQZ 0x45
@@ -2134,6 +2135,7 @@ static int mir_branch_depth(const MirCtx *c, int target) {
    integer or float. */
 static int op_writes_bool(int op) {
     return op == OP_NOT || op == OP_EQ || op == OP_NEQ ||
+           op == OP_EQK || op == OP_NEQK ||
            op == OP_LT || op == OP_GT || op == OP_LE || op == OP_GE ||
            op == OP_AND || op == OP_OR || op == OP_IS_NIL;
 }
@@ -2156,6 +2158,7 @@ static int mir_op_writes_result(int op) {
     case OP_LOADK_INT: case OP_LOADK_BOOL: case OP_LOADK_FLOAT:
     case OP_LOADK_I64: case OP_LOADK_STRING:
     case OP_NEG: case OP_NOT: case OP_EQ: case OP_NEQ:
+    case OP_EQK: case OP_NEQK:
     case OP_LT: case OP_GT: case OP_LE: case OP_GE:
     case OP_AND: case OP_OR: case OP_ADD: case OP_SUB: case OP_MUL:
     case OP_DIV: case OP_MOD: case OP_LOAD_GLOBAL: case OP_IS_NIL:
@@ -2695,6 +2698,78 @@ static int mir_emit_one(MirCtx *c, const IrInsn *in) {
         c->kind_op[dst] = op;
         return 0;
     }
+    case OP_EQK: case OP_NEQK: {
+        /* The VM compares the register against one entry of the string pool.
+           A string operand is a packed (length << 32) | offset i64 local, so
+           equality is a length comparison followed by a byte-by-byte memory
+           comparison against the constant's bytes in the data segment.  Any
+           non-string operand is never equal to the string, so the result is
+           the constant false (EQK) or true (NEQK).
+
+           String-valued destinations are i64 locals like bool results, so a
+           string destination can be retagged in place; a float destination
+           still needs a fresh i64 local, the same transition OP_NOT uses. */
+        int dst = in->dst;
+        int dst_slot, sa;
+        unsigned long off = 0;
+        int clen;
+        if (dst < 0 || dst >= MIR_MAX_REGS || c->slot[dst] < 0) return 1;
+        if (r2 < 0 || r2 >= MIR_MAX_REGS || c->slot[r2] < 0) return 1;
+        if (r3 < 0 || r3 >= c->m->nkstr || !c->m->kstr) return 1;
+        if (mir_string_offset(c->m, r3, &off)) return 1;
+        clen = c->m->kstr[r3].length - 1;
+        if (clen < 0) return 1;
+        if (c->kind[dst] == MIR_K_FLOAT) {
+            g_kind_writes++;
+            if (c->next_extra >= c->int_total) {
+                snprintf(g_err, sizeof(g_err),
+                         "wasm mir: %s needs a new bool local for register %d "
+                         "but none was reserved",
+                         vm_opcode_name(op), dst);
+                return 3;
+            }
+            dst_slot = c->next_extra++;
+            c->slot[dst] = dst_slot;
+        } else if (c->kind[dst] == MIR_K_STRING) {
+            g_kind_writes++;
+            dst_slot = c->slot[dst];
+        } else {
+            if (claim_slot(c, dst, MIR_K_BOOL, op)) return 3;
+            dst_slot = c->slot[dst];
+        }
+        if (c->kind[r2] != MIR_K_STRING) {
+            mir_push_i64(c, op == OP_NEQK ? 1 : 0);
+        } else {
+            sa = c->slot[r2];
+            bput(c->w, W_LOCAL_GET); bleb_u(c->w, (unsigned long)sa);
+            mir_push_i64(c, 32);
+            bput(c->w, W_I64_SHR_U);
+            bput(c->w, W_I32_WRAP_I64);
+            bput(c->w, W_I32_CONST); bleb_s(c->w, clen);
+            bput(c->w, W_I32_EQ);
+            for (int i = 0; i < clen; i++) {
+                bput(c->w, W_LOCAL_GET); bleb_u(c->w, (unsigned long)sa);
+                bput(c->w, W_I32_WRAP_I64);
+                if (i) {
+                    bput(c->w, W_I32_CONST); bleb_s(c->w, i);
+                    bput(c->w, W_I32_ADD);
+                }
+                bput(c->w, W_I32_LOAD8_U);
+                bleb_u(c->w, 0);
+                bleb_u(c->w, 0);
+                bput(c->w, W_I32_CONST);
+                bleb_s(c->w, (unsigned char)c->m->kstr[r3].start[i]);
+                bput(c->w, W_I32_EQ);
+                bput(c->w, W_I32_AND);
+            }
+            if (op == OP_NEQK) bput(c->w, W_I32_EQZ);
+            bput(c->w, W_I64_EXTEND_I32_S);
+        }
+        bput(c->w, W_LOCAL_SET); bleb_u(c->w, (unsigned long)dst_slot);
+        c->kind[dst] = MIR_K_BOOL;
+        c->kind_op[dst] = op;
+        return 0;
+    }
     case OP_LT: case OP_GT: case OP_LE: case OP_GE: {
         /* The VM orders two numbers (int, bool or float) and two strings;
            strings have no kind in this path's subset, so every operand here is
@@ -3014,7 +3089,7 @@ static int mir_emit_one(MirCtx *c, const IrInsn *in) {
    reads it from here instead of restating the list in its own file: two copies
    of "what can this lowering emit" is the defect this batch is about. */
 static const char *kMirCases =
-    "OP_LOADK_INT,OP_LOADK_BOOL,OP_LOADK_FLOAT,OP_LOADK_I64,OP_LOADK_STRING,OP_MOV,OP_NEG,OP_NOT,OP_EQ,OP_NEQ,OP_LT,OP_GT,OP_LE,OP_GE,OP_AND,OP_OR,OP_ADD,OP_SUB,OP_MUL,OP_DIV,OP_MOD,OP_LOAD_GLOBAL,OP_IS_NIL,OP_JUMP,OP_JUMP_IF_FALSE,OP_JUMP_IF_TRUE,OP_SAY,OP_STOP,OP_RETURN,OP_HALT";
+    "OP_LOADK_INT,OP_LOADK_BOOL,OP_LOADK_FLOAT,OP_LOADK_I64,OP_LOADK_STRING,OP_MOV,OP_NEG,OP_NOT,OP_EQ,OP_NEQ,OP_EQK,OP_NEQK,OP_LT,OP_GT,OP_LE,OP_GE,OP_AND,OP_OR,OP_ADD,OP_SUB,OP_MUL,OP_DIV,OP_MOD,OP_LOAD_GLOBAL,OP_IS_NIL,OP_JUMP,OP_JUMP_IF_FALSE,OP_JUMP_IF_TRUE,OP_SAY,OP_STOP,OP_RETURN,OP_HALT";
 
 const char *wasm_mir_cases(void) { return kMirCases; }
 
@@ -3190,6 +3265,7 @@ int wasm_compile_mir(const IrModule *m, const char *output_path) {
                                   break;
             case OP_NOT:         c.kind[d] = MIR_K_BOOL;  break;
             case OP_EQ: case OP_NEQ:
+            case OP_EQK: case OP_NEQK:
             case OP_LT: case OP_GT: case OP_LE: case OP_GE:
             case OP_AND: case OP_OR: case OP_IS_NIL:
                                  c.kind[d] = MIR_K_BOOL;  break;
