@@ -252,4 +252,4 @@ wasm MIR 读数：`IR-WASM-MIR-TABLE|impl=mir|cases=33|enum=67`、`IR-WASM-MIR-I
 
 边界：只支持本路径打包的字符串 local 的全字符串拼接；空操作数、越界寄存器、非字符串（int/float/bool/nil）明确拒绝；数字/集合拼接仍走 AST 路径；仍无通用逐指令 kind 表；still-on-ast 34/67 未迁移。
 
-边界补充（OP_CONCAT）：bump 分配器没有归还/回收路径；循环内反复 `OP_CONCAT` 会单调增长内存，直到 `memory.grow` 返回 -1 触发 `W_UNREACHABLE` trap。当前 `WALK_CASES` 只覆盖直线拼接，不覆盖循环拼接的内存耗尽路径。
+边界补充（OP_CONCAT）：bump 分配器没有归还/回收路径；循环内反复 `OP_CONCAT` 会单调增长内存，直到 `memory.grow` 返回 -1；`src/compilation/wasm_backend.c:3093-3097` 在该失败路径显式发射 `W_UNREACHABLE` trap（尚未用内存耗尽探针实测）。当前 `WALK_CASES` 只覆盖直线拼接，不覆盖循环拼接的内存耗尽路径。
