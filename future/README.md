@@ -8,7 +8,7 @@
 
 ---
 
-## 保留的 5 份指导文件
+## 保留的 6 份指导文件
 
 | 文件 | 性质 | 说明 |
 | --- | --- | --- |
@@ -17,6 +17,7 @@
 | [愿景.md](愿景.md) | 愿景总纲 | 「Infiverse 完全构想」——宇宙常数宣言与多元宇宙协议的价值主张 |
 | [优化路线pro.md](优化路线pro.md) | 性能设计 | 「Inimerse 极致优化计划书（完整版）」——算法层、编译器、JIT、汇编接口、基准标准、安全与性能平衡 |
 | [multi-agent-coordination-bridge.md](multi-agent-coordination-bridge.md) | 设计草案（624 行，**design only**） | 「多智能体协调桥接层设计：Slipstream / G²CP ↔ CRP · Verse Layer · UPP」——把 G²CP 的言语行为信封与社会承诺**投影**到既有的 CRP（能力令牌 / 会话 / 事件环）、Verse Layer（哈希链 / 外部锚点）、UPP（宿主生命周期）之上，用 SLIP 作线上词法。**不新增第五套机制、不含引擎代码改动**；状态 = `设计未实现` / E1，路线图条目见 [`docs/STATUS.md`](../docs/STATUS.md) §9.3 |
+| [language-extension-roadmap.md](language-extension-roadmap.md) | 设计草案（2026-12-29，**design only**，E1） | 语言/编译器扩展路线图：标记与标签、带位置映射的脱糖/展开、编译选项、`eidos`→`class` 与 `&`/`|`/`-` 复杂组合、宏机制调研与性能目标；记录已核实事实、分阶段计划与未决决策。**不代表已实现**，不替代 `docs/STATUS.md` |
 
 ## 已归档
 
