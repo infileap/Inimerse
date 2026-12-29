@@ -2173,11 +2173,43 @@ static int mir_op_writes_result(int op) {
     case OP_LT: case OP_GT: case OP_LE: case OP_GE:
     case OP_AND: case OP_OR: case OP_ADD: case OP_SUB: case OP_MUL:
     case OP_DIV: case OP_MOD: case OP_CONCAT:
-    case OP_LOAD_GLOBAL: case OP_IS_NIL:
+    case OP_LOAD_GLOBAL: case OP_IS_NIL: case OP_INDEX_GET:
         return 1;
     default:
         return 0;
     }
+}
+
+static int mir_last_result_writer(const IrFunc *fn, int ip, int reg) {
+    for (int k = ip - 1; k >= 0; k--) {
+        if (fn->insns[k].dst == reg && mir_op_writes_result(fn->insns[k].op))
+            return k;
+    }
+    return -1;
+}
+
+static int mir_string_literal_index(const IrFunc *fn, int ip, int reg) {
+    int w = mir_last_result_writer(fn, ip, reg);
+    if (w < 0 || fn->insns[w].op != OP_LOADK_STRING) return -1;
+    return (int)ir_insn_r2(&fn->insns[w]);
+}
+
+static int mir_int_constant(const IrFunc *fn, int ip, int reg, int *out) {
+    int w = mir_last_result_writer(fn, ip, reg);
+    if (w < 0) return 0;
+    if (fn->insns[w].op == OP_LOADK_INT) {
+        *out = (int)ir_insn_r2(&fn->insns[w]);
+        return 1;
+    }
+    if (fn->insns[w].op == OP_NEG) {
+        int s = (int)ir_insn_r2(&fn->insns[w]);
+        int sw = mir_last_result_writer(fn, w, s);
+        if (sw >= 0 && fn->insns[sw].op == OP_LOADK_INT) {
+            *out = -(int)ir_insn_r2(&fn->insns[sw]);
+            return 1;
+        }
+    }
+    return 0;
 }
 
 static const char *mir_kind_name(int kind) {
@@ -3157,6 +3189,108 @@ static int mir_emit_one(MirCtx *c, const IrInsn *in) {
             return 0;
         }
     }
+    case OP_INDEX_GET: {
+        /* The VM returns a one-byte string for an in-range index and nil for
+           an out-of-range one, so a string-or-nil result is a runtime tag this
+           path does not have.  Lower the provable subset only: a straight-line
+           function, a string literal as the object, and a constant integer
+           index proven to be in range.  The slice points into the module's
+           static string bytes with its one-byte length already packed; no
+           allocation or copy is needed. */
+        int obj = r2, idxreg = r3, dst = in->dst;
+        int sidx, idx, slen;
+        int wobj, widx;
+        int dst_slot;
+        unsigned long off = 0;
+        long long packed;
+        if (c->jump_target_count != 0) {
+            snprintf(g_err, sizeof(g_err),
+                     "wasm mir: OP_INDEX_GET in a function with control flow is "
+                     "refused: this path only lowers straight-line literal "
+                     "string indexing");
+            return 3;
+        }
+        if (obj < 0 || obj >= MIR_MAX_REGS || c->slot[obj] < 0 ||
+            idxreg < 0 || idxreg >= MIR_MAX_REGS || c->slot[idxreg] < 0 ||
+            dst < 0 || dst >= MIR_MAX_REGS || c->slot[dst] < 0)
+            return 1;
+        if (c->kind[obj] != MIR_K_STRING) {
+            snprintf(g_err, sizeof(g_err),
+                     "wasm mir: OP_INDEX_GET reads %s register %d as the object; "
+                     "this path lowers only a packed string object",
+                     mir_kind_name(c->kind[obj]), obj);
+            return 3;
+        }
+        if (c->kind[idxreg] != MIR_K_INT) {
+            snprintf(g_err, sizeof(g_err),
+                     "wasm mir: OP_INDEX_GET index register %d is %s; this path "
+                     "lowers only an integer index",
+                     idxreg, mir_kind_name(c->kind[idxreg]));
+            return 3;
+        }
+        sidx = mir_string_literal_index(c->fn, c->ip, obj);
+        if (sidx < 0) {
+            snprintf(g_err, sizeof(g_err),
+                     "wasm mir: OP_INDEX_GET base register %d is written by %s, "
+                     "not a string literal; this path needs a literal string "
+                     "object",
+                     obj, c->kind_op[obj] ? vm_opcode_name(c->kind_op[obj]) : "nothing");
+            return 3;
+        }
+        if (!mir_int_constant(c->fn, c->ip, idxreg, &idx)) {
+            wobj = mir_last_result_writer(c->fn, c->ip, idxreg);
+            snprintf(g_err, sizeof(g_err),
+                     "wasm mir: OP_INDEX_GET index register %d is written by %s, "
+                     "not a constant integer; this path needs a constant index",
+                     idxreg, wobj >= 0 ? vm_opcode_name(c->fn->insns[wobj].op) : "nothing");
+            return 3;
+        }
+        if (sidx >= c->m->nkstr || !c->m->kstr ||
+            mir_string_offset(c->m, sidx, &off) != 0) {
+            snprintf(g_err, sizeof(g_err),
+                     "wasm mir: OP_INDEX_GET names string literal %d but this "
+                     "module has no materialised bytes for it", sidx);
+            return 3;
+        }
+        slen = c->m->kstr[sidx].length - 1;
+        if (slen < 0) {
+            snprintf(g_err, sizeof(g_err),
+                     "wasm mir: OP_INDEX_GET names string literal %d with an "
+                     "invalid materialised length", sidx);
+            return 3;
+        }
+        if (idx < 0) idx += slen;
+        if (idx < 0 || idx >= slen) {
+            snprintf(g_err, sizeof(g_err),
+                     "wasm mir: OP_INDEX_GET index %d is outside string literal "
+                     "length %d; the VM would return nil and this path has no "
+                     "string-or-nil result",
+                     idx, slen);
+            return 3;
+        }
+        packed = (long long)(((unsigned long long)1U << 32) |
+                             (unsigned int)(off + (unsigned long)idx));
+        if (c->kind[dst] == MIR_K_FLOAT) {
+            g_kind_writes++;
+            if (c->next_extra >= c->int_total) {
+                snprintf(g_err, sizeof(g_err),
+                         "wasm mir: OP_INDEX_GET needs a new string local for "
+                         "register %d but none was reserved", dst);
+                return 3;
+            }
+            dst_slot = c->next_extra++;
+            c->slot[dst] = dst_slot;
+        } else if (claim_slot(c, dst, MIR_K_STRING, op)) {
+            return 3;
+        } else {
+            dst_slot = c->slot[dst];
+        }
+        mir_push_i64(c, packed);
+        bput(c->w, W_LOCAL_SET); bleb_u(c->w, (unsigned long)dst_slot);
+        c->kind[dst] = MIR_K_STRING;
+        c->kind_op[dst] = OP_INDEX_GET;
+        return 0;
+    }
     case OP_SAY: {
         /* SAY carries its operand in r1 -- the dump shows r1=1, r2=0 -- so the
            register is dst and not a source.  The printer follows that register's
@@ -3276,7 +3410,7 @@ static int mir_emit_one(MirCtx *c, const IrInsn *in) {
    reads it from here instead of restating the list in its own file: two copies
    of "what can this lowering emit" is the defect this batch is about. */
 static const char *kMirCases =
-    "OP_LOADK_INT,OP_LOADK_BOOL,OP_LOADK_FLOAT,OP_LOADK_I64,OP_LOADK_STRING,OP_MOV,OP_NEG,OP_NOT,OP_EQ,OP_NEQ,OP_EQK,OP_NEQK,OP_LT,OP_GT,OP_LE,OP_GE,OP_AND,OP_OR,OP_ADD,OP_SUB,OP_MUL,OP_DIV,OP_MOD,OP_LOAD_GLOBAL,OP_IS_NIL,OP_JUMP,OP_JUMP_IF_FALSE,OP_JUMP_IF_TRUE,OP_SAY,OP_CONCAT,OP_STOP,OP_RETURN,OP_HALT";
+    "OP_LOADK_INT,OP_LOADK_BOOL,OP_LOADK_FLOAT,OP_LOADK_I64,OP_LOADK_STRING,OP_MOV,OP_NEG,OP_NOT,OP_EQ,OP_NEQ,OP_EQK,OP_NEQK,OP_LT,OP_GT,OP_LE,OP_GE,OP_AND,OP_OR,OP_ADD,OP_SUB,OP_MUL,OP_DIV,OP_MOD,OP_LOAD_GLOBAL,OP_IS_NIL,OP_JUMP,OP_JUMP_IF_FALSE,OP_JUMP_IF_TRUE,OP_SAY,OP_CONCAT,OP_INDEX_GET,OP_STOP,OP_RETURN,OP_HALT";
 
 const char *wasm_mir_cases(void) { return kMirCases; }
 
@@ -3448,6 +3582,7 @@ int wasm_compile_mir(const IrModule *m, const char *output_path) {
             case OP_LOADK_BOOL:  c.kind[d] = MIR_K_BOOL;  break;
             case OP_LOADK_STRING: c.kind[d] = MIR_K_STRING; break;
             case OP_CONCAT:      c.kind[d] = MIR_K_STRING; break;
+            case OP_INDEX_GET:   c.kind[d] = MIR_K_STRING; break;
             case OP_LOAD_GLOBAL: c.kind[d] = (ir_insn_r2(in) == -1)
                                                 ? MIR_K_NIL : MIR_K_INT;
                                   break;
@@ -3542,6 +3677,7 @@ int wasm_compile_mir(const IrModule *m, const char *output_path) {
                 int writes_nil = (in->op == OP_LOAD_GLOBAL && s == -1);
                 int writes_string = (in->op == OP_LOADK_STRING) ||
                     (in->op == OP_CONCAT) ||
+                    (in->op == OP_INDEX_GET) ||
                     (in->op == OP_MOV && s >= 0 && s < MIR_MAX_REGS &&
                      scan_string[s]);
                 if ((writes_bool || writes_int || writes_string) &&

@@ -65,6 +65,7 @@ PROBES = [
     ("unary-minus", 'x = 5\nsay "MARK=" + str(-x + 1)\n', None),
     ("nil-compare", 'v = nil\nif v == nil {\n    say "MARK=nil"\n} else {\n    say "MARK=x"\n}\n', None),
     ("string-index", 's = "abc"\nsay "MARK=" + substr(s, 1, 1) + str(len(s))\n', None),
+    ("string-index-get", 'say "MARK=" + "abc"[1]\n', None),
     ("dict-iterate", 'd = {"a": 1, "b": 2}\ns = 0\nfor k in keys(d) {\n    s = s + d[k]\n}\nsay "MARK=" + str(s)\n', None),
     ("break-loop", 's = 0\nfor i in [1, 2, 3, 4] {\n    if i == 3 {\n        break\n    }\n    s = s + i\n}\nsay "MARK=" + str(s)\n', None),
     ("return-void", 'func noop() {\n    return\n}\nnoop()\nsay "MARK=void"\n', None),
@@ -160,6 +161,7 @@ EXPECTED_OUTPUT = {
     "case-dict-structured": "MARK=dict=x\nMARK=missing-fallback\nMARK=deep-fallback\nMARK=top=user",
     "case-list-structured": "MARK=list=3\nMARK=lit=4\nMARK=fallback\nMARK=nlist=15\nMARK=nested=15",
     "concat-all-string": "MARK=a\\nbc",
+    "string-index-get": "MARK=b",
 }
 
 EXPECT_FAIL = {
