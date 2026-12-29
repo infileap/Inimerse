@@ -113,6 +113,19 @@ def main():
                 expect(needle not in data,
                        f"marker text polluted bytecode for {args}: {needle!r}")
 
+        # 4b. AOT packaging path: markers print while packaging, and the
+        # packaged executable still runs the script.
+        aot_out = os.path.join(tmp, "probe.aot")
+        rc, out, err = run(exe, ["compile", "--aot", "--show-markers",
+                                 "--lang", "zh", src, aot_out], tmp)
+        expect(rc == 0, f"AOT compile: rc={rc} err={err!r}")
+        expect(marker_lines(out, tuple(ZH)) == ZH,
+               f"AOT markers wrong: {out!r}")
+        expect(os.path.getsize(aot_out) > 0, "AOT compile produced empty output")
+        rc2, out2, err2 = run(aot_out, [], tmp)
+        expect(rc2 == 0 and "ok" in out2,
+               f"AOT executable failed: rc={rc2} out={out2!r} err={err2!r}")
+
         # 5. Missing input and invalid language.
         rc, out, err = run(exe, ["--show-markers"], tmp)
         expect(rc == 2 and "markers: no input file" in err,
