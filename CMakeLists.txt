@@ -417,7 +417,7 @@ if(INIMERSE_BUILD_ENGINE)
     src/types/typeset.c src/types/typeset_eval.c src/types/enum.c src/types/error_types.c src/types/registry.c
     src/vm/closure.c
     src/lexer/lexer.c src/parser/parser.c
-    src/compiler/bytecode.c src/compiler/compiler.c src/compiler/mir.c
+    src/compiler/bytecode.c src/compiler/compiler.c src/compiler/mir.c src/compiler/optimize.c
     src/compilation/checksum.c src/compilation/deps.c src/compilation/profiler.c src/compilation/debug_info.c src/compilation/wasm_backend.c
     src/vm/vm.c src/vm/params_v2.c src/vm/jit_mode.c
     # `vm_exec` is registered by BOTH runtimes (runtime.c on WIN32,
@@ -2887,3 +2887,13 @@ add_test(NAME markers_options_regression
                  ${INIMERSE_TEST_PYTHON} ${CMAKE_SOURCE_DIR}/tools/markers_options.test.py
                  $<TARGET_FILE:inimerse>)
 set_tests_properties(markers_options_regression PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR} TIMEOUT 60 LABELS "language;regression")
+
+# Bytecode optimization options regression (-O0/-O1/-O2, --opt): real instruction
+# changes with identical behavior across functions/threads/try/labels and the
+# wasm-target refusal.  Appended at the end so no existing test registration moves.
+add_test(NAME compile_opt_regression
+         COMMAND ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/gated_run.py
+                 --shape "compile opt: ok" --exit 0 --
+                 ${INIMERSE_TEST_PYTHON} ${CMAKE_SOURCE_DIR}/tools/compile_opt.test.py
+                 $<TARGET_FILE:inimerse>)
+set_tests_properties(compile_opt_regression PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR} TIMEOUT 120 LABELS "compiler;regression")

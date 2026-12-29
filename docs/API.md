@@ -462,7 +462,7 @@ inimerse <script.inim> [参数]
 
 ### 10.3 编译期选项
 
-`src/main.c:934-954`（可置于子命令前或后）：`--abi-version N`、`--abi-target host|wasm|wasm32`、`--aot`、`--profile`、`--symbols`、`--incremental`、`--reproducible`、`--debug-info`、`--force|-f`。
+`src/main.c:934-954`（可置于子命令前或后）：`--abi-version N`、`--abi-target host|wasm|wasm32`、`--aot`、`--profile`、`--symbols`、`--incremental`、`--reproducible`、`--debug-info`、`--force|-f`、`-O0|-O1|-O2`、`--opt=0|1|2`。
 
 | 选项 | 实际行为 | 证据 |
 |---|---|---|
@@ -474,6 +474,7 @@ inimerse <script.inim> [参数]
 | `--reproducible` | 写 `<output>.build.json` 并打印 `reproducible: ok (<sha256>)` | `src/main.c:606-630`（`main_write_build_record`）、`:761-765` |
 | `--incremental` | 若已有依赖尾块且全部依赖的 SHA-256 仍匹配，跳过重建并打印 `up to date: <out>` | `src/main.c:673-695` |
 | `--force` / `-f` | 跳过 `--incremental` 的短路 | 同上 |
+| `-O0` / `-O1` / `-O2`、`--opt=0|1|2` | 字节码优化级别，缺省 `0`。`0` 不做变换；`1` 折叠常量条件的条件跳转、删除跳向下一指令的跳转和不可达分支；`2` 另做无条件跳转穿透、删除无条件跳转后的直通代码。只改 VM 字节码、不改语言语义；非法值以退出码 2 报错；`--abi-target wasm|wasm32` 时级别大于 0 以退出码 2 拒绝；显式给出级别会禁用 `--incremental` 短路（缓存可能属于另一级别）；在解释执行、`.inim` 写入、`bytecode` 转储、符号表、调试行表与 `--aot` 打包前生效。`.inim` 格式不新增字段或版本号。`--jit` 与此无关，仍是解释器回退枚举 | `src/compiler/optimize.c`、`src/main.c`、`tools/compile_opt.test.py` |
 
 ### 10.4 产物、依赖尾块与 CTest
 
@@ -486,7 +487,7 @@ inimerse <script.inim> [参数]
 
 ### 10.5 JIT 与性能（必须按此口径陈述）
 
-**`--jit=template|optimized` 是解释器回退开关，不提供任何加速。** 证据：`src/vm/jit_mode.c` 全文仅 15 行，只做枚举与名字的互转（`im_jit_mode_parse` 认 `"template"`/`"optimized"`，`im_jit_mode_name` 输出）；`im_jit_mode` 只被 `src/main.c:826-828` 赋值、被 `src/vm/jit_mode_probe.c` 校验，**在执行路径上零引用**。
+**`--jit=template|optimized` 是解释器回退开关，不提供任何加速。** 证据：`src/vm/jit_mode.c` 全文仅 15 行，只做枚举与名字的互转（`im_jit_mode_parse` 认 `"template"`/`"optimized"`，`im_jit_mode_name` 输出）；`im_jit_mode` 只被 `src/main.c:932-936` 赋值、被 `src/vm/jit_mode_probe.c` 校验，**在执行路径上零引用**。`-O0/-O1/-O2`/`--opt` 是独立的字节码优化级别，不启用 JIT，也不是原生代码生成。
 
 **`inimerse compile --aot` 是打包通道，不是原生代码生成。** 它复用同一个 C 解释器（引擎拷贝 + 追加已编译字节码），只是分发手段。
 

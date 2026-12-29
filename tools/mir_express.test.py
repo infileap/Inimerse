@@ -464,11 +464,12 @@ def self_check(cc, tmp):
     labels = access["members"]["labels"]
     # 1  a NAME is not a TYPE.  compiler.c has its own `labels` -- a LabelDef list
     #    reached through comp->labels -- so a reading that counts the word would
-    #    blame the reader.  The const pass must blame the one real write, and it is
-    #    the assignment peer named: compiler.c:322, comp->curBC->labels = le.  If a
-    #    regex ever comes back, this row turns red before the count does.
+    #    blame the reader.  The const pass must blame only real writes to the
+    #    bytecode label table: compiler.c's assignment peer (comp->curBC->labels =
+    #    le) and optimize.c, which remaps every label offset after compaction.  If
+    #    a regex ever comes back, this row turns red before the count does.
     check("the same member name on another struct is not blamed for a write",
-          labels["writer"], ["src/compiler/compiler.c"])
+          labels["writer"], ["src/compiler/compiler.c", "src/compiler/optimize.c"])
     check("the table the runtime really reads is seen as read",
           "src/vm/vm.c" in labels["reader"], True)
     # 2  the instrument must not be in the count it produces.  The access probe
