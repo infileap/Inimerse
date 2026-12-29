@@ -134,6 +134,7 @@ PROBES = [
     ("case-try-structured", 'r = ok([3, 4])\ne = err({"kind": "boom", "code": 7})\ncase try r {\n    err(d): say "MARK=bad-err"\n    ok([x, y]): say "MARK=list=" + str(x) + "," + str(y)\n}\ncase try e {\n    ok(d): say "MARK=bad-ok"\n    err({"kind": k}): say "MARK=dict=" + k\n}\ncase try r {\n    ok([a, b, c]): say "MARK=bad-len"\n    ok([p, q]): say "MARK=len-fallback=" + str(p + q)\n}\ncase try e {\n    err({"missing": m}): say "MARK=bad-key"\n    else: say "MARK=dict-fallback"\n}\nnested = err({"who": {"name": "ann"}, "ids": [7, 8]})\ncase try nested {\n    err({"who": {"name": who}, "ids": [i, j]}): say "MARK=nested=" + who + ":" + str(i + j)\n    else: say "MARK=bad-nested"\n}\nlit = ok([1, 2])\ncase try lit {\n    ok([1, 9]): say "MARK=bad-lit"\n    ok([a, 2]): say "MARK=lit=" + str(a)\n    else: say "MARK=lit-fallback"\n}\n', None),
     ("case-dict-structured", 'd = {"kind": "user", "meta": {"id": 7, "inner": {"tag": "x"}}}\ncase d {\n    {"kind": "nope", "meta": {"id": 7, "inner": {"tag": "x"}}}: { say "MARK=bad-kind" }\n    {"kind": "user", "meta": {"id": 7, "inner": {"tag": t}}}: { say "MARK=dict=" + t }\n    else: { say "MARK=other1" }\n}\ncase d {\n    {"missing": x}: { say "MARK=bad-missing" }\n    else: { say "MARK=missing-fallback" }\n}\ncase d {\n    {"kind": k, "meta": {"id": 7, "inner": {"nope": 1}}}: { say "MARK=bad-deep" }\n    {"kind": k, "meta": {"id": 7, "inner": {"tag": "y"}}}: { say "MARK=bad-lit" }\n    else: { say "MARK=deep-fallback" }\n}\ncase d {\n    {"kind": k, "meta": {"id": 7, "inner": {"tag": "x"}}}: { say "MARK=top=" + k }\n    else: { say "MARK=other2" }\n}\n', None),
     ("case-list-structured", 'xs = [1, 2, 3]\ncase xs {\n    [a, b]: { say "MARK=bad-len" }\n    [x, y, 3]: { say "MARK=list=" + str(x + y) }\n    else: { say "MARK=other1" }\n}\ncase xs {\n    [a, 2, 9]: { say "MARK=bad-lit" }\n    [a, 2, b]: { say "MARK=lit=" + str(a + b) }\n    else: { say "MARK=lit-fallback" }\n}\ncase xs {\n    [p, q]: { say "MARK=bad-len2" }\n    [p, 9, q]: { say "MARK=bad-lit2" }\n    else: { say "MARK=fallback" }\n}\npair = [[4, 5], 6]\ncase pair {\n    [[a, b], c]: { say "MARK=nlist=" + str(a + b + c) }\n    else: { say "MARK=bad-nlist" }\n}\nmixed = [{"a": [7, 8]}]\ncase mixed {\n    [{"a": [p, q]}]: { say "MARK=nested=" + str(p + q) }\n    else: { say "MARK=bad-nested" }\n}\n', None),
+    ("concat-all-string", 'say "MARK=" + "a\\\\n" + "b" + "c"\n', None),
 ]
 
 LIBX = 'func libx_value() {\n    return 41\n}\n'
@@ -158,6 +159,7 @@ EXPECTED_OUTPUT = {
     "case-try-structured": "MARK=list=3,4\nMARK=dict=boom\nMARK=len-fallback=7\nMARK=dict-fallback\nMARK=nested=ann:15\nMARK=lit=1",
     "case-dict-structured": "MARK=dict=x\nMARK=missing-fallback\nMARK=deep-fallback\nMARK=top=user",
     "case-list-structured": "MARK=list=3\nMARK=lit=4\nMARK=fallback\nMARK=nlist=15\nMARK=nested=15",
+    "concat-all-string": "MARK=a\\nbc",
 }
 
 EXPECT_FAIL = {

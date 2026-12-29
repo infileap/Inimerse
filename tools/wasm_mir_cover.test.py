@@ -375,6 +375,21 @@ WALK_CASES = [
     ("OP_JUMP_IF_TRUE",  "case 34 {\n  34: say 1\n  _: say 2\n}\n", "1"),
     ("OP_JUMP_IF_TRUE",  "case 34 {\n  35: say 1\n  _: say 2\n}\n", "2"),
     ("OP_SAY",         "say 1\n",                   "1"),
+    # OP_CONCAT in its all-string form allocates a result buffer after the
+    # static data and copies each packed operand.  The double backslash keeps
+    # the compiler's all-literal fold from replacing the chain with one
+    # LOADK_STRING, so this row exercises OP_CONCAT itself.
+    ("OP_CONCAT",      'say "a\\\\n" + "b" + "c"\n', "a\\nbc"),
+    # A float register retagged to string by MOV followed by OP_CONCAT.
+    # The runner compares the last non-empty interpreter line, so the second
+    # SAY is the observable answer while the first SAY still writes the float
+    # register whose slot is later retagged for the string result.
+    ("OP_CONCAT",      'say 1.5\nsay "a\\\\n" + "b" + "c"\n',
+                       "a\\nbc"),
+    # Numeric operands are refused, not stringified: the VM's general path
+    # converts values and handles sets, which this model does not cover.
+    ("OP_CONCAT",      "say 1 + 2 + 3\n",
+                       ("refused", "OP_CONCAT reads non-string register")),
     # OP_STOP ends the running thread in the interpreter; this path lowers one
     # straight-line main function and exports it as the program entry, so the
     # stop is the same `return` as OP_HALT.  The second SAY is there to make

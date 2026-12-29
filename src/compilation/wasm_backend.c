@@ -124,6 +124,9 @@ static void bf64(Buf *w, double d) {
 #define W_I32_LOAD8_U 0x2D
 #define W_I32_STORE 0x36
 #define W_I64_STORE 0x37
+#define W_I32_STORE8 0x3A
+#define W_MEMORY_SIZE 0x3F
+#define W_MEMORY_GROW 0x40
 #define W_I32_EQZ 0x45
 #define W_I32_EQ 0x46
 #define W_I32_NE 0x47
@@ -137,9 +140,12 @@ static void bf64(Buf *w, double d) {
 #define W_I64_NE 0x52
 #define W_I64_EQZ 0x50
 #define W_I64_LT_S 0x53
+#define W_I64_LT_U 0x54
 #define W_I64_GT_S 0x55   /* 53=lt_s 54=lt_u 55=gt_s 56=gt_u */
+#define W_I64_GT_U 0x56
 #define W_I64_LE_S 0x57   /* 57=le_s 58=le_u 59=ge_s 60=ge_u */
 #define W_I64_GE_S 0x59
+#define W_I64_GE_U 0x5A
 #define W_F64_EQ 0x61
 #define W_F64_NE 0x62
 #define W_F64_LT 0x63
@@ -159,7 +165,9 @@ static void bf64(Buf *w, double d) {
 #define W_I64_DIV_S 0x7F
 #define W_I64_REM_S 0x81
 #define W_I64_AND 0x83
+#define W_I64_OR 0x84
 #define W_I64_XOR 0x85
+#define W_I64_SHL 0x86
 #define W_I64_SHR_U 0x88
 #define W_F64_ADD 0xA0
 #define W_F64_SUB 0xA1
@@ -177,6 +185,7 @@ static void bf64(Buf *w, double d) {
 #define S_F64X2_EXTRACT_LANE 0x21
 
 #define W_I64_EXTEND_I32_S 0xAC
+#define W_I64_EXTEND_I32_U 0xAD
 #define W_F64_CONVERT_I32_S 0xB7
 #define W_F64_CONVERT_I64_S 0xB9   /* f64.convert_i64_s: B7=i32_s, B8=i32_u, B9=i64_s */
 #define W_I64_REINTERPRET_F64 0xBD
@@ -2095,6 +2104,8 @@ enum { MIR_K_INT = 0, MIR_K_FLOAT = 1, MIR_K_BOOL = 2, MIR_K_NIL = 3,
    export section and the CALL encoding cannot disagree. */
 #define MIR_IMPORTS 6
 #define MIR_IMP_PRINT_STRING 5
+#define MIR_CONCAT_TEMPS 6
+#define MIR_GLOBAL_BUMP 0
 
 typedef struct {
     const IrModule *m;
@@ -2161,7 +2172,8 @@ static int mir_op_writes_result(int op) {
     case OP_EQK: case OP_NEQK:
     case OP_LT: case OP_GT: case OP_LE: case OP_GE:
     case OP_AND: case OP_OR: case OP_ADD: case OP_SUB: case OP_MUL:
-    case OP_DIV: case OP_MOD: case OP_LOAD_GLOBAL: case OP_IS_NIL:
+    case OP_DIV: case OP_MOD: case OP_CONCAT:
+    case OP_LOAD_GLOBAL: case OP_IS_NIL:
         return 1;
     default:
         return 0;
@@ -2970,6 +2982,181 @@ static int mir_emit_one(MirCtx *c, const IrInsn *in) {
             return 0;
         }
     }
+    case OP_CONCAT: {
+        /* All-string chains allocate one buffer in linear memory.  The VM's
+           all-string fast path marks the result heap-owned and NUL-terminates
+           it; the packed (length << 32) | offset form already carries length
+           separately, so the data region for the result needs no stored NUL
+           and later string operations read exactly the bytes.  The bump global
+           starts at the end of the static string data and grows the memory
+           when the result crosses the current page boundary.  Non-string
+           operands are refused; the VM's general path stringifies values and
+           handles sets, neither of which this path models. */
+        int dst = in->dst;
+        int count = (int)ir_insn_r3(in);
+        int first = r2;
+        int dst_slot;
+        if (count <= 0) {
+            snprintf(g_err, sizeof(g_err),
+                     "wasm mir: OP_CONCAT with count %d is refused: this path "
+                     "lowers only one or more string operands", count);
+            return 3;
+        }
+        if (first < 0 || first >= MIR_MAX_REGS ||
+            first + count > MIR_MAX_REGS) {
+            snprintf(g_err, sizeof(g_err),
+                     "wasm mir: OP_CONCAT reads registers %d..%d outside the "
+                     "register window", first, first + count - 1);
+            return 3;
+        }
+        if (dst < 0 || dst >= MIR_MAX_REGS || c->slot[dst] < 0) return 1;
+        for (int k = 0; k < count; k++) {
+            int src = first + k;
+            if (c->slot[src] < 0 || c->kind[src] != MIR_K_STRING) {
+                snprintf(g_err, sizeof(g_err),
+                         "wasm mir: OP_CONCAT reads non-string register %d "
+                         "as operand %d; this path lowers only all-string "
+                         "concatenation", src, k);
+                return 3;
+            }
+        }
+        if (c->kind[dst] == MIR_K_FLOAT) {
+            g_kind_writes++;
+            if (c->next_extra >= c->int_total) {
+                snprintf(g_err, sizeof(g_err),
+                         "wasm mir: OP_CONCAT needs a new string local for "
+                         "register %d but none was reserved", dst);
+                return 3;
+            }
+            dst_slot = c->next_extra++;
+            c->slot[dst] = dst_slot;
+        } else if (claim_slot(c, dst, MIR_K_STRING, op)) {
+            return 3;
+        } else {
+            dst_slot = c->slot[dst];
+        }
+        if (count == 1) {
+            bput(c->w, W_LOCAL_GET);
+            bleb_u(c->w, (unsigned long)c->slot[first]);
+            bput(c->w, W_LOCAL_SET);
+            bleb_u(c->w, (unsigned long)dst_slot);
+            c->kind[dst] = MIR_K_STRING;
+            c->kind_op[dst] = OP_CONCAT;
+            return 0;
+        }
+        {
+            int t0 = c->int_total + 0;
+            int t1 = c->int_total + 1;
+            int t2 = c->int_total + 2;
+            int t3 = c->int_total + 3;
+            int t4 = c->int_total + 4;
+            int t5 = c->int_total + 5;
+            /* t0 = total length of every operand. */
+            mir_push_i64(c, 0);
+            bput(c->w, W_LOCAL_SET); bleb_u(c->w, (unsigned long)t0);
+            for (int k = 0; k < count; k++) {
+                int src = first + k;
+                bput(c->w, W_LOCAL_GET); bleb_u(c->w, (unsigned long)c->slot[src]);
+                mir_push_i64(c, 32);
+                bput(c->w, W_I64_SHR_U);
+                bput(c->w, W_LOCAL_GET); bleb_u(c->w, (unsigned long)t0);
+                bput(c->w, W_I64_ADD);
+                bput(c->w, W_LOCAL_SET); bleb_u(c->w, (unsigned long)t0);
+            }
+            /* t1 = old bump (the result offset), t2 = new bump. */
+            bput(c->w, W_GLOBAL_GET); bleb_u(c->w, MIR_GLOBAL_BUMP);
+            bput(c->w, W_I64_EXTEND_I32_U);
+            bput(c->w, W_LOCAL_SET); bleb_u(c->w, (unsigned long)t1);
+            bput(c->w, W_LOCAL_GET); bleb_u(c->w, (unsigned long)t1);
+            bput(c->w, W_LOCAL_GET); bleb_u(c->w, (unsigned long)t0);
+            bput(c->w, W_I64_ADD);
+            bput(c->w, W_LOCAL_SET); bleb_u(c->w, (unsigned long)t2);
+            /* Grow only when the result end is past the current memory size. */
+            bput(c->w, W_MEMORY_SIZE); bleb_u(c->w, 0);
+            bput(c->w, W_I64_EXTEND_I32_U);
+            mir_push_i64(c, 16);
+            bput(c->w, W_I64_SHL);
+            bput(c->w, W_LOCAL_SET); bleb_u(c->w, (unsigned long)t3);
+            bput(c->w, W_LOCAL_GET); bleb_u(c->w, (unsigned long)t2);
+            bput(c->w, W_LOCAL_GET); bleb_u(c->w, (unsigned long)t3);
+            bput(c->w, W_I64_GT_U);
+            bput(c->w, W_IF); bput(c->w, 0x40);
+            bput(c->w, W_LOCAL_GET); bleb_u(c->w, (unsigned long)t2);
+            mir_push_i64(c, 65535);
+            bput(c->w, W_I64_ADD);
+            mir_push_i64(c, 16);
+            bput(c->w, W_I64_SHR_U);
+            bput(c->w, W_MEMORY_SIZE); bleb_u(c->w, 0);
+            bput(c->w, W_I64_EXTEND_I32_U);
+            bput(c->w, W_I64_SUB);
+            bput(c->w, W_I32_WRAP_I64);
+            bput(c->w, W_MEMORY_GROW); bleb_u(c->w, 0);
+            bput(c->w, W_I32_CONST); bleb_s(c->w, -1);
+            bput(c->w, W_I32_EQ);
+            bput(c->w, W_IF); bput(c->w, 0x40);
+            bput(c->w, W_UNREACHABLE);
+            bput(c->w, W_END);
+            bput(c->w, W_END);
+            bput(c->w, W_LOCAL_GET); bleb_u(c->w, (unsigned long)t2);
+            bput(c->w, W_I32_WRAP_I64);
+            bput(c->w, W_GLOBAL_SET); bleb_u(c->w, MIR_GLOBAL_BUMP);
+            /* t4 = running destination pointer. */
+            bput(c->w, W_LOCAL_GET); bleb_u(c->w, (unsigned long)t1);
+            bput(c->w, W_LOCAL_SET); bleb_u(c->w, (unsigned long)t4);
+            for (int k = 0; k < count; k++) {
+                int src = first + k;
+                /* t2 = packed operand, t5 = source pointer, t2 = length. */
+                bput(c->w, W_LOCAL_GET); bleb_u(c->w, (unsigned long)c->slot[src]);
+                bput(c->w, W_LOCAL_SET); bleb_u(c->w, (unsigned long)t2);
+                bput(c->w, W_LOCAL_GET); bleb_u(c->w, (unsigned long)t2);
+                mir_push_i64(c, 0xFFFFFFFFLL);
+                bput(c->w, W_I64_AND);
+                bput(c->w, W_LOCAL_SET); bleb_u(c->w, (unsigned long)t5);
+                bput(c->w, W_LOCAL_GET); bleb_u(c->w, (unsigned long)t2);
+                mir_push_i64(c, 32);
+                bput(c->w, W_I64_SHR_U);
+                bput(c->w, W_LOCAL_SET); bleb_u(c->w, (unsigned long)t2);
+                mir_push_i64(c, 0);
+                bput(c->w, W_LOCAL_SET); bleb_u(c->w, (unsigned long)t3);
+                bput(c->w, W_BLOCK); bput(c->w, 0x40);
+                bput(c->w, W_LOOP); bput(c->w, 0x40);
+                bput(c->w, W_LOCAL_GET); bleb_u(c->w, (unsigned long)t3);
+                bput(c->w, W_LOCAL_GET); bleb_u(c->w, (unsigned long)t2);
+                bput(c->w, W_I64_GE_U);
+                bput(c->w, W_BR_IF); bleb_u(c->w, 1);
+                bput(c->w, W_LOCAL_GET); bleb_u(c->w, (unsigned long)t4);
+                bput(c->w, W_LOCAL_GET); bleb_u(c->w, (unsigned long)t3);
+                bput(c->w, W_I64_ADD);
+                bput(c->w, W_I32_WRAP_I64);
+                bput(c->w, W_LOCAL_GET); bleb_u(c->w, (unsigned long)t5);
+                bput(c->w, W_LOCAL_GET); bleb_u(c->w, (unsigned long)t3);
+                bput(c->w, W_I64_ADD);
+                bput(c->w, W_I32_WRAP_I64);
+                bput(c->w, W_I32_LOAD8_U); bleb_u(c->w, 0); bleb_u(c->w, 0);
+                bput(c->w, W_I32_STORE8); bleb_u(c->w, 0); bleb_u(c->w, 0);
+                bput(c->w, W_LOCAL_GET); bleb_u(c->w, (unsigned long)t3);
+                mir_push_i64(c, 1);
+                bput(c->w, W_I64_ADD);
+                bput(c->w, W_LOCAL_SET); bleb_u(c->w, (unsigned long)t3);
+                bput(c->w, W_BR); bleb_u(c->w, 0);
+                bput(c->w, W_END);
+                bput(c->w, W_END);
+                bput(c->w, W_LOCAL_GET); bleb_u(c->w, (unsigned long)t4);
+                bput(c->w, W_LOCAL_GET); bleb_u(c->w, (unsigned long)t2);
+                bput(c->w, W_I64_ADD);
+                bput(c->w, W_LOCAL_SET); bleb_u(c->w, (unsigned long)t4);
+            }
+            bput(c->w, W_LOCAL_GET); bleb_u(c->w, (unsigned long)t0);
+            mir_push_i64(c, 32);
+            bput(c->w, W_I64_SHL);
+            bput(c->w, W_LOCAL_GET); bleb_u(c->w, (unsigned long)t1);
+            bput(c->w, W_I64_OR);
+            bput(c->w, W_LOCAL_SET); bleb_u(c->w, (unsigned long)dst_slot);
+            c->kind[dst] = MIR_K_STRING;
+            c->kind_op[dst] = OP_CONCAT;
+            return 0;
+        }
+    }
     case OP_SAY: {
         /* SAY carries its operand in r1 -- the dump shows r1=1, r2=0 -- so the
            register is dst and not a source.  The printer follows that register's
@@ -3089,7 +3276,7 @@ static int mir_emit_one(MirCtx *c, const IrInsn *in) {
    reads it from here instead of restating the list in its own file: two copies
    of "what can this lowering emit" is the defect this batch is about. */
 static const char *kMirCases =
-    "OP_LOADK_INT,OP_LOADK_BOOL,OP_LOADK_FLOAT,OP_LOADK_I64,OP_LOADK_STRING,OP_MOV,OP_NEG,OP_NOT,OP_EQ,OP_NEQ,OP_EQK,OP_NEQK,OP_LT,OP_GT,OP_LE,OP_GE,OP_AND,OP_OR,OP_ADD,OP_SUB,OP_MUL,OP_DIV,OP_MOD,OP_LOAD_GLOBAL,OP_IS_NIL,OP_JUMP,OP_JUMP_IF_FALSE,OP_JUMP_IF_TRUE,OP_SAY,OP_STOP,OP_RETURN,OP_HALT";
+    "OP_LOADK_INT,OP_LOADK_BOOL,OP_LOADK_FLOAT,OP_LOADK_I64,OP_LOADK_STRING,OP_MOV,OP_NEG,OP_NOT,OP_EQ,OP_NEQ,OP_EQK,OP_NEQK,OP_LT,OP_GT,OP_LE,OP_GE,OP_AND,OP_OR,OP_ADD,OP_SUB,OP_MUL,OP_DIV,OP_MOD,OP_LOAD_GLOBAL,OP_IS_NIL,OP_JUMP,OP_JUMP_IF_FALSE,OP_JUMP_IF_TRUE,OP_SAY,OP_CONCAT,OP_STOP,OP_RETURN,OP_HALT";
 
 const char *wasm_mir_cases(void) { return kMirCases; }
 
@@ -3260,6 +3447,7 @@ int wasm_compile_mir(const IrModule *m, const char *output_path) {
             case OP_LOADK_FLOAT: c.kind[d] = MIR_K_FLOAT; break;
             case OP_LOADK_BOOL:  c.kind[d] = MIR_K_BOOL;  break;
             case OP_LOADK_STRING: c.kind[d] = MIR_K_STRING; break;
+            case OP_CONCAT:      c.kind[d] = MIR_K_STRING; break;
             case OP_LOAD_GLOBAL: c.kind[d] = (ir_insn_r2(in) == -1)
                                                 ? MIR_K_NIL : MIR_K_INT;
                                   break;
@@ -3353,6 +3541,7 @@ int wasm_compile_mir(const IrModule *m, const char *output_path) {
                 int writes_int = (in->op == OP_MOD);
                 int writes_nil = (in->op == OP_LOAD_GLOBAL && s == -1);
                 int writes_string = (in->op == OP_LOADK_STRING) ||
+                    (in->op == OP_CONCAT) ||
                     (in->op == OP_MOV && s >= 0 && s < MIR_MAX_REGS &&
                      scan_string[s]);
                 if ((writes_bool || writes_int || writes_string) &&
@@ -3383,7 +3572,7 @@ int wasm_compile_mir(const IrModule *m, const char *output_path) {
         /* Resolve: i64 group starts at local 1 (local 0 is the i64 scratch this
            module's ABI already declares), the f64 group after it. */
         {
-            int ii = 1, ff = 1 + n_int + extra_int;
+            int ii = 1, ff = 1 + n_int + extra_int + MIR_CONCAT_TEMPS;
             for (int r = 0; r < MIR_MAX_REGS; r++) {
                 if (!assigned[r]) { c.slot[r] = -1; continue; }
                 if (c.kind[r] == MIR_K_FLOAT) c.slot[r] = ff++;
@@ -3445,12 +3634,13 @@ int wasm_compile_mir(const IrModule *m, const char *output_path) {
                declares k + 1 i64 locals: slots run 1..k.  Declaring exactly k
                leaves the last slot one past the window (the decoder refused it
                as "invalid local index"). */
-            int ngroups = (n_int + extra_int + 1 > 0) + (n_flt > 0);
+            int ngroups = (n_int + extra_int + 1 + MIR_CONCAT_TEMPS > 0) + (n_flt > 0);
             bleb_u(&b, (unsigned long)ngroups);
             /* Declaration order IS the local index order: i64 locals
-               0..n_int+extra_int, then f64 locals n_int+extra_int+1.. --
-               which is exactly how the slot resolver numbered them. */
-            bleb_u(&b, (unsigned long)(n_int + extra_int + 1)); bput(&b, 0x7E);
+               0..n_int+extra_int, then the OP_CONCAT constants 0..MIR_CONCAT_TEMPS-1,
+               then f64 locals -- which is exactly how the slot resolver numbered them. */
+            bleb_u(&b, (unsigned long)(n_int + extra_int + 1 + MIR_CONCAT_TEMPS));
+            bput(&b, 0x7E);
             if (n_flt > 0) { bleb_u(&b, (unsigned long)n_flt); bput(&b, 0x7C); }
             for (size_t k = 0; k < code.n; k++) bput(&b, code.b[k]);
             bleb_u(&bodies, (unsigned long)b.n);
@@ -3497,6 +3687,23 @@ int wasm_compile_mir(const IrModule *m, const char *output_path) {
     bput(&mod, 5); bleb_u(&mod, (unsigned long)s.n);
     for (size_t i = 0; i < s.n; i++) bput(&mod, s.b[i]);
     s.n = 0;
+
+    {
+        /* One mutable i32 global: the string bump allocator starts right after
+           the static string data.  The bytes at [0, str_total) are immutable
+           data; concatenation results live at and after str_total. */
+        Buf g = {0};
+        bleb_u(&g, 1);
+        bput(&g, 0x7F);                 /* i32 */
+        bput(&g, 0x01);                 /* mutable */
+        bput(&g, W_I32_CONST);
+        bleb_s(&g, (long long)(int)(unsigned int)str_total);
+        bput(&g, W_END);
+        bput(&mod, 6);
+        bleb_u(&mod, (unsigned long)g.n);
+        for (size_t i = 0; i < g.n; i++) bput(&mod, g.b[i]);
+        free(g.b);
+    }
 
     bleb_u(&s, 5);
     bword(&s, "memory");                bput(&s, 0x02); bleb_u(&s, 0);
