@@ -390,6 +390,27 @@ WALK_CASES = [
     # converts values and handles sets, which this model does not cover.
     ("OP_CONCAT",      "say 1 + 2 + 3\n",
                        ("refused", "OP_CONCAT reads non-string register")),
+    # OP_INDEX_GET on a literal string is lowered only when the result is
+    # provably a string: a straight-line function, a string-literal object, and
+    # a constant in-range integer index.  The slice points into the static
+    # string bytes with its length packed, so no allocation is needed.  The
+    # rows pin both a positive index and the unary NEG spelling of -1, plus the
+    # refusals for the dynamic and out-of-range forms whose VM result can be
+    # nil or depend on a runtime value.
+    ("OP_INDEX_GET",   'say "abc"[1]\n',            "b"),
+    ("OP_INDEX_GET",   'say "abc"[-1]\n',           "c"),
+    ("OP_INDEX_GET",   'say "abc"[9]\n',
+                       ("refused", "outside string literal length")),
+    ("OP_INDEX_GET",   'say "abc"[1 + 1]\n',
+                       ("refused", "not a constant integer")),
+    ("OP_INDEX_GET",   'say "abc"[1.0]\n',
+                       ("refused", "only an integer index")),
+    ("OP_INDEX_GET",   'say "abc"[1][0]\n',
+                       ("refused", "needs a literal string object")),
+    ("OP_INDEX_GET",   "say 123[0]\n",
+                       ("refused", "packed string object")),
+    ("OP_INDEX_GET",   'if true {\n    say "abc"[1]\n}\n',
+                       ("refused", "straight-line literal string indexing")),
     # OP_STOP ends the running thread in the interpreter; this path lowers one
     # straight-line main function and exports it as the program entry, so the
     # stop is the same `return` as OP_HALT.  The second SAY is there to make
