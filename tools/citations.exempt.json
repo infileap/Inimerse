@@ -1,0 +1,57 @@
+{
+ "allowed": 13,
+ "items": [
+  {
+   "identity": "docs/BOARD.md|100|src/lexer/lexer.c",
+   "why": "span infrastructure inserted lines in src/lexer/lexer.c; the live BOARD citation was updated from lexer.c:100 to lexer.c:110 and the old address no longer exists"
+  },
+  {
+   "identity": "docs/BOARD.md|1047|src/parser/parser.c",
+   "why": "span infrastructure inserted lines in src/parser/parser.c; the live BOARD citation was updated from parser.c:1047-1048 to parser.c:1100-1101 and the old address no longer exists"
+  },
+  {
+   "identity": "docs/BOARD.md|1286|src/parser/parser.c",
+   "why": "span infrastructure inserted lines in src/parser/parser.c; the live BOARD citation was updated from parser.c:1286 to parser.c:1339 and the old address no longer exists"
+  },
+  {
+   "identity": "docs/BOARD.md|1287|src/parser/parser.c",
+   "why": "span infrastructure inserted lines in src/parser/parser.c; the live BOARD citation was updated from parser.c:1287 to parser.c:1340 and the old address no longer exists"
+  },
+  {
+   "identity": "docs/BOARD.md|1662|src/parser/parser.c",
+   "why": "span infrastructure inserted lines in src/parser/parser.c; the live BOARD citation was updated from parser.c:1662 to parser.c:1717 and the old address no longer exists"
+  },
+  {
+   "identity": "docs/BOARD.md|1744|src/parser/parser.c",
+   "why": "span infrastructure inserted lines in src/parser/parser.c; the live BOARD citation was updated from parser.c:1744-1758 to parser.c:1806-1823 and the old address no longer exists"
+  },
+  {
+   "identity": "docs/BOARD.md|1814|src/parser/parser.c",
+   "why": "span infrastructure inserted lines in src/parser/parser.c; the live BOARD citation was updated from parser.c:1814-1825 to parser.c:1882-1894 and the old address no longer exists"
+  },
+  {
+   "identity": "docs/BOARD.md|305|src/parser/parser.c",
+   "why": "span infrastructure inserted lines in src/parser/parser.c; the live BOARD citation was updated from parser.c:305-338 to parser.c:326-361 and the old address no longer exists"
+  },
+  {
+   "identity": "docs/BOARD.md|327|src/parser/parser.c",
+   "why": "span infrastructure inserted lines in src/parser/parser.c; the live BOARD citation was updated from parser.c:327 to parser.c:349 and the old address no longer exists"
+  },
+  {
+   "identity": "docs/BOARD.md|74|src/lexer/lexer.c",
+   "why": "span infrastructure inserted lines in src/lexer/lexer.c; the live BOARD citation was updated from lexer.c:74-96 to lexer.c:85-106 and the old address no longer exists"
+  },
+  {
+   "identity": "docs/BOARD.md|78|src/lexer/lexer.c",
+   "why": "span infrastructure inserted lines in src/lexer/lexer.c; the live BOARD citation was updated from lexer.c:78-102 to lexer.c:89-112 and the old address no longer exists"
+  },
+  {
+   "identity": "docs/BOARD.md|83|src/lexer/lexer.c",
+   "why": "span infrastructure inserted lines in src/lexer/lexer.c; the live BOARD citation was updated from lexer.c:83-92 to lexer.c:94-103 and the old address no longer exists"
+  },
+  {
+   "identity": "docs/BOARD.md|93|selfhost/lexer.im",
+   "why": "the old bare :93-96 on this BOARD line was attributed to selfhost/lexer.im; it actually cites lexer.c skip_comment, whose span-work line is now 104-106, and the reference was rewritten as the full path src/lexer/lexer.c:104-106 to remove the attribution ambiguity"
+  }
+ ]
+}

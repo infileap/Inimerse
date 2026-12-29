@@ -1919,10 +1919,10 @@ Windows 的数值证据来自 ucrt64 手工全量编译的引擎。③ 判据是
 
 `safe` 是 `97`，也就是字符 `'a'` —— 一块分配器还回来的旧数据。
 
-- `src/parser/ast.h:63`：`struct { Expr *object; StringView member; bool safe; } member;`
-- `src/parser/parser.c:570`（普通 `.` 路径）：`Expr *mem = malloc(sizeof(Expr));`，随后只写
+- `src/parser/ast.h:65`：`struct { Expr *object; StringView member; bool safe; } member;`
+- `src/parser/parser.c:603`（普通 `.` 路径）：`Expr *mem = malloc(sizeof(Expr));`，随后只写
   `type` / `member.object` / `member.member`，**`safe` 一次也没被写过**；同一段的安全路径
-  `src/parser/parser.c:549` 用的是 `calloc` 并显式 `safe = true`。
+  `src/parser/parser.c:580` 用的是 `calloc` 并显式 `safe = true`。
 - `src/compiler/compiler.c:1083`：`if (expr->member.safe)` —— 字节非 0 就成立 ⇒ `a.b` 被当成
   `a?.b` 编成 `OP_INDEX_GET`。点号全局（例如名为 `player.max_hp` 的参数）在对象 `player`
   上当然查不到，于是**静默答 `nil`**。
@@ -2715,8 +2715,8 @@ Error: expected 'expression', but got '=' (type 83)      # rc=1
 
 | 语句 | 解析点 | 初始化分隔符 |
 | --- | --- | --- |
-| `name be <集合或表达式> [: init]` | `src/parser/parser.c:1383-1391` | `if (match(p, TOK_COLON)) stmt->beStmt.init = parse_expr(p);` —— **只有 `:`** |
-| `type X = <集合或表达式>` | `src/parser/parser.c:1218-1227`（`parse_type_stmt`） | `consume(p, TOK_EQ, "'='")` —— **要求 `=`** |
+| `name be <集合或表达式> [: init]` | `src/parser/parser.c:1437-1445` | `if (match(p, TOK_COLON)) stmt->beStmt.init = parse_expr(p);` —— **只有 `:`** |
+| `type X = <集合或表达式>` | `src/parser/parser.c:1271-1280`（`parse_type_stmt`） | `consume(p, TOK_EQ, "'='")` —— **要求 `=`** |
 
 `be` 的 RHS 与 `type` 的 RHS 都走 `looks_like_set_start(p) ? parse_set_literal(p) : parse_expr(p)`，**形状相同、分隔符不同**，所以写错一个字符会得到一条看起来像「表达式写错了」的消息。实测 `dir be Direction : "N"` ⇒ rc=0、打印 `N`。
 
@@ -2777,7 +2777,7 @@ rc=1；恢复 ⇒ rc=0。注册在 `migrate_report_runtime` 之后（末尾追�
 ### 诚实边界
 
 1. **标记表是字面前缀**，取自 `src/parser/parser.c` 与 `src/lexer/lexer.c` 里全部解析期错误串（`expected '` 覆盖 `parse_error_expected` 的两种形状，另加 f-string / case-action / `++`·`--` / 未终止字符串四条）。**新增一种错误消息形状不会被这里认出来** —— 这是检查的边界，不是它的能力。
-2. **刻意排除** `Error at line %d: task/thread definitions inside a loop are silently ineffective`（`src/parser/parser.c:1557`）：它报告的是**被接受然后被忽略**的构造，不是解析失败。
+2. **刻意排除** `Error at line %d: task/thread definitions inside a loop are silently ineffective`（`src/parser/parser.c:1613`）：它报告的是**被接受然后被忽略**的构造，不是解析失败。
 3. **超时算作没解析失败**（每个 fixture 20 s）。一个真的挂死的 fixture 不会被这里抓到。
 4. **只扫 `vtest/*.im`**。仓库根目录的 `*.im`、`selfhost/**`、`examples/**`、`projects/**` 都不在范围内 —— 那 10 处 `be` 里有 8 处在这些位置，它们今天恰好都是 `:`，但**这个检查不保证它们**。
 5. 「`--lint` 不打印解析错误」是**一条命令的实测**，我没有读 `--lint` 的实现去解释它为什么这样。
@@ -4052,10 +4052,10 @@ printf 'say (2147483647 + 1).type\nsay 9007199254740992 + 1\n' > /tmp/prom.im &&
 重跑时 `SYNTAX.md:<N>` 的附着式写法**全仓 0 处** —— 全被改成了 `` `docs/SYNTAX.md` §N（写下时 `:M`） ``，于是它原来那条命令**今天跑出来是空的**。⇒ **「命令可重跑」不等于「重跑得到同一批对象」。** 修法不是保留输入集，是**让命令连同它跑时的树一起记录**。这是「命令必须绑在它回答的那棵树上」的**第三个入口**（①工作区 vs ref ②索引状态 ③输入集本身被修掉）。同一份交付里的旁证：**「节号引用今天已是主流写法」—— 这不是问题变少了，是问题的形状变了。**
 
 **第十五种：无人注册的可发射名。**
-`src/parser/parser.c:230-253` 把 13 个 token 映射成内建名；其中 `hide_image` / `new_image` / `delete_image` / `cursor` **两侧实跑都 `rc=1 unknown builtin function`**，且**全 `src/` 零注册行** ⇒ **解析器有四个出口通向不存在的东西。** 这比「平台条件性」强一档：`window` 是「一边有、另一边没有」，它们是「**哪一边都没有**」。
+`src/parser/parser.c:249-273` 把 13 个 token 映射成内建名；其中 `hide_image` / `new_image` / `delete_image` / `cursor` **两侧实跑都 `rc=1 unknown builtin function`**，且**全 `src/` 零注册行** ⇒ **解析器有四个出口通向不存在的东西。** 这比「平台条件性」强一档：`window` 是「一边有、另一边没有」，它们是「**哪一边都没有**」。
 **判据：这一类普查必须落在内建名层，不能落在 C 符号层。** WIN32 `src/runtime/runtime.c:1082 builtin_range` 与 POSIX `src/runtime/runtime_posix.c:260 posix_core_range` 是**同一个公开内建的两个不同静态函数名** ⇒ **「C 符号只在一边」不等于「这个能力只在一边」**（同形：`builtin_atomic_*` ↔ `posix_atomic_*`）。
 
-**分类学④：候选集不是结果集。** 把入口朴素加宽得 108 行，加一道守卫降到 58 行，逐个读下来**仍有 4 个假阳性**（每个都是**同一行里另一个文件**的号：`docs/API.md:234`、`src/parser/parser.c:1376`、`src/vm/vm.c:3041`、一处 C 源码行）⇒ **正则只能产出候选集；「这个号属于谁」与「这个号是不是指针」都要逐句读。** 正确的自报口径：**「能报的是新入口的形状，不是新行的准确条数」「58 是候选数，不是结果数」。** 同形：那份 269 的普查里 36 个「平台条件性」**一半是噪声**（`final`/`m4`/`strcmp`/`default`）⇒ **36 是命令印出来的数，不是 36 个真案例。**
+**分类学④：候选集不是结果集。** 把入口朴素加宽得 108 行，加一道守卫降到 58 行，逐个读下来**仍有 4 个假阳性**（每个都是**同一行里另一个文件**的号：`docs/API.md:234`、`src/parser/parser.c:1430`、`src/vm/vm.c:3041`、一处 C 源码行）⇒ **正则只能产出候选集；「这个号属于谁」与「这个号是不是指针」都要逐句读。** 正确的自报口径：**「能报的是新入口的形状，不是新行的准确条数」「58 是候选数，不是结果数」。** 同形：那份 269 的普查里 36 个「平台条件性」**一半是噪声**（`final`/`m4`/`strcmp`/`default`）⇒ **36 是命令印出来的数，不是 36 个真案例。**
 
 **分类学⑤：未测清单不是判据。** 把「判定要先量出引用方写在哪棵树上」写进了自己的「未测」第 3 条，**然后在同一份交付里照旧按「今天看着像」判了一次**（把 `docs/SYNTAX.md:468` 判成「仍成立」；实测它在 `50216cb`/`2de15ca` 上对、**今天在 `:478`**）⇒ **写下「我没量 X」不阻止你在下一段里把它当成量过。**
 
@@ -4125,7 +4125,7 @@ printf 'say (2147483647 + 1).type\nsay 9007199254740992 + 1\n' > /tmp/prom.im &&
 三个实例并排，入口各不相同：**没有数据**（`readings.refresh()`，见分类学③）、**读数据失败**（`except: continue`）、**从没走到主语**（没有 store 的空操作）。⇒ 判据合并成一句：**凡「零」被当作通过的地方，都必须说明它在什么情况下会非零；说不出的，那个通过就不是证据。**
 **★ 第十六个实例 + 一条方法：证明「不可达」靠「那个常量在产物里从不出现」（`vivid-anchor` 的，读数）。** 它用**引擎自带的 `bytecode` 子命令**（`src/main.c:686 main_dump_bytecode`、`:1308 strcmp(cmd,"bytecode")`）把编译结果原样打成 `op,r1,r2,r3` 四元组，先按 opcode 枚举定标（`OP_MOV=0 … OP_LOADK_INT=1 … OP_LOADK_STRING=3 … OP_CALL_BUILTIN=27 … OP_HALT=33`，与 dump 逐一对上），再读三个程序：`window(1,1,"t")` 发射 `27,1,0,3`；前面加一句 `say "zzz"` 后发射 `27,1,1,3`；再加两个常量后发射 `27,1,3,3` ⇒ **第二个操作数跟着字符串池走（0/1/3），从来不是编译器表里 `window` 的位次 26**（`src/compiler/compiler.c:2941`，全表 29 条、`window` 第 27 条）⇒ **这些调用由通用标识符路径发射，`case STMT_WINDOW`（`src/compiler/compiler.c:2210`）没有执行。**
 ⇒ **方法：当一条分支的「不可达」无法用「构造一个程序让它跑」证明（构造不出来）时，改用产物侧的反证 —— 让它本该产生的那个常量在产物里从不出现，而另一个随输入变化的量一直在出现。** 与「按形状搜邻域」同族：**用产物上可复核的量，替代「我构造不出来」这句断言。**
-- 读码侧独立吻合：`STMT_WINDOW` 全仓**只有一个赋值点** `src/parser/parser.c:1756`（`git grep -n 'STMT_WINDOW' -- src/` 只有 `src/parser/ast.h:84` 枚举、`parser.c:1756` 赋值、`compiler.c:2210` 消费），而 `src/parser/parser.c:1342` 对「`window` + `(`」**直接 `stmt->type = STMT_EXPR; return stmt;`**（`:1345`）；`:1756` 要走到就必须下一个 token **不是** `(`，可它紧接着 `consume(p, TOK_LPAREN, "'('")`（不匹配即 `parse_fatal()`，`src/parser/parser.c:130-141`）⇒ **任何解析成功的程序都构造不出 `STMT_WINDOW` 节点。**
+- 读码侧独立吻合：`STMT_WINDOW` 全仓**只有一个赋值点** `src/parser/parser.c:1821`（`git grep -n 'STMT_WINDOW' -- src/` 只有 `src/parser/ast.h:86` 枚举、`parser.c:1821` 赋值、`compiler.c:2210` 消费），而 `src/parser/parser.c:1396` 对「`window` + `(`」**直接 `stmt->type = STMT_EXPR; return stmt;`**（`:1399`）；`:1821` 要走到就必须下一个 token **不是** `(`，可它紧接着 `consume(p, TOK_LPAREN, "'('")`（不匹配即 `parse_fatal()`，`src/parser/parser.c:143-154`）⇒ **任何解析成功的程序都构造不出 `STMT_WINDOW` 节点。**
 - ★ **(b) 因此不可观测 —— 但把它「如果执行」会发生什么测出来了，比「调到另一个内建」更糟**：`src/vm/vm.c:3772`/`:3773` 取 `string_pool[ins.r2]`，`:3776 if (name) {` **没有 `else`**，`:3819` 关掉它，`:3825 if (t->sp >= 0) { value_move(&R[ins.r1], &t->stack[t->sp]); t->sp--; }` ⇒ 小程序的池里没有第 27 个字符串 ⇒ `ins.r2 = 26` **越界** ⇒ `name = NULL` ⇒ **整块被跳过、落到 `:3825` 把栈顶弹进结果寄存器** ⇒ **调用静默返回「上一次压进去的东西」，不报错**。而 `src/vm/vm.c:3808-3814` 的注释逐字写着它修掉了这类（`a missing name is a fact worth reporting, not a value to invent`）—— **那修的是「名字查不到」那条分支；「操作数越界」这条今天仍然静默穿过。** ⇒ **同一条路径上有两个没有 `else` 的口子，一个在编译器侧（`src/compiler/compiler.c:2219`）、一个在 VM 侧（`src/vm/vm.c:3776`），而它们各自的「静默」形状不同：前者编译成空、后者返回陈旧值。** ★ **VM 侧那一个已于 `1a2c14e` 修掉**（用户裁定「只修 VM 侧」）：`src/vm/vm.c:3774` 现在在 `if (!name)` 时挂上 `unknown builtin function (string index %d is out of range)` 并走**既有的** `vm_throw_msg` 路径 —— **没有新发明错误形状，也没有加 `else`**（守卫放在没人引用的两行上，`docs/AUDIT.md` 一处号都不用重取；加 `else` 那版实测让 `unanchored` 561 → 562，当场退掉）。可红对照：同一份 `r2=26` 的构造物，改前 `rc=0`、stdout=`abcdef`、stderr 空（**`len("abcdef")` 返回了它自己的实参**），改后 `rc=1` 且 stderr 有那个索引；合法程序 `rc=0`、`150/150`、pins held。**下面这段「整块被跳过、落到 `:3825` 把栈顶弹进结果寄存器」由此成为历史读数**（结论过期，行号与引文都还成立）。
 - 边界（它自己标的）：第三条是**读码**不是运行读数（构造不出能到达 `case STMT_WINDOW` 的程序）。未测：`case STMT_WINDOW` 的**删除是否安全**；`src/vm/vm.c` 那条越界静默路径**是否还有别的调用者能触发**。
 **★ 第十七个实例 + 五条判据（`ivory-ember` 的，全部是读数）。** 它给四个检查器**各注入一个非 UTF-8 文件到它自己的输入集里**（用它们自己的 `main()`、`REPO_ROOT`/`ROOT` 指到 `/tmp/nonutf8/inject`，仓库一个字节没动）：
