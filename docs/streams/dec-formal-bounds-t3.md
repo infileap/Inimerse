@@ -252,7 +252,7 @@ wasm MIR 读数：`IR-WASM-MIR-TABLE|impl=mir|cases=33|enum=67`、`IR-WASM-MIR-I
 
 边界：只支持本路径打包的字符串 local 的全字符串拼接；空操作数、越界寄存器、非字符串（int/float/bool/nil）明确拒绝；数字/集合拼接仍走 AST 路径；仍无通用逐指令 kind 表；still-on-ast 34/67 未迁移。
 
-边界补充（OP_CONCAT）：bump 分配器没有归还/回收路径；循环内反复 `OP_CONCAT` 会单调增长内存，直到 `memory.grow` 返回 -1；`src/compilation/wasm_backend.c:3093-3097` 在该失败路径显式发射 `W_UNREACHABLE` trap（尚未用内存耗尽探针实测）。当前 `WALK_CASES` 只覆盖直线拼接，不覆盖循环拼接的内存耗尽路径。
+边界补充（OP_CONCAT）：bump 分配器没有归还/回收路径；循环内反复 `OP_CONCAT` 会单调增长内存，直到 `memory.grow` 返回 -1；`src/compilation/wasm_backend.c` 的 OP_CONCAT 发射分支先用 `W_MEMORY_GROW`，与 `-1` 比较后进入 `W_IF`，该失败分支体立即发射 `W_UNREACHABLE` trap（尚未用内存耗尽探针实测）。当前 `WALK_CASES` 只覆盖直线拼接，不覆盖循环拼接的内存耗尽路径。
 ## 18. 后续读数：wasm MIR 静态字符串索引（2026-12-30）
 
 本轮 IR 收敛增量（`ir/wasm-mir-index`，基于 `9a09cc64`）给 wasm MIR 路径补 `OP_INDEX_GET` 的最小静态子集：只支持直线函数、对象为 `OP_LOADK_STRING` 字面量、索引为常量整数（含 `OP_NEG` 包住的 `OP_LOADK_INT`），负索引按字符串长度归一化并检查范围，结果恒为 STRING；实现把 `(1<<32)|(字符串表偏移+索引)` 打包成 i64 写入 local（高 32 位长度 1），不分配、不复制；float 目标预留额外 i64 local 重标签。VM `L_INDEX_GET`（`src/vm/vm.c:3675`）对字符串在范围内返回单字节字符串、越界返回 nil，因此越界/动态索引/嵌套索引/非字符串对象/带控制流函数按名拒绝。`kMirCases` 33→34，`WALK_CASES` 新增 8 行；dump 确认 `say "abc"[1]` 为 `OP_LOADK_STRING`、`OP_LOADK_INT`、`OP_INDEX_GET`、`OP_SAY`、`OP_HALT`。 [obs: 9a09cc64]
