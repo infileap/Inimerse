@@ -35,6 +35,8 @@ ERROR_CASES = (
     ("fn", 'fn @\n', 1, 4),
     ("eof", 'fn', 1, 3),
     ("after_line", 'print "ok"\nprint "x" @\n', 2, 11),
+    ("cr_after_line", 'print "ok"\rprint "x" @', 2, 11),
+    ("crlf_after_line", 'print "ok"\r\nprint "x" @', 2, 11),
 )
 
 

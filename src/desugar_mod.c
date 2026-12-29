@@ -344,15 +344,21 @@ char *desugar_source_mapped(const char *src, DesugarMap **out_map) {
     out[0] = 0;
     while (*p) {
         size_t n = 0;
-        while (*p && *p != '\n' && n < sizeof raw - 1) raw[n++] = *p++;
+        while (*p && *p != '\n' && *p != '\r' && n < sizeof raw - 1) raw[n++] = *p++;
         raw[n] = 0;
-        int had_newline = (*p == '\n');
-        if (had_newline) p++;
+        /* Split lines exactly like the lexer: LF, lone CR, and CRLF each end
+           one line.  Keeping the original newline bytes also keeps byte counts
+           and later line numbers stable. */
+        int nl_len = 0;
+        if (*p == '\n') nl_len = 1;
+        else if (*p == '\r') nl_len = (p[1] == '\n') ? 2 : 1;
+        const char *nl = p;
+        p += nl_len;
         DsLineMap lm = { lcol, lend, DS_MAX_LINE };
         desugar_line(raw, clean, sizeof clean, &in_block, &lm);
         size_t cl = strlen(clean);
-        if (d + cl + 2 >= cap) {
-            size_t newcap = (d + cl + 2) * 2;
+        if (d + cl + (size_t)nl_len + 2 >= cap) {
+            size_t newcap = (d + cl + (size_t)nl_len + 2) * 2;
             char *grown = realloc(out, newcap);
             if (!grown) goto fail;
             out = grown;
@@ -367,17 +373,25 @@ char *desugar_source_mapped(const char *src, DesugarMap **out_map) {
             map->end_col[d + i] = lm.end_col[i];
         }
         d += cl;
-        if (*p || n) {
-            int nl_col = (int)n + 1;
+        if (nl_len > 0) {
+            for (int k = 0; k < nl_len; k++) {
+                out[d] = nl[k];
+                map->line[d] = lineno;
+                map->col[d] = (int)n + 1 + k;
+                map->end_line[d] = lineno;
+                map->end_col[d] = (int)n + 2 + k;
+                d++;
+            }
+        } else if (n > 0) {
             out[d] = '\n';
             map->line[d] = lineno;
-            map->col[d] = nl_col;
+            map->col[d] = (int)n + 1;
             map->end_line[d] = lineno;
-            map->end_col[d] = nl_col + 1;
+            map->end_col[d] = (int)n + 2;
             d++;
         }
         out[d] = 0;
-        if (had_newline) lineno++;
+        if (nl_len > 0) lineno++;
     }
     map->length = (int)d;
     free(lcol);
