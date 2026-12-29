@@ -73,3 +73,5 @@ tools/gate.sh                  # 三十三个阶段：build + ctest + fuzz + eco
 
 - [archive/README.md](archive/README.md) —— `docs/` 归档说明与**已废止声明清单**（读任何归档文件前先看这里）
 - [../future/archive/README.md](../future/archive/README.md) —— `future/` 归档说明
+
+class 形状前端原型见 [CLASS_PROTOTYPE.md](CLASS_PROTOTYPE.md)：已实现的 `&`/`|`/`-` 组合、类成员 `class` 注解与 12 项待裁定默认。

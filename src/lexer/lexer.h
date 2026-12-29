@@ -37,7 +37,7 @@ typedef enum {
     TOK_EOF, TOK_UNKNOWN
 ,
     TOK_CONTINUE, TOK_TO,
-    TOK_PLUS_PLUS, TOK_MINUS_MINUS
+    TOK_PLUS_PLUS, TOK_MINUS_MINUS, TOK_CLASS, TOK_AMP /* appended: keeps all pre-existing token numbers stable */
 } InimerseTokenType;
 
 /* 线程操作枚举（供 parser/compiler 共享�?*/

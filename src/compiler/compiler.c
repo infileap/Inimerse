@@ -4,7 +4,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "mir.h"   /* P1: IrInsn / IrModule -- the wiring helpers at the end of this file */
-static int next_register = 1;
+static int next_register = 1; void class_shape_check(Program *prog);
 static int lambda_counter = 0;
 static int reg_peak = 0;
 static const char **lambda_outer_names = NULL;
@@ -1581,7 +1581,7 @@ static void compile_case_pattern(Compiler *comp, int actual, Expr *pattern,
 static void compile_stmt(Compiler *comp, Stmt *stmt, int **break_list, int *break_count_ptr) {
     if (!stmt) return;
     if (stmt->line > 0) comp->curBC->cur_line = stmt->line;
-    switch (stmt->type) {
+    switch (stmt->type) { case STMT_CLASS: break;
         case STMT_DECLARE: {
             /* resource declaration -> OP_DECLARE instructions (r1=kind, r2=float_pool idx) */
             for (int i = 0; i < stmt->declareStmt.count; i++) {
@@ -3222,7 +3222,7 @@ static void collect_decls(Compiler *comp, Program *prog) {
 
 void compiler_compile(Compiler *comp, Program *prog) {
     im_typeset_named_types_clear();
-    collect_decls(comp, prog);
+    collect_decls(comp, prog); class_shape_check(prog);
     reset_regs();
     comp->curBC = comp->mainBC;
     comp->in_function = 0;

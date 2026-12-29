@@ -1,0 +1,7 @@
+class A { a; }
+class B { b; }
+class C { c; }
+class P1 = A & B - C
+class P2 = A - B & C
+class P3 = A | B & C
+class P4 = A & B | C - A

@@ -1,0 +1,14 @@
+class A {
+  common;
+  only_a;
+}
+
+class B {
+  common;
+  only_b;
+}
+
+class U = A | B
+class D = A - B
+class I = A & B { common; }
+class Alias = A

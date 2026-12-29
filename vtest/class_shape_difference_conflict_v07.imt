@@ -1,0 +1,3 @@
+class A { x; only_a; }
+class B { x; only_b; }
+class Removed = A & B - B
