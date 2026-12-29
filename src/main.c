@@ -58,11 +58,23 @@ void replay_mod_register(VM *vm);
 #include "compilation/wasm_backend.h"
 #include "compilation/deps.h"
 #include "compilation/checksum.h"
+#include "compiler/optimize.h"
 
 
 /* forced resource caps (--limit-mem/--limit-vram MB, --limit-time s, --low-config preset) */
 static double g_lim_mem = 0, g_lim_vram = 0, g_lim_time = 0;
+static int g_opt_level = INIM_OPT_LEVEL_DEFAULT;
+static int g_opt_explicit = 0; /* an optimization flag was given: incremental cache may hold another level */
 static int g_gc_on = 0; static int g_lint = 0; static Program *parse_script_or_desugared(const char *path); static int g_desugar = 0; /* run --desugar, off by default: the same rewrite also touches syntax this language ALREADY accepts (unless, i++, print, &&), so enabling it everywhere would change how existing code compiles. See docs/STATUS.md 10.355. */
+
+/* Parse the value of -O / --opt. Returns 1 for "0", "1" or "2". */
+static int main_opt_level_from_name(const char *s, int *level) {
+    if (!s) return 0;
+    if (strcmp(s, "0") == 0) { *level = 0; return 1; }
+    if (strcmp(s, "1") == 0) { *level = 1; return 1; }
+    if (strcmp(s, "2") == 0) { *level = 2; return 1; }
+    return 0;
+}
 
 /* --err-json helper: structured JSON error for file-level failures (AI loop) */
 static void main_err_json(const char *kind, const char *detail, const char *fix) {
@@ -180,6 +192,7 @@ static void usage(const char *prog) {
     printf("  %s run <script.im|script.inim> [args...]\n", prog);
     printf("  %s compile <input.im> [output.inim]   [--incremental|--force|--symbols] [--abi-version N] [--reproducible] [--debug-info]\n", prog);
     printf("  %s buildc <input.im> [output.inim]    (alias of compile)\n", prog);
+    printf("  %s [-O0|-O1|-O2|--opt=0|1|2] <script.im>   optimize bytecode (default -O0)\n", prog);
     printf("  %s symbols <input.im> [output.symbols]\n", prog);
     printf("  %s profile <script.im> [output.prof]\n", prog);
     printf("  %s debug <script.im>\n", prog);
@@ -293,6 +306,20 @@ static int load_params_or_report(VM *vm) {
     return 0;
 }
 
+/* Apply the requested bytecode optimization level to a live Bytecode tree.
+ * Called before serialization, disassembly, AOT packaging, debug sidecar
+ * emission and every VM load of freshly compiled (or loaded) bytecode. */
+static int apply_opt_to_bytecode(Bytecode *bc, const char *display) {
+    if (g_opt_level <= 0) return 0;
+    BytecodeOptimizeStats st;
+    if (bytecode_optimize_with_stats(bc, g_opt_level, &st) != 0) {
+        fprintf(stderr, "error: bytecode optimizer failed for '%s' at -O%d\n",
+                display ? display : "?", g_opt_level);
+        return -1;
+    }
+    return 0;
+}
+
 static int load_and_run(VM *vm, const char *path) {
     char jarCache[1024];
     const char *runPath = path;
@@ -308,6 +335,7 @@ static int load_and_run(VM *vm, const char *path) {
     if (plen > 5 && strcmp(path + plen - 5, ".inim") == 0) {
         Bytecode *bc = bytecode_read_file(path);
         if (!bc) { if (g_err_json) { main_err_json("io", path, "recompile the .inim with buildc (old format)"); return 1; } fprintf(stderr, "error: cannot load bytecode '%s' (old format? recompile with buildc)\n", path); return 1; }
+        if (apply_opt_to_bytecode(bc, path) != 0) { bytecode_free(bc); free(bc); return 1; }
         vm_load_bytecode(vm, bc); vm_ir_table_note_prog(path);
         /* params AFTER the bytecode, not before.  vm_load_bytecode rebinds globals by
          * POSITION (src/vm/vm.c:1435-1440 frees globals[i].name and strdups the bytecode's
@@ -336,6 +364,7 @@ static int load_and_run(VM *vm, const char *path) {
         if (vm->globals[i].name) register_global(comp, vm->globals[i].name);
     compiler_compile(comp, prog);
     Bytecode *bc = compiler_get_main_bytecode(comp);
+    if (apply_opt_to_bytecode(bc, path) != 0) { compiler_free(comp); return 1; }
     vm_load_bytecode(vm, bc); vm_ir_table_note_prog(path);
     vm_run(vm);
     compiler_free(comp);
@@ -347,7 +376,7 @@ static int load_and_run(VM *vm, const char *path) {
 /* read a whole file into a NUL-terminated buffer (NULL on failure) */
 /* inim_load_text() -- BOM strip + GBK(cp936)->UTF-8 transcode -- used to live
    here.  It now lives in src/common/common.c, which is part of the
-   inimerse_engine object library; src/main.c is not, so keeping the only
+   inimerse_engine object library; main.c is not, so keeping the only
    definition here forced every embedder that links the engine (the xlang
    bridge libraries, for one) to compile this whole file a second time just to
    resolve that single symbol.  Declaration: src/common/common.h. */
@@ -369,6 +398,7 @@ static int load_and_run_source(VM *vm, const char *src, const char *display) {
         if (vm->globals[i].name) register_global(comp, vm->globals[i].name);
     compiler_compile(comp, prog);
     Bytecode *bc = compiler_get_main_bytecode(comp);
+    if (apply_opt_to_bytecode(bc, display) != 0) { compiler_free(comp); return 1; }
     vm_load_bytecode(vm, bc); if (display) vm_ir_table_note_prog(display);
     vm_run(vm);
     compiler_free(comp);
@@ -394,6 +424,7 @@ static void repl(VM *vm) {
             Compiler *comp = compiler_new();
             compiler_compile(comp, prog);
             Bytecode *bc = compiler_get_main_bytecode(comp);
+            if (apply_opt_to_bytecode(bc, "repl") != 0) { compiler_free(comp); continue; }
             vm->ip = 0;
             vm_load_bytecode(vm, bc);
             vm_run(vm);
@@ -656,6 +687,7 @@ static int main_aot_package(const char *input, const char *output) {
     comp->target = TARGET_AOT;
     compiler_compile(comp, prog);
     Bytecode *bc = compiler_get_main_bytecode(comp);
+    if (apply_opt_to_bytecode(bc, input) != 0) { compiler_free(comp); return 1; }
     char *self = get_self_path();
     if (!self) { fprintf(stderr, "error: cannot locate the engine executable\n"); compiler_free(comp); return 1; }
     int rc = bytecode_append_to_exe(self, bc, output);
@@ -698,6 +730,11 @@ static int main_dump_bytecode(const char *input) {
     comp->target = TARGET_HOST;
     compiler_compile(comp, prog);
     Bytecode *bc = compiler_get_main_bytecode(comp);
+    if (apply_opt_to_bytecode(bc, input) != 0) {
+        compiler_free(comp);
+        free(abs_in); free(abs_script);
+        return 1;
+    }
     char hdr[1200];
     dump_bc_section("main:", bc);
     for (int i = 0; i < bc->func_count; i++) {
@@ -730,8 +767,13 @@ static int main_compile_cmd(const char *input, const char *output,
         return 2;
     }
     int is_wasm = (strcmp(abi_target, "wasm") == 0 || strcmp(abi_target, "wasm32") == 0);
+    if (is_wasm && g_opt_level > 0) {
+        fprintf(stderr, "error: -O%d / --opt is not supported for the wasm target (the wasm path does not consume VM bytecode)\n",
+                g_opt_level);
+        return 2;
+    }
 
-    if (incremental && !is_wasm && !force) {
+    if (incremental && !is_wasm && !force && !g_opt_explicit) {
         DepEntry *deps = NULL; int ndeps = 0, dep_abi = 0;
         if (deps_read(output, &deps, &ndeps, &dep_abi) == 0 && ndeps > 0) {
             int stale = 0;
@@ -774,6 +816,7 @@ static int main_compile_cmd(const char *input, const char *output,
     comp->target = TARGET_HOST;
     compiler_compile(comp, prog);
     Bytecode *bc = compiler_get_main_bytecode(comp);
+    if (apply_opt_to_bytecode(bc, input) != 0) { compiler_free(comp); return 1; }
     int rc = bytecode_write_file(output, bc);
     if (rc != 0) { fprintf(stderr, "error: write '%s' failed\n", output); compiler_free(comp); return 1; }
 
@@ -837,6 +880,10 @@ int main(int argc, char **argv) {
 
     if (argc >= 2 && (strcmp(argv[1], "--version") == 0 || strcmp(argv[1], "-V") == 0)) {
         printf("inimerse %s\n", INFIVERSE_VERSION);
+        return 0;
+    }
+    if (argc >= 2 && (strcmp(argv[1], "--help") == 0 || strcmp(argv[1], "-h") == 0)) {
+        usage(argv[0]);
         return 0;
     }
 
@@ -1025,7 +1072,7 @@ unsigned long timeout_ms = 0;
     for (;;) {
         int base = (argc >= 2 && (strcmp(argv[1], "buildc") == 0 || strcmp(argv[1], "compile") == 0 ||
                                   strcmp(argv[1], "run") == 0 || strcmp(argv[1], "profile") == 0 ||
-                                  strcmp(argv[1], "symbols") == 0)) ? 2 : 1;
+                                  strcmp(argv[1], "symbols") == 0 || strcmp(argv[1], "bytecode") == 0)) ? 2 : 1;
         if (base >= argc) break;
         const char *o = argv[base];
         const char *v = (base + 1 < argc) ? argv[base + 1] : NULL;
@@ -1038,6 +1085,23 @@ unsigned long timeout_ms = 0;
         else if (strcmp(o, "--incremental") == 0) { incremental_mode = 1; delta = 1; }
         else if (strcmp(o, "--reproducible") == 0) { reproducible_mode = 1; delta = 1; }
         else if (strcmp(o, "--debug-info") == 0) { debug_info_mode = 1; delta = 1; }
+        else if (strcmp(o, "-O0") == 0) { g_opt_level = 0; g_opt_explicit = 1; delta = 1; }
+        else if (strcmp(o, "-O1") == 0) { g_opt_level = 1; g_opt_explicit = 1; delta = 1; }
+        else if (strcmp(o, "-O2") == 0) { g_opt_level = 2; g_opt_explicit = 1; delta = 1; }
+        else if (strcmp(o, "--opt") == 0 || strncmp(o, "--opt=", 6) == 0) {
+            const char *lv = (strcmp(o, "--opt") == 0) ? v : o + 6;
+            int lvl = 0;
+            if (!main_opt_level_from_name(lv, &lvl)) {
+                fprintf(stderr, "error: --opt expects 0, 1 or 2 (got '%s')\n", lv ? lv : "");
+                return 2;
+            }
+            g_opt_level = lvl; g_opt_explicit = 1;
+            delta = (strcmp(o, "--opt") == 0) ? 2 : 1;
+        }
+        else if (strncmp(o, "-O", 2) == 0 || strncmp(o, "--opt", 5) == 0) {
+            fprintf(stderr, "error: unknown optimization level '%s' (use -O0, -O1, -O2 or --opt=0|1|2)\n", o);
+            return 2;
+        }
         else if (strcmp(o, "--force") == 0 || strcmp(o, "-f") == 0) { force_build = 1; delta = 1; } else if (strcmp(o, "--show-markers") == 0) { markers_enable(); delta = 1; } else if (v && strcmp(o, "--lang") == 0) { int lrc = markers_set_lang(v); if (lrc) { fprintf(stderr, "markers: --lang expects en|zh\n"); return lrc; } delta = 2; } else if (strcmp(o, "--lang") == 0) { fprintf(stderr, "markers: --lang expects en|zh\n"); return 2; }
         else break;
         for (int i = base; i < argc - delta; i++) argv[i] = argv[i + delta];

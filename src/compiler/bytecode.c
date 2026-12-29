@@ -36,7 +36,7 @@ void bytecode_init(Bytecode *bc) {
     bc->global_names = NULL;
     bc->global_name_count = 0;
     bc->capture_names = NULL;
-    bc->capture_count = 0;
+    bc->capture_count = 0; bc->labels = NULL; bc->label_count = 0;
     for (int i = 0; i < 32; i++) {
         bc->threads[i] = NULL;
         bc->thread_argc[i] = 0;

@@ -27,6 +27,7 @@
   - compile 子命令已有 `--incremental`、`--force`、`--symbols`、`--reproducible`、`--debug-info`；
   - 另有 `--desugar`、`--run-desugar`、`--lint`、`--no-mods`、`--params`、`--time-limit`。
   - 结论：现有 `--abi-target` 是 ABI/后端选择器，**不能**把它当成“Windows/Linux 产物平台”选项，也不应新增与它重叠的同义选项。
+- **编译选项现状（本轮）**：诊断语言 `--lang en|zh`、注释标记输出 `--show-markers`（默认关闭）、产物/后端平台 `--abi-target` 已存在；优化级别 `-O0|-O1|-O2`/`--opt=0|1|2`（默认 `0`）已落地为 VM 字节码的局部优化，仅宿主/解释器字节码路径生效，`--abi-target wasm|wasm32` 在级别大于 0 时明确报错拒绝。它不是原生优化后端，也不改变语言语义；行为与证据见 `docs/API.md` §10.3 与 CTest `compile_opt_regression`。
 
 ### 2.1 标记/标签盘点（按当前实现口径）
 
