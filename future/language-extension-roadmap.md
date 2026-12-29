@@ -26,6 +26,31 @@
   - 另有 `--desugar`、`--run-desugar`、`--lint`、`--no-mods`、`--params`、`--time-limit`。
   - 结论：现有 `--abi-target` 是 ABI/后端选择器，**不能**把它当成“Windows/Linux 产物平台”选项，也不应新增与它重叠的同义选项。
 
+### 2.1 标记/标签盘点（按当前实现口径）
+
+下表只区分“已实现的关键字机制”和“设计/路线图条目”；**`@` 前缀目前不是词法入口**（`@` 会落到未知 token，`at` 是关键字 `TOK_AT`），只有外层 `--desugar` 的 `say@target` 与外部 `tools/eidos_desugar.py` 能在源码文本里“看到 `@`”。
+
+| 类别 | 名称 | 当前状态 |
+| --- | --- | --- |
+| 关键字式常量/修饰 | `const`、`final` | 已实现解析/编译（关键字，不是 `@`）；约束覆盖不完整，不能视为静态类型标签 |
+| 元数据标签 | `record`/`with` 标签（`store`/`scope`/`merge` 等） | 已实现为解释器元数据；只认部分字符串键值，其他键静默忽略；AOT 路径不保留 record store |
+| 运行期标签 | `tag NAME item...`、`tagged`/`tag_count` | 已实现；进程级静态注册表，与类型系统和 `record` 标签是两回事 |
+| 类型声明 | `type NAME = <集合>` | 部分实现：运行期全局 + 编译期集合登记，不是通用静态类型系统 |
+| 语句标签/跳转 | `Label: {}`、`Label: <语句>`、`to Label` | 已实现；只是控制流标签。`Label: x = 1` 会被解析为声明，块需花括号 |
+| 线程修饰 | `endless`/`daemon`/`restart`/`single` | 前三个已实现；`single` 目前只是抑制重复启动 stderr 的存根。线程**命名标签**（U307/U308）仅有需求记录，无实现 |
+| 注释类标记 | `@to do`、`@to improve`、`@author`、`@version`、`@profile` | 零实现、零词法/语法入口；注释目前被跳过，不进入 AST 或文档元数据 |
+| 编译控制标记 | `@inline`、`@noinline`、`@expand` | 零实现；仅有 `@hot`、`@unsafe`、`@asm`、`@mixin`、`@unfold`、`@reflect`、`@runtime_check` 等分散的路由图/设计提案 |
+| 类型/形状标签 | `@bits(n)`、`@bytes(n)`、`@frozen`、`@owned` | 仅 v0.6 设计；`@bits` 标签位置在文档内自相矛盾，尚未裁定 |
+| 高级设计标记 | `@mixin`、`@unfold`、`@unsafe`、`@asm`/`@asm.phys`、`@reflect`、`@runtime_check`、`@hot`、`@goal` | 设计/路线图条目，`src/` 零实现；宏系统在 v0.6 明确延期 |
+| 未来契约标记 | `@use`、`@ban`、`@allow`、`@requires`、`@ensures`、`@cost`、`@evidence`、`@api`、`@secret` | 仅 future 文档/契约愿景，无词法入口、无实现；`secret` 当前只是 GUI 动词关键字 |
+
+据此的整理建议（待裁定，不作为当前语法）：
+
+- 先保留已实现的 `const`/`final`/`tag`/`record`/`with`/`type` 等关键字，避免在未迁移前制造第二套写法；把真正的注解收口为带注册表的 `@` 标记。
+- 清理候选中优先处理：`single` 的空存根、不可达的后置 `with` 写法、文档互相矛盾的位置/拼写；是否删除需另行批准。
+- 标签（`Label:`/`to`）与 `tag` 是两个同名不同义的设施，roadmap 中必须分开命名和测试，不能统称为“标签”。
+- `@use`/`@ban`/`@allow` 的语义（尤其 `@use` 是“声明后未使用”还是“使用未声明”）仍是未决需求，不能作为已定语法发布；与权限/资源声明结合前应保持设计态。
+
 ## 3. 编译器流水线落点
 
 建议的语义顺序（不是当前已实现的承诺）：
