@@ -38,7 +38,7 @@ func to_str(v, depth) {
     if v == nil { return "nil" }
     tp = v.type
     if tp == "string" { return v }
-    if tp == "int" or tp == "float" { if tp == "float" and v == 0 { return "0" } return str(v) }
+    if tp == "int" { return str(v) } if tp == "float" { return fmt_float6(v) }
     if tp == "bool" {
         if v { return "true" }
         return "false"

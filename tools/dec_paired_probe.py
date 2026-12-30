@@ -1250,13 +1250,18 @@ ROUTE_EXPECTED = [
     "NZ|-0",
 ]
 
-# Minimal registered regression for the selfhost evaluator's float unary minus.
+# Minimal registered regression for the selfhost evaluator's float unary minus
+# and for the to_str/say float formatting that must match C's vts_double.
 NEGZERO_PROGRAM = r"""
 say "NZ|" + str(-0.0)
 say -0.0
 say "S0|" + str(0.0)
+say "F1|"
+say 1.23456789
+say "F2|"
+say 1.5
 """
-NEGZERO_EXPECTED = ["NZ|-0", "0", "S0|0"]
+NEGZERO_EXPECTED = ["NZ|-0", "0", "S0|0", "F1|", "1.234568", "F2|", "1.5"]
 
 # C-only public str/list coverage for values the selfhost target route cannot
 # construct (set/range literals and functions).  Not a paired route: only the C
