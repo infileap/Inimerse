@@ -334,6 +334,25 @@ WALK_CASES = [
     ("OP_MOD",         "say 1\nsay 7 % 0.0\n",      "1"),
     ("OP_MOD",         "say 1\nsay 7 % 0.5\n",      "1"),
     ("OP_MOD",         "say 1\nsay 7 % (0.0 / 0.0)\n", "1"),
+    # OP_MIN/OP_MAX reduce a set in the VM; this path cannot build a set, so
+    # every reachable operand is a non-set and the VM result is nil.  The
+    # rows drive int/float/bool/nil operands and the nil-coalescing form.  A
+    # string destination and a bool-result destination are refused because
+    # this path does not relabel those registers to nil; both refusals name
+    # the opcode that produced the previous label.
+    ("OP_MIN",         "say min(42)\n",             "nil"),
+    ("OP_MIN",         "say min(1.5)\n",            "nil"),
+    ("OP_MIN",         "say min(true)\n",           "nil"),
+    ("OP_MIN",         "say min(nil)\n",            "nil"),
+    ("OP_MIN",         "say min(42) ?? 9\n",        "9"),
+    ("OP_MIN",         'say min("abc")\n',
+                       ("refused", "cannot relabel a string register")),
+    ("OP_MIN",         "say min(1 < 2)\n",
+                       ("refused", "cannot relabel a bool register")),
+    ("OP_MAX",         "say max(7)\n",              "nil"),
+    ("OP_MAX",         "say max(2.5)\n",            "nil"),
+    ("OP_MAX",         "say max(false)\n",          "nil"),
+    ("OP_MAX",         "say max(nil)\n",            "nil"),
     # OP_LOAD_GLOBAL with index -1 is how the VM's nil reaches an IR program;
     # index -1 is also what an unresolved name loads.  Both spellings must
     # print through the host's nil printer rather than becoming an integer 0

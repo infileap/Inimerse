@@ -156,6 +156,16 @@ func parse_unary(p) {
         e = parse_unary(p)
         return {"t": "un", "op": "!", "e": e}
     }
+    # `min`/`max` are keywords in the C lexer (src/lexer/lexer.c:47) but the
+    # selfhost lexer emits them as identifiers.  Recognize the unary form
+    # here, matching the C parser, before parse_postfix would turn `min(x)`
+    # into a call to an unknown builtin.
+    if t["k"] == "id" and (t["v"] == "min" or t["v"] == "max") {
+        op = t["v"]
+        adv(p)
+        e = parse_unary(p)
+        return {"t": "un", "op": op, "e": e}
+    }
     return parse_postfix(p)
 }
 

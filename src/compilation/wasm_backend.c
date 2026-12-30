@@ -2185,6 +2185,7 @@ static int mir_op_writes_result(int op) {
     case OP_LT: case OP_GT: case OP_LE: case OP_GE:
     case OP_AND: case OP_OR: case OP_ADD: case OP_SUB: case OP_MUL:
     case OP_DIV: case OP_MOD: case OP_CONCAT:
+    case OP_MIN: case OP_MAX:
     case OP_LOAD_GLOBAL: case OP_IS_NIL: case OP_INDEX_GET:
         return 1;
     default:
@@ -2576,6 +2577,38 @@ static int mir_emit_one(MirCtx *c, const IrInsn *in) {
         bput(c->w, W_LOCAL_GET); bleb_u(c->w, (unsigned long)c->slot[src]);
         bput(c->w, W_LOCAL_SET); bleb_u(c->w, (unsigned long)c->global_slot[gi]);
         c->global_stored[gi] = 1;
+        return 0;
+    }
+    case OP_MIN:
+    case OP_MAX: {
+        /* The VM's min/max reduces a set, and a set cannot be built on this
+           path.  Every reachable operand is therefore a non-set and the VM
+           result is nil; the value is emitted as a static nil.  A float
+           destination needs a fresh i64 local, as with OP_NOT/OP_IS_NIL.
+           Other destinations are checked by claim_slot. */
+        int dst = in->dst;
+        int src = r2;
+        int dst_slot;
+        if (src < 0 || src >= MIR_MAX_REGS || c->slot[src] < 0) return 1;
+        if (dst < 0 || dst >= MIR_MAX_REGS || c->slot[dst] < 0) return 1;
+        if (c->kind[dst] == MIR_K_FLOAT) {
+            g_kind_writes++;
+            if (c->next_extra >= c->int_total) {
+                snprintf(g_err, sizeof(g_err),
+                         "wasm mir: %s needs a new nil local for register %d "
+                         "but none was reserved", vm_opcode_name(op), dst);
+                return 3;
+            }
+            dst_slot = c->next_extra++;
+            c->slot[dst] = dst_slot;
+        } else {
+            if (claim_slot(c, dst, MIR_K_NIL, op)) return 3;
+            dst_slot = c->slot[dst];
+        }
+        mir_push_i64(c, 0);
+        bput(c->w, W_LOCAL_SET); bleb_u(c->w, (unsigned long)dst_slot);
+        c->kind[dst] = MIR_K_NIL;
+        c->kind_op[dst] = op;
         return 0;
     }
     case OP_IS_NIL: {
@@ -3486,7 +3519,7 @@ static int mir_emit_one(MirCtx *c, const IrInsn *in) {
    reads it from here instead of restating the list in its own file: two copies
    of "what can this lowering emit" is the defect this batch is about. */
 static const char *kMirCases =
-    "OP_LOADK_INT,OP_LOADK_BOOL,OP_LOADK_FLOAT,OP_LOADK_I64,OP_LOADK_STRING,OP_MOV,OP_NEG,OP_NOT,OP_EQ,OP_NEQ,OP_EQK,OP_NEQK,OP_LT,OP_GT,OP_LE,OP_GE,OP_AND,OP_OR,OP_ADD,OP_SUB,OP_MUL,OP_DIV,OP_MOD,OP_LOAD_GLOBAL,OP_STORE_GLOBAL,OP_IS_NIL,OP_JUMP,OP_JUMP_IF_FALSE,OP_JUMP_IF_TRUE,OP_SAY,OP_CONCAT,OP_INDEX_GET,OP_STOP,OP_RETURN,OP_HALT";
+    "OP_LOADK_INT,OP_LOADK_BOOL,OP_LOADK_FLOAT,OP_LOADK_I64,OP_LOADK_STRING,OP_MOV,OP_NEG,OP_NOT,OP_EQ,OP_NEQ,OP_EQK,OP_NEQK,OP_LT,OP_GT,OP_LE,OP_GE,OP_AND,OP_OR,OP_ADD,OP_SUB,OP_MUL,OP_DIV,OP_MOD,OP_LOAD_GLOBAL,OP_STORE_GLOBAL,OP_IS_NIL,OP_JUMP,OP_JUMP_IF_FALSE,OP_JUMP_IF_TRUE,OP_SAY,OP_CONCAT,OP_INDEX_GET,OP_STOP,OP_RETURN,OP_MIN,OP_MAX,OP_HALT";
 
 const char *wasm_mir_cases(void) { return kMirCases; }
 
@@ -3688,6 +3721,8 @@ int wasm_compile_mir(const IrModule *m, const char *output_path) {
             case OP_LT: case OP_GT: case OP_LE: case OP_GE:
             case OP_AND: case OP_OR: case OP_IS_NIL:
                                  c.kind[d] = MIR_K_BOOL;  break;
+            case OP_MIN: case OP_MAX:
+                                 c.kind[d] = MIR_K_NIL;   break;
             case OP_MOV: {
                 int s = (int)ir_insn_r2(in);
                 c.kind[d] = (s >= 0 && s < MIR_MAX_REGS) ? c.kind[s]
@@ -3771,13 +3806,15 @@ int wasm_compile_mir(const IrModule *m, const char *output_path) {
                      scan_bool[s]);
                 int writes_int = (in->op == OP_MOD) ||
                     (in->op == OP_LOAD_GLOBAL && s != -1);
-                int writes_nil = (in->op == OP_LOAD_GLOBAL && s == -1);
+                int minmax_nil = (in->op == OP_MIN || in->op == OP_MAX);
+                int writes_nil = (in->op == OP_LOAD_GLOBAL && s == -1) ||
+                                 minmax_nil;
                 int writes_string = (in->op == OP_LOADK_STRING) ||
                     (in->op == OP_CONCAT) ||
                     (in->op == OP_INDEX_GET) ||
                     (in->op == OP_MOV && s >= 0 && s < MIR_MAX_REGS &&
                      scan_string[s]);
-                if ((writes_bool || writes_int || writes_string) &&
+                if ((writes_bool || writes_int || writes_string || minmax_nil) &&
                     d >= 0 && d < MIR_MAX_REGS &&
                     assigned[d] && c.kind[d] == MIR_K_FLOAT && !boolized[d]) {
                     extra_int++;

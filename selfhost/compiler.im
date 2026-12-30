@@ -60,6 +60,8 @@ OP_YIELD = 63
 OP_IN = 53
 OP_NEW_SET = 51
 OP_SET_INTERVAL = 52
+OP_MIN = 54
+OP_MAX = 55
 # ---------- 编译状态 ----------
 g_globals = {}
 g_funcs = []
@@ -346,6 +348,10 @@ func compile_expr(ctx, e) {
         r = alloc_reg(ctx)
         if e["op"] == "!" {
             emit(ctx, OP_NOT, r, v, 0)
+        } elif e["op"] == "min" {
+            emit(ctx, OP_MIN, r, v, 0)
+        } elif e["op"] == "max" {
+            emit(ctx, OP_MAX, r, v, 0)
         } else {
             emit(ctx, OP_NEG, r, v, 0)
         }

@@ -137,6 +137,7 @@ PROBES = [
     ("case-list-structured", 'xs = [1, 2, 3]\ncase xs {\n    [a, b]: { say "MARK=bad-len" }\n    [x, y, 3]: { say "MARK=list=" + str(x + y) }\n    else: { say "MARK=other1" }\n}\ncase xs {\n    [a, 2, 9]: { say "MARK=bad-lit" }\n    [a, 2, b]: { say "MARK=lit=" + str(a + b) }\n    else: { say "MARK=lit-fallback" }\n}\ncase xs {\n    [p, q]: { say "MARK=bad-len2" }\n    [p, 9, q]: { say "MARK=bad-lit2" }\n    else: { say "MARK=fallback" }\n}\npair = [[4, 5], 6]\ncase pair {\n    [[a, b], c]: { say "MARK=nlist=" + str(a + b + c) }\n    else: { say "MARK=bad-nlist" }\n}\nmixed = [{"a": [7, 8]}]\ncase mixed {\n    [{"a": [p, q]}]: { say "MARK=nested=" + str(p + q) }\n    else: { say "MARK=bad-nested" }\n}\n', None),
     ("concat-all-string", 'say "MARK=" + "a\\\\n" + "b" + "c"\n', None),
     ("global-int-roundtrip", 'int x = 7\nx = 9\nsay "MARK=" + str(x)\n', None),
+    ("minmax-scalar", 'say "MARK=" + str(min(42)) + "," + str(max(1.5)) + "," + str(min(true)) + "," + str(max("x"))\n', None),
 ]
 
 LIBX = 'func libx_value() {\n    return 41\n}\n'
@@ -164,6 +165,7 @@ EXPECTED_OUTPUT = {
     "concat-all-string": "MARK=a\\nbc",
     "string-index-get": "MARK=b",
     "global-int-roundtrip": "MARK=9",
+    "minmax-scalar": "MARK=nil,nil,nil,nil",
 }
 
 EXPECT_FAIL = {
