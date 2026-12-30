@@ -2096,7 +2096,7 @@ int wasm_compile_program(Program *prog, const char *output_path) {
    ======================================================================== */
 
 enum { MIR_K_INT = 0, MIR_K_FLOAT = 1, MIR_K_BOOL = 2, MIR_K_NIL = 3,
-       MIR_K_STRING = 4 };
+       MIR_K_STRING = 4, MIR_K_ARRAY = 5, MIR_K_DICT = 6 };
 
 #define MIR_MAX_REGS 120
 #define MIR_MAX_GLOBALS 64
@@ -2129,6 +2129,7 @@ typedef struct {
     int              global_stored[MIR_MAX_GLOBALS];  /* set by the first store */
     int              n_globals;
     int              global_base;
+    unsigned long    array_off, dict_off;
 } MirCtx;
 
 static void mir_push_i64(MirCtx *c, long long v) { bput(c->w, W_I64_CONST); bleb_s(c->w, v); }
@@ -2187,6 +2188,7 @@ static int mir_op_writes_result(int op) {
     case OP_DIV: case OP_MOD: case OP_CONCAT:
     case OP_MIN: case OP_MAX:
     case OP_LOAD_GLOBAL: case OP_IS_NIL: case OP_INDEX_GET:
+    case OP_NEW_ARRAY: case OP_NEW_DICT:
         return 1;
     default:
         return 0;
@@ -2229,14 +2231,18 @@ static const char *mir_kind_name(int kind) {
     return kind == MIR_K_FLOAT ? "float" :
            kind == MIR_K_BOOL ? "bool" :
            kind == MIR_K_NIL ? "nil" :
-           kind == MIR_K_STRING ? "string" : "integer";
+           kind == MIR_K_STRING ? "string" :
+           kind == MIR_K_ARRAY ? "array" :
+           kind == MIR_K_DICT ? "dict" : "integer";
 }
 
 static const char *mir_kind_article(int kind) {
     return kind == MIR_K_FLOAT ? "a float" :
            kind == MIR_K_BOOL ? "a bool" :
            kind == MIR_K_NIL ? "a nil" :
-           kind == MIR_K_STRING ? "a string" : "an integer";
+           kind == MIR_K_STRING ? "a string" :
+           kind == MIR_K_ARRAY ? "an array" :
+           kind == MIR_K_DICT ? "a dict" : "an integer";
 }
 
 static int mir_string_offset(const IrModule *m, int idx, unsigned long *off) {
@@ -2359,6 +2365,17 @@ static int claim_slot(MirCtx *c, int dst, int kind, int op) {
                  mir_kind_article(kind));
         return 3;
     }
+    if ((c->kind[dst] == MIR_K_ARRAY || c->kind[dst] == MIR_K_DICT) &&
+        kind != c->kind[dst]) {
+        snprintf(g_err, sizeof(g_err),
+                 "wasm mir: register %d was made %s by %s, and %s "
+                 "writes %s into it; this path cannot relabel a container "
+                 "register for a later instruction",
+                 dst, mir_kind_name(c->kind[dst]),
+                 vm_opcode_name(c->kind_op[dst]), vm_opcode_name(op),
+                 mir_kind_article(kind));
+        return 3;
+    }
     return 0;
 }
 
@@ -2370,7 +2387,7 @@ static int mir_emit_one(MirCtx *c, const IrInsn *in) {
     int r3 = (int)ir_insn_r3(in);
     int s1, s2;
     if (mir_op_reads_numeric(op)) {
-        int nilreg = -1, strreg = -1;
+        int nilreg = -1, strreg = -1, bagreg = -1, bagkind = MIR_K_INT;
         if (r2 >= 0 && r2 < MIR_MAX_REGS && c->slot[r2] >= 0 &&
             c->kind[r2] == MIR_K_NIL)
             nilreg = r2;
@@ -2395,6 +2412,24 @@ static int mir_emit_one(MirCtx *c, const IrInsn *in) {
                      "wasm mir: %s reads string register %d; this path has no "
                      "string value for numeric or comparison operands",
                      vm_opcode_name(op), strreg);
+            return 3;
+        }
+        if (r2 >= 0 && r2 < MIR_MAX_REGS && c->slot[r2] >= 0 &&
+            (c->kind[r2] == MIR_K_ARRAY || c->kind[r2] == MIR_K_DICT)) {
+            bagreg = r2;
+            bagkind = c->kind[r2];
+        } else if (op != OP_NEG && r3 >= 0 && r3 < MIR_MAX_REGS &&
+                   c->slot[r3] >= 0 &&
+                   (c->kind[r3] == MIR_K_ARRAY || c->kind[r3] == MIR_K_DICT)) {
+            bagreg = r3;
+            bagkind = c->kind[r3];
+        }
+        if (bagreg >= 0) {
+            snprintf(g_err, sizeof(g_err),
+                     "wasm mir: %s reads %s register %d; this path has no "
+                     "%s value for numeric or comparison operands",
+                     vm_opcode_name(op), mir_kind_name(bagkind), bagreg,
+                     mir_kind_name(bagkind));
             return 3;
         }
     }
@@ -2491,7 +2526,10 @@ static int mir_emit_one(MirCtx *c, const IrInsn *in) {
                 c->kind_op[in->dst] = OP_MOV;
             } else if (src_kind == MIR_K_NIL || c->kind[in->dst] == MIR_K_NIL ||
                        src_kind == MIR_K_STRING ||
-                       c->kind[in->dst] == MIR_K_STRING) {
+                       c->kind[in->dst] == MIR_K_STRING ||
+                       src_kind == MIR_K_ARRAY || src_kind == MIR_K_DICT ||
+                       c->kind[in->dst] == MIR_K_ARRAY ||
+                       c->kind[in->dst] == MIR_K_DICT) {
                 c->kind[in->dst] = src_kind;
             }
         }
@@ -2577,6 +2615,35 @@ static int mir_emit_one(MirCtx *c, const IrInsn *in) {
         bput(c->w, W_LOCAL_GET); bleb_u(c->w, (unsigned long)c->slot[src]);
         bput(c->w, W_LOCAL_SET); bleb_u(c->w, (unsigned long)c->global_slot[gi]);
         c->global_stored[gi] = 1;
+        return 0;
+    }
+    case OP_NEW_ARRAY:
+    case OP_NEW_DICT: {
+        /* Empty containers are the only statically representable form here:
+           both pack into the same (length, offset) i64 shape as a string, and
+           the VM's printers for an empty array/dict are the two bytes [] and
+           {}.  A non-empty literal needs OP_PUSH_REG to have filled the VM
+           stack first, which this path does not lower. */
+        int dst = in->dst;
+        int kind = op == OP_NEW_ARRAY ? MIR_K_ARRAY : MIR_K_DICT;
+        unsigned long off;
+        long long packed;
+        if (r3 != 0) {
+            snprintf(g_err, sizeof(g_err),
+                     "wasm mir: %s with %d element%s is refused: this path "
+                     "only lowers an empty container literal",
+                     vm_opcode_name(op), r3, r3 == 1 ? "" : "s");
+            return 3;
+        }
+        if (dst < 0 || dst >= MIR_MAX_REGS || c->slot[dst] < 0) return 1;
+        if (claim_slot(c, dst, kind, op)) return 3;
+        off = kind == MIR_K_ARRAY ? c->array_off : c->dict_off;
+        packed = (long long)(((unsigned long long)2U << 32) |
+                             (unsigned int)off);
+        mir_push_i64(c, packed);
+        bput(c->w, W_LOCAL_SET); bleb_u(c->w, (unsigned long)c->slot[dst]);
+        c->kind[dst] = kind;
+        c->kind_op[dst] = op;
         return 0;
     }
     case OP_MIN:
@@ -3413,7 +3480,9 @@ static int mir_emit_one(MirCtx *c, const IrInsn *in) {
            im_print_int and not "the first local function".  The four printers
            are declared in this order, and the mapping is spelled out here
            instead of inferred from a counter. */
-        if (c->kind[reg] == MIR_K_STRING) {
+        if (c->kind[reg] == MIR_K_STRING ||
+            c->kind[reg] == MIR_K_ARRAY ||
+            c->kind[reg] == MIR_K_DICT) {
             /* A string value is packed into one i64: the low 32 bits are its
                offset in the module's data segment and the high 32 bits are its
                length without the NUL terminator that the pool stores. */
@@ -3519,7 +3588,7 @@ static int mir_emit_one(MirCtx *c, const IrInsn *in) {
    reads it from here instead of restating the list in its own file: two copies
    of "what can this lowering emit" is the defect this batch is about. */
 static const char *kMirCases =
-    "OP_LOADK_INT,OP_LOADK_BOOL,OP_LOADK_FLOAT,OP_LOADK_I64,OP_LOADK_STRING,OP_MOV,OP_NEG,OP_NOT,OP_EQ,OP_NEQ,OP_EQK,OP_NEQK,OP_LT,OP_GT,OP_LE,OP_GE,OP_AND,OP_OR,OP_ADD,OP_SUB,OP_MUL,OP_DIV,OP_MOD,OP_LOAD_GLOBAL,OP_STORE_GLOBAL,OP_IS_NIL,OP_JUMP,OP_JUMP_IF_FALSE,OP_JUMP_IF_TRUE,OP_SAY,OP_CONCAT,OP_INDEX_GET,OP_STOP,OP_RETURN,OP_MIN,OP_MAX,OP_HALT";
+    "OP_LOADK_INT,OP_LOADK_BOOL,OP_LOADK_FLOAT,OP_LOADK_I64,OP_LOADK_STRING,OP_MOV,OP_NEG,OP_NOT,OP_EQ,OP_NEQ,OP_EQK,OP_NEQK,OP_LT,OP_GT,OP_LE,OP_GE,OP_AND,OP_OR,OP_ADD,OP_SUB,OP_MUL,OP_DIV,OP_MOD,OP_LOAD_GLOBAL,OP_STORE_GLOBAL,OP_IS_NIL,OP_JUMP,OP_JUMP_IF_FALSE,OP_JUMP_IF_TRUE,OP_SAY,OP_CONCAT,OP_INDEX_GET,OP_STOP,OP_RETURN,OP_MIN,OP_MAX,OP_NEW_ARRAY,OP_NEW_DICT,OP_HALT";
 
 const char *wasm_mir_cases(void) { return kMirCases; }
 
@@ -3544,6 +3613,8 @@ int wasm_compile_mir(const IrModule *m, const char *output_path) {
     Buf s = {0};
     int nfuncs;
     unsigned long str_total = 0, mem_pages = 1;
+    int need_container_data = 0;
+    unsigned long array_off = 0, dict_off = 3;
     FILE *f;
 
     g_err[0] = 0;
@@ -3579,6 +3650,33 @@ int wasm_compile_mir(const IrModule *m, const char *output_path) {
             return -1;
         }
     }
+    for (int fi = 0; fi < m->nfuncs; fi++) {
+        const IrFunc *fn = &m->funcs[fi];
+        for (int i = 0; i < fn->ninsns; i++) {
+            int op = fn->insns[i].op;
+            if (op == OP_NEW_ARRAY || op == OP_NEW_DICT) {
+                need_container_data = 1;
+                break;
+            }
+        }
+    }
+    array_off = str_total;
+    dict_off = str_total + 3;
+    if (need_container_data) {
+        if (str_total > 0xFFFFFFFFUL - 6UL) {
+            snprintf(g_err, sizeof(g_err),
+                     "wasm mir: container literals exceed the 4 GiB data limit");
+            return -1;
+        }
+        str_total += 6;
+        mem_pages = (str_total + 65535UL) / 65536UL;
+        if (mem_pages == 0) mem_pages = 1;
+        if (mem_pages > 65536UL) {
+            snprintf(g_err, sizeof(g_err),
+                     "wasm mir: string data needs too many pages");
+            return -1;
+        }
+    }
     nfuncs = m->nfuncs;
     if (nfuncs > 256) {
         snprintf(g_err, sizeof(g_err), "wasm mir: too many functions (max 256)");
@@ -3600,6 +3698,8 @@ int wasm_compile_mir(const IrModule *m, const char *output_path) {
 
         memset(&c, 0, sizeof(c));
         c.m = m; c.fn = fn; c.w = &code;
+        c.array_off = array_off;
+        c.dict_off = dict_off;
         for (int i = 0; i < MIR_MAX_REGS; i++) { c.slot[i] = -1; c.kind[i] = MIR_K_INT; }
 
         /* Collect and validate forward jump targets before Pass A touches the
@@ -3723,6 +3823,8 @@ int wasm_compile_mir(const IrModule *m, const char *output_path) {
                                  c.kind[d] = MIR_K_BOOL;  break;
             case OP_MIN: case OP_MAX:
                                  c.kind[d] = MIR_K_NIL;   break;
+            case OP_NEW_ARRAY:   c.kind[d] = MIR_K_ARRAY; break;
+            case OP_NEW_DICT:    c.kind[d] = MIR_K_DICT;  break;
             case OP_MOV: {
                 int s = (int)ir_insn_r2(in);
                 c.kind[d] = (s >= 0 && s < MIR_MAX_REGS) ? c.kind[s]
@@ -4021,6 +4123,10 @@ int wasm_compile_mir(const IrModule *m, const char *output_path) {
         bleb_u(&d, str_total);
         for (int i = 0; i < m->nkstr; i++)
             mir_put_string(&d, m->kstr[i].start, m->kstr[i].length);
+        if (need_container_data) {
+            mir_put_string(&d, "[]", 3);
+            mir_put_string(&d, "{}", 3);
+        }
         bput(&mod, 11);
         bleb_u(&mod, (unsigned long)d.n);
         for (size_t i = 0; i < d.n; i++) bput(&mod, d.b[i]);

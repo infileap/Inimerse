@@ -415,6 +415,16 @@ WALK_CASES = [
     ("OP_JUMP_IF_TRUE",  "case 34 {\n  34: say 1\n  _: say 2\n}\n", "1"),
     ("OP_JUMP_IF_TRUE",  "case 34 {\n  35: say 1\n  _: say 2\n}\n", "2"),
     ("OP_SAY",         "say 1\n",                   "1"),
+    # OP_NEW_ARRAY/OP_NEW_DICT lower only the empty literal: the VM's printer
+    # renders those as [] and {}, so the empty container shares the packed
+    # string representation.  Equality on two containers is refused by the
+    # numeric guard instead of comparing their handles as packed bytes.
+    ("OP_NEW_ARRAY",   "say []\n",                   "[]"),
+    ("OP_NEW_ARRAY",   "say [] == []\n",
+                       ("refused", "reads array register")),
+    ("OP_NEW_DICT",    "say {}\n",                   "{}"),
+    ("OP_NEW_DICT",    "say {} == {}\n",
+                       ("refused", "reads dict register")),
     # OP_CONCAT in its all-string form allocates a result buffer after the
     # static data and copies each packed operand.  The double backslash keeps
     # the compiler's all-literal fold from replacing the chain with one
