@@ -4,7 +4,9 @@
 Covers: default level 0, option spellings/orders, invalid flags, wasm-target
 rejection, semantics across functions/threads/try/labels, optimized compiled
 artifacts, --debug-info sidecars, --aot packaging, idempotent re-optimization,
-and measurable instruction changes (dump counts and constant-branch pairs).
+measurable instruction changes (dump counts and constant-branch pairs), and
+integer-literal constant folding of arithmetic/comparison/unary ops at -O1/-O2
+with overflow, float/bool coercion and try/catch semantics preserved.
 """
 import os
 import re
@@ -92,7 +94,75 @@ jumper a=2
 done
 """
 
-INSN = re.compile(r"^-?\d+,\d+,\d+,\d+$")
+FOLD_SOURCE = '''say 1 + 2
+say 7 * 6
+say 10 - 3
+say 3 < 4
+say 1 == 2
+say !0
+say -7
+if 2 * 3 == 6 { say "fold-true" } else { say "fold-bad" }
+if 1 + 2 == 4 { say "fold-bad2" } else { say "fold-false" }
+say 1 + 2.5
+say true + 1
+try { say 9223372036854775807 + 1 } catch (e) { say "overflow:" + str(e) }
+say "fold-done"
+'''
+
+FOLD_EXPECTED = """3
+42
+7
+true
+false
+true
+-7
+fold-true
+fold-false
+3.5
+2
+overflow:numeric_overflow
+fold-done
+"""
+
+# Numeric opcode fields (src/compiler/bytecode.h): every field of a dumped
+# instruction can be negative (e.g. LOADK_INT r, -7 or LOADK_I64 high half).
+INSN = re.compile(r"^-?\d+,-?\d+,-?\d+,-?\d+$")
+
+OP_LOADK_INT = 1
+OP_LOADK_I64 = 67
+OP_ADD, OP_SUB, OP_MUL = 5, 6, 7
+OP_NEG = 9
+OP_EQ, OP_NEQ, OP_LT, OP_GT, OP_LE, OP_GE = 10, 11, 12, 13, 14, 15
+OP_AND, OP_OR = 16, 17
+OP_NOT = 18
+INT_LITERALS = (OP_LOADK_INT, OP_LOADK_I64)
+FOLDABLE_BINARY = {OP_ADD, OP_SUB, OP_MUL, OP_EQ, OP_NEQ, OP_LT, OP_GT,
+                   OP_LE, OP_GE, OP_AND, OP_OR}
+
+
+def foldable_int_patterns(ins):
+    """Return the opcodes of literal-int operations that still match the
+    foldable peephole: two adjacent integer-literal loads feeding an
+    operation whose sources are exactly those two registers."""
+    found = []
+    for i in range(2, len(ins)):
+        a, b, c = ins[i - 2], ins[i - 1], ins[i]
+        if (a[0] in INT_LITERALS and b[0] in INT_LITERALS and
+                c[0] in FOLDABLE_BINARY and a[1] != b[1] and
+                a[1] == c[2] and b[1] == c[3]):
+            found.append(c[0])
+    return found
+
+
+def foldable_unary_patterns(ins):
+    """Return opcodes of literal-int NEG/NOT operations left un-folded."""
+    found = []
+    for i in range(1, len(ins)):
+        prev, cur = ins[i - 1], ins[i]
+        if (prev[0] in INT_LITERALS and cur[0] in (OP_NEG, OP_NOT) and
+                prev[1] == cur[2]):
+            found.append(cur[0])
+    return found
 
 
 def run(exe, args, cwd):
@@ -175,6 +245,42 @@ def main():
             folds = sum(1 for a, b in zip(ins, ins[1:])
                         if a[0] == 1 and b[0] in (25, 26) and a[1] == b[1])
             expect(folds == 0, f"-O{level} left constant branches, folds={folds}")
+
+        # 3b. Integer-literal constant folding at -O1/-O2.
+        fold_src = os.path.join(tmp, "fold.im")
+        with open(fold_src, "w", encoding="utf-8") as f:
+            f.write(FOLD_SOURCE)
+        for level in (0, 1, 2):
+            rc, out, err = run(exe, ["--no-mods", f"-O{level}", fold_src], tmp)
+            expect(rc == 0 and out == FOLD_EXPECTED,
+                   f"fold -O{level}: rc={rc} out={out!r} err={err!r}")
+        fold_ins = {level: dump(exe, level, fold_src, tmp) for level in (0, 1, 2)}
+        o0_bin = foldable_int_patterns(fold_ins[0])
+        o0_un = foldable_unary_patterns(fold_ins[0])
+        expect(len(o0_bin) >= 8 and len(o0_un) >= 2,
+               f"-O0 should expose literal arithmetic, bin={o0_bin} un={o0_un}")
+        for level in (1, 2):
+            bin_left = foldable_int_patterns(fold_ins[level])
+            un_left = foldable_unary_patterns(fold_ins[level])
+            # The only survivor is the overflowing int64 add, which must keep
+            # its runtime numeric_overflow throw at the original site.
+            expect(bin_left == [OP_ADD],
+                   f"-O{level} should fold int literals except overflow: {bin_left}")
+            expect(un_left == [],
+                   f"-O{level} left constant NEG/NOT: {un_left}")
+        fold_counts = [len(fold_ins[level]) for level in (0, 1, 2)]
+        expect(fold_counts[0] > fold_counts[1] > fold_counts[2],
+               f"fold instruction counts did not shrink: {fold_counts}")
+
+        # A folded constant condition also drives the O1 branch fold and the
+        # O2 unreachable-code removal, so the artifact still runs identically.
+        fold_out = os.path.join(tmp, "fold_o2.inim")
+        rc, out, err = run(
+            exe, ["--no-mods", "-O2", "compile", fold_src, fold_out], tmp)
+        expect(rc == 0, f"compile fold -O2: rc={rc} err={err!r} out={out!r}")
+        rc, out, err = run(exe, ["--no-mods", fold_out], tmp)
+        expect(rc == 0 and out == FOLD_EXPECTED,
+               f"run compiled fold -O2: rc={rc} out={out!r} err={err!r}")
 
         # 4. Debug sidecars are still emitted for optimized bytecode.
         dbg_out = os.path.join(tmp, "probe_dbg.inim")

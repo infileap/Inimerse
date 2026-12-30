@@ -11,6 +11,7 @@ typedef struct BytecodeOptimizeStats {
     int instructions_before;
     int instructions_after;
     int const_branches_folded;
+    int const_ops_folded;
     int branches_removed;
     int jumps_removed;
     int jumps_threaded;

@@ -1,9 +1,10 @@
 /* Bytecode optimizer for the register VM.
  *
  * The passes are deliberately local and conservative:
- *   O1: fold a conditional whose condition was just loaded as a constant,
- *       drop the unreachable branch, and drop jumps that land on the next
- *       instruction.
+ *   O1: fold an int-literal arithmetic/comparison/negation/not/and/or whose
+ *       operands were just loaded as integer constants, fold a conditional
+ *       whose condition was just loaded as a constant, drop the unreachable
+ *       branch, and drop jumps that land on the next instruction.
  *   O2: additionally thread jumps through unconditional jumps and delete
  *       straight-line code after an unconditional jump until the next
  *       control-flow entry point.
@@ -74,10 +75,49 @@ static void add_stats(BytecodeOptimizeStats *dst, const BytecodeOptimizeStats *s
     dst->instructions_before += src->instructions_before;
     dst->instructions_after += src->instructions_after;
     dst->const_branches_folded += src->const_branches_folded;
+    dst->const_ops_folded += src->const_ops_folded;
     dst->branches_removed += src->branches_removed;
     dst->jumps_removed += src->jumps_removed;
     dst->jumps_threaded += src->jumps_threaded;
     dst->unreachable_removed += src->unreachable_removed;
+}
+
+/* Value of an integer literal instruction.  OP_LOADK_INT sign-extends its
+   int32 operand; OP_LOADK_I64 keeps two unsigned halves.  Only integer
+   literals are accepted: bool/float/string operands have different VM
+   coercion paths and are deliberately left alone. */
+static int loadk_int_value(const RegInstruction *ins, long long *out) {
+    if (ins->op == OP_LOADK_INT) {
+        *out = (long long)ins->r2;
+        return 1;
+    }
+    if (ins->op == OP_LOADK_I64) {
+        *out = (long long)((unsigned long long)(unsigned int)ins->r2 |
+                           ((unsigned long long)(unsigned int)ins->r3 << 32));
+        return 1;
+    }
+    return 0;
+}
+
+/* Write an integer or bool constant into the register the folded operation
+   would have written.  Integer results outside int32 use OP_LOADK_I64 so the
+   exact 64-bit value survives. */
+static void set_int_const(RegInstruction *ins, long long value) {
+    if (value < -2147483647LL - 1LL || value > 2147483647LL) {
+        ins->op = OP_LOADK_I64;
+        ins->r2 = (int)(unsigned int)(unsigned long long)value;
+        ins->r3 = (int)(unsigned int)((unsigned long long)value >> 32);
+    } else {
+        ins->op = OP_LOADK_INT;
+        ins->r2 = (int)value;
+        ins->r3 = 0;
+    }
+}
+
+static void set_bool_const(RegInstruction *ins, int value) {
+    ins->op = OP_LOADK_BOOL;
+    ins->r2 = value ? 1 : 0;
+    ins->r3 = 0;
 }
 
 /* Optimize exactly one bytecode block's instruction stream, including its
@@ -130,6 +170,74 @@ static int optimize_code(Bytecode *bc, int level,
     BytecodeOptimizeStats local;
     memset(&local, 0, sizeof(local));
     local.instructions_before = old_count;
+
+    /* O1: fold an integer-literal operation into a constant load.  The
+       operands must be the two immediately preceding literal loads (with no
+       control-flow entry into the operation or the second load), so their
+       runtime values are known on every path.  Only operations whose int
+       semantics are exact and side-effect-free are folded: overflow, division
+       by zero and mixed int/bool/float/string coercions keep the original
+       instruction, and therefore the original throw or result type. */
+    if (level >= 1) {
+        for (int i = 0; i < old_count; i++) {
+            RegInstruction *ins = &bc->code[i];
+            if (remove[i] || incoming[i]) continue;
+            if (ins->op == OP_NEG || ins->op == OP_NOT) {
+                if (i < 1) continue;
+                RegInstruction *load = &bc->code[i - 1];
+                long long a;
+                if (load->r1 != ins->r2 || !loadk_int_value(load, &a)) continue;
+                if (ins->op == OP_NEG) {
+                    long long r;
+                    if (__builtin_sub_overflow(0LL, a, &r)) continue;
+                    set_int_const(ins, r);
+                } else {
+                    set_bool_const(ins, a == 0 ? 1 : 0);
+                }
+                local.const_ops_folded++;
+                continue;
+            }
+            if (ins->op != OP_ADD && ins->op != OP_SUB && ins->op != OP_MUL &&
+                ins->op != OP_EQ && ins->op != OP_NEQ && ins->op != OP_LT &&
+                ins->op != OP_GT && ins->op != OP_LE && ins->op != OP_GE &&
+                ins->op != OP_AND && ins->op != OP_OR)
+                continue;
+            if (i < 2 || incoming[i - 1]) continue;
+            RegInstruction *la = &bc->code[i - 2];
+            RegInstruction *lb = &bc->code[i - 1];
+            long long a, b;
+            if (la->r1 == lb->r1) continue; /* the second load overwrote the first */
+            if (la->r1 != ins->r2 || lb->r1 != ins->r3) continue;
+            if (!loadk_int_value(la, &a) || !loadk_int_value(lb, &b)) continue;
+            int have_int = 0, have_bool = 0;
+            long long r = 0;
+            int br = 0;
+            switch (ins->op) {
+                case OP_ADD:
+                    if (!__builtin_add_overflow(a, b, &r)) have_int = 1;
+                    break;
+                case OP_SUB:
+                    if (!__builtin_sub_overflow(a, b, &r)) have_int = 1;
+                    break;
+                case OP_MUL:
+                    if (!__builtin_mul_overflow(a, b, &r)) have_int = 1;
+                    break;
+                case OP_EQ:  have_bool = 1; br = (a == b); break;
+                case OP_NEQ: have_bool = 1; br = (a != b); break;
+                case OP_LT:  have_bool = 1; br = (a < b); break;
+                case OP_GT:  have_bool = 1; br = (a > b); break;
+                case OP_LE:  have_bool = 1; br = (a <= b); break;
+                case OP_GE:  have_bool = 1; br = (a >= b); break;
+                case OP_AND: have_bool = 1; br = (a != 0 && b != 0); break;
+                case OP_OR:  have_bool = 1; br = (a != 0 || b != 0); break;
+                default: break;
+            }
+            if (have_int) set_int_const(ins, r);
+            else if (have_bool) set_bool_const(ins, br);
+            else continue; /* overflow: leave the throw to the VM */
+            local.const_ops_folded++;
+        }
+    }
 
     /* O1: fold a constant-condition branch that is only reachable by
        fallthrough from its immediate LOADK producer. */
