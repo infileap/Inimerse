@@ -2917,3 +2917,10 @@ target_include_directories(frontend_probe PRIVATE src src/compiler src/parser sr
 if(NOT WIN32)
   target_compile_definitions(frontend_probe PRIVATE _GNU_SOURCE _stricmp=strcasecmp)
 endif()
+
+# Selfhost negative-zero parity regression.  Appended at the end so no existing
+# test registration or cited CMakeLists.txt line number moves.
+if(INIMERSE_PYTHON)
+add_test(NAME selfhost_negative_zero_parity COMMAND ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/gated_run.py --shape "NEGZERO\\|C=ok\\|SH=ok\\|verdict=PASS" --exit 0 -- ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/dec_paired_probe.py --negzero-selftest --interp $<TARGET_FILE:inimerse>)
+set_tests_properties(selfhost_negative_zero_parity PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR} TIMEOUT 60 LABELS "selfhost;regression")
+endif()

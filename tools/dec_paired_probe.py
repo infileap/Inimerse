@@ -1250,6 +1250,14 @@ ROUTE_EXPECTED = [
     "NZ|-0",
 ]
 
+# Minimal registered regression for the selfhost evaluator's float unary minus.
+NEGZERO_PROGRAM = r"""
+say "NZ|" + str(-0.0)
+say -0.0
+say "S0|" + str(0.0)
+"""
+NEGZERO_EXPECTED = ["NZ|-0", "0", "S0|0"]
+
 # C-only public str/list coverage for values the selfhost target route cannot
 # construct (set/range literals and functions).  Not a paired route: only the C
 # front runs it, against the new script implementation of the same public names.
@@ -2227,10 +2235,30 @@ def main():
     ap.add_argument("--ref", default="HEAD", help="tree to read the scripts from (default HEAD)")
     ap.add_argument("--interp", default=os.path.join("build", "inimerse"),
                     help="interpreter binary (default build/inimerse)")
+    ap.add_argument("--negzero-selftest", action="store_true",
+                    help="run the tiny C-vs-selfhost negative-zero route and exit")
     args = ap.parse_args()
 
     if not os.path.exists(args.interp):
         raise SystemExit("no interpreter at %s -- build it first (tools/gate.sh does)" % args.interp)
+
+    if args.negzero_selftest:
+        main_path = os.path.abspath(os.path.join("selfhost", "main.im"))
+        with tempfile.TemporaryDirectory(prefix="negzero_") as tmp:
+            c_lines, c_rc = run_program(
+                args.interp, NEGZERO_PROGRAM, tmp, filename="negzero_c.im")
+            s_lines, s_rc = run_program(
+                args.interp, NEGZERO_PROGRAM, tmp, entry=main_path,
+                filename="negzero_s.im")
+        c_ok = c_rc == 0 and c_lines == NEGZERO_EXPECTED
+        s_ok = s_rc == 0 and s_lines == NEGZERO_EXPECTED
+        print("NEGZERO|C=%s|SH=%s|verdict=%s"
+              % ("ok" if c_ok else "FAIL", "ok" if s_ok else "FAIL",
+                 "PASS" if c_ok and s_ok else "FAIL"))
+        if not (c_ok and s_ok):
+            print("  C  rc=%s lines=%r expected=%r" % (c_rc, c_lines, NEGZERO_EXPECTED))
+            print("  SH rc=%s lines=%r expected=%r" % (s_rc, s_lines, NEGZERO_EXPECTED))
+        raise SystemExit(0 if c_ok and s_ok else 1)
 
     eval_src = git_show(args.ref, "selfhost/eval.im")
 
