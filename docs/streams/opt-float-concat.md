@@ -22,3 +22,4 @@
 - `1.5 + 2.5 + 3.5` 在 `-O0`/`-O1`/`-O2` 输出 `7.5`。
 - `0.0 + 0.0 + 0.0` 输出 `0`；`-O0` 暴露 2 条 `OP_CONCAT`，`-O1`/`-O2` 保留 1 条零结果链。
 - 代码与测试提交 `b58acf89`；文档提交见 `docs/STATUS.md` 的对应记录。
+- 文档提交后重建 bridge 并复跑全量 CTest：`100% tests passed, 0 tests failed out of 307`（`/tmp/ctest_floatconcat2.log`）。
