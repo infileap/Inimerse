@@ -500,6 +500,10 @@ WALK_CASES = [
     ("OP_IN",          'say "x" in "abc"\n',         "false"),
     ("OP_IN",          "say nil in []\n",            "false"),
     ("OP_IN",          "say 1.5 in []\n",           "false"),
+    # OP_YIELD on the root (non-task) thread is a no-op in the VM.  This path
+    # lowers no thread-start opcode, so a module that reaches OP_YIELD cannot
+    # have started a task; the yield is therefore observably a no-op here.
+    ("OP_YIELD",       'yield\nsay "after-yield"\n', "after-yield"),
     ("OP_DECLARE",     "declare { mem 0 }\nsay 1\n",     "1"),
     ("OP_DECLARE",     "declare { threads 4 }\nsay 1\n",
                        ("refused", "OP_DECLARE kind 1")),

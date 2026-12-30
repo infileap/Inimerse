@@ -3650,6 +3650,15 @@ static int mir_emit_one(MirCtx *c, const IrInsn *in) {
         }
         return 0;
     }
+    case OP_YIELD: {
+        /* The VM's OP_YIELD only cooperatively yields when the executing
+           thread is a task; on the root thread it is a no-op.  This path
+           lowers no thread-start instruction, so a module that reaches
+           OP_YIELD executes on the non-task root where the VM treats it
+           as a no-op.  Programs that start a thread are refused earlier at
+           OP_THREAD_START. */
+        return 0;
+    }
     default:
         return 1;
     }
@@ -3659,7 +3668,7 @@ static int mir_emit_one(MirCtx *c, const IrInsn *in) {
    reads it from here instead of restating the list in its own file: two copies
    of "what can this lowering emit" is the defect this batch is about. */
 static const char *kMirCases =
-    "OP_LOADK_INT,OP_LOADK_BOOL,OP_LOADK_FLOAT,OP_LOADK_I64,OP_LOADK_STRING,OP_MOV,OP_NEG,OP_NOT,OP_EQ,OP_NEQ,OP_EQK,OP_NEQK,OP_LT,OP_GT,OP_LE,OP_GE,OP_AND,OP_OR,OP_ADD,OP_SUB,OP_MUL,OP_DIV,OP_MOD,OP_LOAD_GLOBAL,OP_STORE_GLOBAL,OP_IS_NIL,OP_JUMP,OP_JUMP_IF_FALSE,OP_JUMP_IF_TRUE,OP_SAY,OP_CONCAT,OP_INDEX_GET,OP_STOP,OP_RETURN,OP_MIN,OP_MAX,OP_NEW_ARRAY,OP_NEW_DICT,OP_HALT,OP_DECLARE,OP_IN";
+    "OP_LOADK_INT,OP_LOADK_BOOL,OP_LOADK_FLOAT,OP_LOADK_I64,OP_LOADK_STRING,OP_MOV,OP_NEG,OP_NOT,OP_EQ,OP_NEQ,OP_EQK,OP_NEQK,OP_LT,OP_GT,OP_LE,OP_GE,OP_AND,OP_OR,OP_ADD,OP_SUB,OP_MUL,OP_DIV,OP_MOD,OP_LOAD_GLOBAL,OP_STORE_GLOBAL,OP_IS_NIL,OP_JUMP,OP_JUMP_IF_FALSE,OP_JUMP_IF_TRUE,OP_SAY,OP_CONCAT,OP_INDEX_GET,OP_STOP,OP_RETURN,OP_MIN,OP_MAX,OP_NEW_ARRAY,OP_NEW_DICT,OP_HALT,OP_DECLARE,OP_IN,OP_YIELD";
 
 const char *wasm_mir_cases(void) { return kMirCases; }
 
@@ -3874,7 +3883,7 @@ int wasm_compile_mir(const IrModule *m, const char *output_path) {
             int d = in->dst;
             if (in->op == OP_JUMP || in->op == OP_JUMP_IF_FALSE ||
                 in->op == OP_JUMP_IF_TRUE || in->op == OP_STORE_GLOBAL ||
-                in->op == OP_DECLARE)
+                in->op == OP_DECLARE || in->op == OP_YIELD)
                 continue;
             if (d < 0 || d >= MIR_MAX_REGS) continue;
             if (assigned[d]) continue;
