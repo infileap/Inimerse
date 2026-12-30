@@ -234,6 +234,18 @@ BOOL_NEG_FOLD_EXPECTED = """-1
 0
 """
 
+BOOL_CMP_FOLD_SOURCE = '''say true == false
+say true == true
+say false != true
+say true != true
+'''
+
+BOOL_CMP_FOLD_EXPECTED = """false
+true
+true
+false
+"""
+
 # Numeric opcode fields (src/compiler/bytecode.h): every field of a dumped
 # instruction can be negative (e.g. LOADK_INT r, -7 or LOADK_I64 high half).
 INSN = re.compile(r"^-?\d+,-?\d+,-?\d+,-?\d+$")
@@ -315,6 +327,18 @@ def foldable_bool_neg_patterns(ins):
         if (prev[0] == OP_LOADK_BOOL and cur[0] == OP_NEG and
                 prev[1] == cur[2]):
             found.append(cur[0])
+    return found
+
+
+def foldable_bool_cmp_patterns(ins):
+    """Boolean literal loads feeding a foldable EQ/NEQ."""
+    found = []
+    for i in range(2, len(ins)):
+        a, b, c = ins[i - 2], ins[i - 1], ins[i]
+        if (a[0] == OP_LOADK_BOOL and b[0] == OP_LOADK_BOOL and
+                c[0] in (OP_EQ, OP_NEQ) and a[1] != b[1] and
+                a[1] == c[2] and b[1] == c[3]):
+            found.append(c[0])
     return found
 
 
@@ -538,6 +562,20 @@ def main():
         for level in (1, 2):
             expect(foldable_bool_neg_patterns(bneg_ins[level]) == [],
                    f"-O{level} left bool NEG patterns unfolded")
+        bcmp_src = os.path.join(tmp, "fold_bool_cmp.im")
+        with open(bcmp_src, "w", encoding="utf-8") as f:
+            f.write(BOOL_CMP_FOLD_SOURCE)
+        for level in (0, 1, 2):
+            rc, out, err = run(exe, ["--no-mods", f"-O{level}", bcmp_src], tmp)
+            expect(rc == 0 and out == BOOL_CMP_FOLD_EXPECTED,
+                   f"bool cmp fold -O{level}: rc={rc} out={out!r} err={err!r}")
+        bcmp_ins = {level: dump(exe, level, bcmp_src, tmp)
+                    for level in (0, 1, 2)}
+        expect(len(foldable_bool_cmp_patterns(bcmp_ins[0])) == 4,
+               f"-O0 should expose four bool comparison patterns: {bcmp_ins[0]}")
+        for level in (1, 2):
+            expect(foldable_bool_cmp_patterns(bcmp_ins[level]) == [],
+                   f"-O{level} left bool comparison patterns unfolded")
         divmod_out = os.path.join(tmp, "divmod_o2.inim")
         rc, out, err = run(
             exe, ["--no-mods", "-O2", "compile", divmod_src, divmod_out], tmp)

@@ -344,6 +344,13 @@ static int optimize_code(Bytecode *bc, int level,
                     }
                 }
             }
+            if ((ins->op == OP_EQ || ins->op == OP_NEQ) &&
+                la->op == OP_LOADK_BOOL && lb->op == OP_LOADK_BOOL) {
+                int eq = (la->r2 != 0) == (lb->r2 != 0);
+                set_bool_const(ins, ins->op == OP_EQ ? eq : !eq);
+                local.const_ops_folded++;
+                continue;
+            }
             if (!loadk_int_value(la, &a) || !loadk_int_value(lb, &b)) continue;
             int have_int = 0, have_bool = 0;
             long long r = 0;

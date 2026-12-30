@@ -21,7 +21,7 @@
 
 ## 安全边界
 
-- 算术使用带溢出检查的内建函数；溢出时保留原指令，让 VM 在原来位置抛出 `numeric_overflow`。本分支当时不折叠 `DIV`/`MOD`（除零错误与浮点除法语义不变）；后续 O1 除模/浮点除法折叠见 `docs/streams/opt-divmod.md`，非 nil 字面量后的 `IS_NIL` 折叠见 `docs/streams/opt-nil-fold.md`，`NOT` 的全字面量 truthiness 折叠见 `docs/streams/opt-not-fold.md`，布尔字面量 `NEG` 折叠见 `docs/streams/opt-bool-neg.md`。
+- 算术使用带溢出检查的内建函数；溢出时保留原指令，让 VM 在原来位置抛出 `numeric_overflow`。本分支当时不折叠 `DIV`/`MOD`（除零错误与浮点除法语义不变）；后续 O1 除模/浮点除法折叠见 `docs/streams/opt-divmod.md`，非 nil 字面量后的 `IS_NIL` 折叠见 `docs/streams/opt-nil-fold.md`，`NOT` 的全字面量 truthiness 折叠见 `docs/streams/opt-not-fold.md`，布尔字面量 `NEG` 折叠见 `docs/streams/opt-bool-neg.md`，布尔字面量 `EQ`/`NEQ` 折叠见 `docs/streams/opt-bool-cmp.md`。
 - 只接受整数字面量装载。`bool`、`float`、字符串操作数，以及混合类型/动态类型路径不满足模式，全部保留；不会把 `true + 1`、`1 + 2.5` 按整数常量处理。
 - 只折立即字面量，不做寄存器复制消除、常量传播、代数化简、强度削减或循环优化。
 - 每个受控入口检查都在：跳入运算会跳过操作数装载，跳入第二条装载会破坏相邻性，因此这两种模式均不折叠。
