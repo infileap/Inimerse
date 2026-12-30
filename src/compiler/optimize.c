@@ -112,6 +112,15 @@ static int loadk_float_value(const Bytecode *bc, const RegInstruction *ins,
     return 1;
 }
 
+/* String literal value, with the same NULL-pool treatment as the VM. */
+static int loadk_string_value(const Bytecode *bc, const RegInstruction *ins,
+                              const char **out) {
+    if (ins->op != OP_LOADK_STRING) return 0;
+    if (ins->r2 < 0 || ins->r2 >= bc->string_count) return 0;
+    *out = bc->string_pool[ins->r2] ? bc->string_pool[ins->r2] : "";
+    return 1;
+}
+
 /* Write an integer or bool constant into the register the folded operation
    would have written.  Integer results outside int32 use OP_LOADK_I64 so the
    exact 64-bit value survives. */
@@ -258,6 +267,19 @@ static int optimize_code(Bytecode *bc, int level,
                 } else {
                     set_bool_const(ins, a == 0 ? 1 : 0);
                 }
+                local.const_ops_folded++;
+                continue;
+            }
+            if (ins->op == OP_EQK || ins->op == OP_NEQK) {
+                if (i < 1) continue;
+                RegInstruction *load = &bc->code[i - 1];
+                const char *left = NULL, *right = NULL;
+                if (load->r1 != ins->r2 ||
+                    !loadk_string_value(bc, load, &left)) continue;
+                if (ins->r3 < 0 || ins->r3 >= bc->string_count) continue;
+                right = bc->string_pool[ins->r3] ? bc->string_pool[ins->r3] : "";
+                int eq = strcmp(left, right) == 0;
+                set_bool_const(ins, ins->op == OP_EQK ? eq : !eq);
                 local.const_ops_folded++;
                 continue;
             }

@@ -246,6 +246,18 @@ true
 false
 """
 
+STR_CMP_FOLD_SOURCE = '''say "a" == "a"
+say "a" == "b"
+say "ab" != "ab"
+say "ab" != "abc"
+'''
+
+STR_CMP_FOLD_EXPECTED = """true
+false
+false
+true
+"""
+
 # Numeric opcode fields (src/compiler/bytecode.h): every field of a dumped
 # instruction can be negative (e.g. LOADK_INT r, -7 or LOADK_I64 high half).
 INSN = re.compile(r"^-?\d+,-?\d+,-?\d+,-?\d+$")
@@ -263,6 +275,7 @@ OP_NEG = 9
 OP_EQ, OP_NEQ, OP_LT, OP_GT, OP_LE, OP_GE = 10, 11, 12, 13, 14, 15
 OP_AND, OP_OR = 16, 17
 OP_NOT = 18
+OP_EQK, OP_NEQK = 46, 47
 INT_LITERALS = (OP_LOADK_INT, OP_LOADK_I64)
 NON_NIL_LITERALS = (OP_LOADK_INT, OP_LOADK_FLOAT, OP_LOADK_STRING,
                     OP_LOADK_BOOL, OP_LOADK_I64)
@@ -339,6 +352,17 @@ def foldable_bool_cmp_patterns(ins):
                 c[0] in (OP_EQ, OP_NEQ) and a[1] != b[1] and
                 a[1] == c[2] and b[1] == c[3]):
             found.append(c[0])
+    return found
+
+
+def foldable_str_cmp_patterns(ins):
+    """String literal loads feeding a foldable EQK/NEQK."""
+    found = []
+    for i in range(1, len(ins)):
+        prev, cur = ins[i - 1], ins[i]
+        if (prev[0] == OP_LOADK_STRING and cur[0] in (OP_EQK, OP_NEQK) and
+                prev[1] == cur[2]):
+            found.append(cur[0])
     return found
 
 
@@ -576,6 +600,20 @@ def main():
         for level in (1, 2):
             expect(foldable_bool_cmp_patterns(bcmp_ins[level]) == [],
                    f"-O{level} left bool comparison patterns unfolded")
+        scmp_src = os.path.join(tmp, "fold_str_cmp.im")
+        with open(scmp_src, "w", encoding="utf-8") as f:
+            f.write(STR_CMP_FOLD_SOURCE)
+        for level in (0, 1, 2):
+            rc, out, err = run(exe, ["--no-mods", f"-O{level}", scmp_src], tmp)
+            expect(rc == 0 and out == STR_CMP_FOLD_EXPECTED,
+                   f"str cmp fold -O{level}: rc={rc} out={out!r} err={err!r}")
+        scmp_ins = {level: dump(exe, level, scmp_src, tmp)
+                    for level in (0, 1, 2)}
+        expect(len(foldable_str_cmp_patterns(scmp_ins[0])) == 4,
+               f"-O0 should expose four string comparison patterns: {scmp_ins[0]}")
+        for level in (1, 2):
+            expect(foldable_str_cmp_patterns(scmp_ins[level]) == [],
+                   f"-O{level} left string comparison patterns unfolded")
         divmod_out = os.path.join(tmp, "divmod_o2.inim")
         rc, out, err = run(
             exe, ["--no-mods", "-O2", "compile", divmod_src, divmod_out], tmp)
