@@ -11,6 +11,7 @@
 
 ## 安全边界
 
+- 外层循环的入口点守卫 `src/compiler/optimize.c:216`（`if (remove[i] || incoming[i]) continue;`）会在进入比较块前跳过所有跳转目标、TRY 边界和标签入口；因此跳到 `OP_EQK`/`OP_NEQK` 上时不会进入本折叠。 [obs: 61882831]
 - 只折字符串字面量比较；动态字符串与 `OP_EQ`/`OP_NEQ` 的类型比较保持原指令，不改变 VM 的 `val_eq` 语义。
 - 不做字符串池新增；结果写 `OP_LOADK_BOOL`，不删除或移动指令，不改变 try 表、标签、调试行偏移。
 - 不触碰 wasm 后端、MIR 或 AOT 原生代码，也不声称运行速度提升。
