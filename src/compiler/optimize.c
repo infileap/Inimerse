@@ -2,9 +2,11 @@
  *
  * The passes are deliberately local and conservative:
  *   O1: fold an int-literal arithmetic/comparison/negation/not/and/or whose
- *       operands were just loaded as integer constants, fold a conditional
- *       whose condition was just loaded as a constant, drop the unreachable
- *       branch, and drop jumps that land on the next instruction.
+ *       operands were just loaded as integer constants, fold a finite
+ *       float-literal arithmetic/comparison/negation whose operands were just
+ *       loaded, fold a conditional whose condition was just loaded as a
+ *       constant, drop the unreachable branch, and drop jumps that land on
+ *       the next instruction.
  *   O2: additionally thread jumps through unconditional jumps and delete
  *       straight-line code after an unconditional jump until the next
  *       control-flow entry point.
@@ -17,6 +19,7 @@
  * traversed recursively.
  */
 #include "optimize.h"
+#include <math.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -99,6 +102,16 @@ static int loadk_int_value(const RegInstruction *ins, long long *out) {
     return 0;
 }
 
+/* Value of a float literal instruction.  The pool index is checked like
+   loadk_truthiness does; malformed bytecode is left for the VM to reject. */
+static int loadk_float_value(const Bytecode *bc, const RegInstruction *ins,
+                             double *out) {
+    if (ins->op != OP_LOADK_FLOAT) return 0;
+    if (ins->r2 < 0 || ins->r2 >= bc->float_count) return 0;
+    *out = bc->float_pool[ins->r2];
+    return 1;
+}
+
 /* Write an integer or bool constant into the register the folded operation
    would have written.  Integer results outside int32 use OP_LOADK_I64 so the
    exact 64-bit value survives. */
@@ -117,6 +130,16 @@ static void set_int_const(RegInstruction *ins, long long value) {
 static void set_bool_const(RegInstruction *ins, int value) {
     ins->op = OP_LOADK_BOOL;
     ins->r2 = value ? 1 : 0;
+    ins->r3 = 0;
+}
+
+/* Write a float constant through the existing pool.  Callers only pass a
+   finite, non-zero result: bytecode_add_float compares with ==, so folding to
+   a zero could alias +0.0 with -0.0, and NaN/Inf would add pool entries the
+   interpreter's own arithmetic never needs to serialize as a literal. */
+static void set_float_const(Bytecode *bc, RegInstruction *ins, double value) {
+    ins->op = OP_LOADK_FLOAT;
+    ins->r2 = bytecode_add_float(bc, value);
     ins->r3 = 0;
 }
 
@@ -185,6 +208,17 @@ static int optimize_code(Bytecode *bc, int level,
             if (ins->op == OP_NEG || ins->op == OP_NOT) {
                 if (i < 1) continue;
                 RegInstruction *load = &bc->code[i - 1];
+                if (ins->op == OP_NEG && load->r1 == ins->r2) {
+                    double fa;
+                    if (loadk_float_value(bc, load, &fa)) {
+                        double r = -fa;
+                        if (isfinite(fa) && isfinite(r) && r != 0.0) {
+                            set_float_const(bc, ins, r);
+                            local.const_ops_folded++;
+                        }
+                        continue; /* a float load cannot take the int path */
+                    }
+                }
                 long long a;
                 if (load->r1 != ins->r2 || !loadk_int_value(load, &a)) continue;
                 if (ins->op == OP_NEG) {
@@ -208,6 +242,37 @@ static int optimize_code(Bytecode *bc, int level,
             long long a, b;
             if (la->r1 == lb->r1) continue; /* the second load overwrote the first */
             if (la->r1 != ins->r2 || lb->r1 != ins->r3) continue;
+            if (ins->op == OP_ADD || ins->op == OP_SUB || ins->op == OP_MUL ||
+                ins->op == OP_EQ || ins->op == OP_NEQ || ins->op == OP_LT ||
+                ins->op == OP_GT || ins->op == OP_LE || ins->op == OP_GE) {
+                double fa, fb;
+                if (loadk_float_value(bc, la, &fa) &&
+                    loadk_float_value(bc, lb, &fb) &&
+                    isfinite(fa) && isfinite(fb)) {
+                    double r = 0.0;
+                    int folded = 0, br = 0;
+                    switch (ins->op) {
+                        case OP_ADD: r = fa + fb; folded = isfinite(r) && r != 0.0; break;
+                        case OP_SUB: r = fa - fb; folded = isfinite(r) && r != 0.0; break;
+                        case OP_MUL: r = fa * fb; folded = isfinite(r) && r != 0.0; break;
+                        case OP_EQ:  br = (fa == fb); folded = 1; break;
+                        case OP_NEQ: br = (fa != fb); folded = 1; break;
+                        case OP_LT:  br = (fa < fb); folded = 1; break;
+                        case OP_GT:  br = (fa > fb); folded = 1; break;
+                        case OP_LE:  br = (fa <= fb); folded = 1; break;
+                        case OP_GE:  br = (fa >= fb); folded = 1; break;
+                        default: break;
+                    }
+                    if (folded) {
+                        if (ins->op == OP_ADD || ins->op == OP_SUB || ins->op == OP_MUL)
+                            set_float_const(bc, ins, r);
+                        else
+                            set_bool_const(ins, br);
+                        local.const_ops_folded++;
+                        continue;
+                    }
+                }
+            }
             if (!loadk_int_value(la, &a) || !loadk_int_value(lb, &b)) continue;
             int have_int = 0, have_bool = 0;
             long long r = 0;

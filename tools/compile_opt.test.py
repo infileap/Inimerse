@@ -5,8 +5,9 @@ Covers: default level 0, option spellings/orders, invalid flags, wasm-target
 rejection, semantics across functions/threads/try/labels, optimized compiled
 artifacts, --debug-info sidecars, --aot packaging, idempotent re-optimization,
 measurable instruction changes (dump counts and constant-branch pairs), and
-integer-literal constant folding of arithmetic/comparison/unary ops at -O1/-O2
-with overflow, float/bool coercion and try/catch semantics preserved.
+integer- and finite-float-literal constant folding of arithmetic/comparison/
+unary ops at -O1/-O2 with overflow, mixed-type coercion and try/catch
+semantics preserved.
 """
 import os
 import re
@@ -124,11 +125,47 @@ overflow:numeric_overflow
 fold-done
 """
 
+FLOAT_FOLD_SOURCE = '''say 1.5 + 2.25
+say 4.0 * 2.5
+say 10.5 - 3.25
+say -2.5
+say 1.5 < 2.5
+say 2.5 == 2.5
+say 2.5 != 2.5
+say 1.5 + 2
+say 1.5 + 2.5
+'''
+
+FLOAT_FOLD_EXPECTED = """3.75
+10
+7.25
+-2.5
+true
+true
+false
+3.5
+4
+"""
+
+# Operands that are non-finite, and arithmetic results that are non-finite or
+# zero, must stay unfolded: val_cmp(NaN) differs from host comparisons and the
+# float pool de-duplicates with ==, which would merge +0.0 and -0.0.
+FLOAT_GUARD_SOURCE = '''say 1e309 + 1.0
+say 1.5 - 1.5
+say 0.0 * 2.5
+'''
+
+FLOAT_GUARD_EXPECTED = """inf
+0
+0
+"""
+
 # Numeric opcode fields (src/compiler/bytecode.h): every field of a dumped
 # instruction can be negative (e.g. LOADK_INT r, -7 or LOADK_I64 high half).
 INSN = re.compile(r"^-?\d+,-?\d+,-?\d+,-?\d+$")
 
 OP_LOADK_INT = 1
+OP_LOADK_FLOAT = 2
 OP_LOADK_I64 = 67
 OP_ADD, OP_SUB, OP_MUL = 5, 6, 7
 OP_NEG = 9
@@ -138,6 +175,8 @@ OP_NOT = 18
 INT_LITERALS = (OP_LOADK_INT, OP_LOADK_I64)
 FOLDABLE_BINARY = {OP_ADD, OP_SUB, OP_MUL, OP_EQ, OP_NEQ, OP_LT, OP_GT,
                    OP_LE, OP_GE, OP_AND, OP_OR}
+FLOAT_FOLDABLE_BINARY = {OP_ADD, OP_SUB, OP_MUL, OP_EQ, OP_NEQ, OP_LT, OP_GT,
+                         OP_LE, OP_GE}
 
 
 def foldable_int_patterns(ins):
@@ -160,6 +199,29 @@ def foldable_unary_patterns(ins):
     for i in range(1, len(ins)):
         prev, cur = ins[i - 1], ins[i]
         if (prev[0] in INT_LITERALS and cur[0] in (OP_NEG, OP_NOT) and
+                prev[1] == cur[2]):
+            found.append(cur[0])
+    return found
+
+
+def foldable_float_binary_patterns(ins):
+    """Float literal loads feeding a foldable arithmetic/comparison op."""
+    found = []
+    for i in range(2, len(ins)):
+        a, b, c = ins[i - 2], ins[i - 1], ins[i]
+        if (a[0] == OP_LOADK_FLOAT and b[0] == OP_LOADK_FLOAT and
+                c[0] in FLOAT_FOLDABLE_BINARY and a[1] != b[1] and
+                a[1] == c[2] and b[1] == c[3]):
+            found.append(c[0])
+    return found
+
+
+def foldable_float_unary_patterns(ins):
+    """Float literal load feeding a foldable NEG."""
+    found = []
+    for i in range(1, len(ins)):
+        prev, cur = ins[i - 1], ins[i]
+        if (prev[0] == OP_LOADK_FLOAT and cur[0] == OP_NEG and
                 prev[1] == cur[2]):
             found.append(cur[0])
     return found
@@ -271,6 +333,45 @@ def main():
         fold_counts = [len(fold_ins[level]) for level in (0, 1, 2)]
         expect(fold_counts[0] > fold_counts[1] > fold_counts[2],
                f"fold instruction counts did not shrink: {fold_counts}")
+
+        # 3c. Finite float-literal arithmetic/comparison folding at -O1/-O2.
+        # Mixed float+int intentionally stays unfolded.
+        float_src = os.path.join(tmp, "fold_float.im")
+        with open(float_src, "w", encoding="utf-8") as f:
+            f.write(FLOAT_FOLD_SOURCE)
+        for level in (0, 1, 2):
+            rc, out, err = run(exe, ["--no-mods", f"-O{level}", float_src], tmp)
+            expect(rc == 0 and out == FLOAT_FOLD_EXPECTED,
+                   f"float fold -O{level}: rc={rc} out={out!r} err={err!r}")
+        float_ins = {level: dump(exe, level, float_src, tmp)
+                     for level in (0, 1, 2)}
+        expect(len(foldable_float_binary_patterns(float_ins[0])) >= 7 and
+               len(foldable_float_unary_patterns(float_ins[0])) >= 1,
+               f"-O0 float fold patterns missing: {float_ins[0]}")
+        for level in (1, 2):
+            expect(foldable_float_binary_patterns(float_ins[level]) == [] and
+                   foldable_float_unary_patterns(float_ins[level]) == [],
+                   f"-O{level} left float constant ops unfolded")
+        float_out = os.path.join(tmp, "float_o2.inim")
+        rc, out, err = run(
+            exe, ["--no-mods", "-O2", "compile", float_src, float_out], tmp)
+        expect(rc == 0, f"compile float -O2: rc={rc} err={err!r} out={out!r}")
+        rc, out, err = run(exe, ["--no-mods", float_out], tmp)
+        expect(rc == 0 and out == FLOAT_FOLD_EXPECTED,
+               f"run float -O2: rc={rc} out={out!r} err={err!r}")
+
+        guard_src = os.path.join(tmp, "fold_float_guard.im")
+        with open(guard_src, "w", encoding="utf-8") as f:
+            f.write(FLOAT_GUARD_SOURCE)
+        guard_ins = {}
+        for level in (0, 1, 2):
+            rc, out, err = run(exe, ["--no-mods", f"-O{level}", guard_src], tmp)
+            expect(rc == 0 and out == FLOAT_GUARD_EXPECTED,
+                   f"float guard -O{level}: rc={rc} out={out!r} err={err!r}")
+            guard_ins[level] = dump(exe, level, guard_src, tmp)
+            expect(len(foldable_float_binary_patterns(guard_ins[level])) == 3 and
+                   foldable_float_unary_patterns(guard_ins[level]) == [],
+                   f"-O{level} folded a non-finite/zero float result")
 
         # A folded constant condition also drives the O1 branch fold and the
         # O2 unreachable-code removal, so the artifact still runs identically.
