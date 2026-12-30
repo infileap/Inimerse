@@ -1281,6 +1281,13 @@ def walk_scope(rows, moved_ops):
             "wasm mir: %d row(s) of WALK_CASES repeat a program already run for the "
             "same opcode (%s), so the table claims more rows than it measures"
             % (len(dup), ",".join(sorted(dup))))
+    present = {(op, src) for op, src, _want in rows}
+    stale = sorted(set(FULL_OUTPUT_WALK_CASES) - present)
+    if stale:
+        problems.append(
+            "wasm mir: %d FULL_OUTPUT_WALK_CASES key(s) name no WALK_CASES row (%s), "
+            "so the full-output pin no longer applies"
+            % (len(stale), ", ".join("%s %r" % pair for pair in stale)))
     return problems
 
 def subset_problems(still_on_ast, enum_ops):
