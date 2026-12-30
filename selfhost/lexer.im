@@ -91,6 +91,21 @@ func lex(src) {
             while pos < n and (is_digit(src[pos]) or (src[pos] == "." and !(pos + 1 < n and src[pos + 1] == "."))) {
                 pos = pos + 1
             }
+            # 科学计数法: 1e6 / 1.5e-3 / 2E4，无指数数字时回退到 e 前
+            if pos < n and (src[pos] == "e" or src[pos] == "E") {
+                save = pos
+                pos = pos + 1
+                if pos < n and (src[pos] == "+" or src[pos] == "-") {
+                    pos = pos + 1
+                }
+                if pos < n and is_digit(src[pos]) {
+                    while pos < n and is_digit(src[pos]) {
+                        pos = pos + 1
+                    }
+                } else {
+                    pos = save
+                }
+            }
             push(tokens, {"k": "num", "v": substr(src, bpos, pos - bpos), "line": line})
         } elif c == quote {
             # 字符串:解转义,与 C 前端(src/lexer/lexer.c)一致

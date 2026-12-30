@@ -372,7 +372,7 @@ func parse_atom(p) {
     }
     if t["k"] == "num" {
         adv(p)
-        if contains(t["v"], ".") {
+        if contains(t["v"], ".") or contains(t["v"], "e") or contains(t["v"], "E") {
             return {"t": "float", "v": float(t["v"])}
         }
         return {"t": "num", "v": int(t["v"])}
