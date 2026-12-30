@@ -3659,6 +3659,40 @@ static int mir_emit_one(MirCtx *c, const IrInsn *in) {
            OP_THREAD_START. */
         return 0;
     }
+    case OP_WAIT: {
+        /* OP_WAIT carries its duration in r1, not a result.  The VM computes
+           ms = (int)(seconds * 1000); ms == 0 skips every wait branch and
+           only calls sleep_ms(0), so a duration that is definitely integer
+           zero is a no-op on this path.  A positive duration would need a
+           real sleep, and a negative one is turned into a huge unsigned
+           sleep by the platform shim, so both are refused by name rather
+           than approximated. */
+        int reg = in->dst;
+        int seconds;
+        if (reg < 0 || reg >= MIR_MAX_REGS || c->slot[reg] < 0) {
+            snprintf(g_err, sizeof(g_err),
+                     "wasm mir: OP_WAIT duration register %d is not a mapped "
+                     "local", reg);
+            return 3;
+        }
+        if (!mir_int_constant(c->fn, c->ip, reg, &seconds)) {
+            int w = mir_last_result_writer(c->fn, c->ip, reg);
+            snprintf(g_err, sizeof(g_err),
+                     "wasm mir: OP_WAIT duration register %d is written by %s, "
+                     "not a constant integer; this path only lowers a wait of "
+                     "integer zero",
+                     reg, w >= 0 ? vm_opcode_name(c->fn->insns[w].op) : "nothing");
+            return 3;
+        }
+        if (seconds != 0) {
+            snprintf(g_err, sizeof(g_err),
+                     "wasm mir: OP_WAIT duration %lld ms is not a no-op; this "
+                     "path only lowers a wait of integer zero",
+                     (long long)seconds * 1000);
+            return 3;
+        }
+        return 0;
+    }
     default:
         return 1;
     }
@@ -3668,7 +3702,7 @@ static int mir_emit_one(MirCtx *c, const IrInsn *in) {
    reads it from here instead of restating the list in its own file: two copies
    of "what can this lowering emit" is the defect this batch is about. */
 static const char *kMirCases =
-    "OP_LOADK_INT,OP_LOADK_BOOL,OP_LOADK_FLOAT,OP_LOADK_I64,OP_LOADK_STRING,OP_MOV,OP_NEG,OP_NOT,OP_EQ,OP_NEQ,OP_EQK,OP_NEQK,OP_LT,OP_GT,OP_LE,OP_GE,OP_AND,OP_OR,OP_ADD,OP_SUB,OP_MUL,OP_DIV,OP_MOD,OP_LOAD_GLOBAL,OP_STORE_GLOBAL,OP_IS_NIL,OP_JUMP,OP_JUMP_IF_FALSE,OP_JUMP_IF_TRUE,OP_SAY,OP_CONCAT,OP_INDEX_GET,OP_STOP,OP_RETURN,OP_MIN,OP_MAX,OP_NEW_ARRAY,OP_NEW_DICT,OP_HALT,OP_DECLARE,OP_IN,OP_YIELD";
+    "OP_LOADK_INT,OP_LOADK_BOOL,OP_LOADK_FLOAT,OP_LOADK_I64,OP_LOADK_STRING,OP_MOV,OP_NEG,OP_NOT,OP_EQ,OP_NEQ,OP_EQK,OP_NEQK,OP_LT,OP_GT,OP_LE,OP_GE,OP_AND,OP_OR,OP_ADD,OP_SUB,OP_MUL,OP_DIV,OP_MOD,OP_LOAD_GLOBAL,OP_STORE_GLOBAL,OP_IS_NIL,OP_JUMP,OP_JUMP_IF_FALSE,OP_JUMP_IF_TRUE,OP_SAY,OP_CONCAT,OP_INDEX_GET,OP_STOP,OP_RETURN,OP_MIN,OP_MAX,OP_NEW_ARRAY,OP_NEW_DICT,OP_HALT,OP_DECLARE,OP_IN,OP_YIELD,OP_WAIT";
 
 const char *wasm_mir_cases(void) { return kMirCases; }
 
@@ -3883,7 +3917,8 @@ int wasm_compile_mir(const IrModule *m, const char *output_path) {
             int d = in->dst;
             if (in->op == OP_JUMP || in->op == OP_JUMP_IF_FALSE ||
                 in->op == OP_JUMP_IF_TRUE || in->op == OP_STORE_GLOBAL ||
-                in->op == OP_DECLARE || in->op == OP_YIELD)
+                in->op == OP_DECLARE || in->op == OP_YIELD ||
+                in->op == OP_WAIT)
                 continue;
             if (d < 0 || d >= MIR_MAX_REGS) continue;
             if (assigned[d]) continue;
