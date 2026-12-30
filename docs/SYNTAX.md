@@ -387,7 +387,7 @@ send name expr
 recv var [, timeout]
 lock name { }  /  lock name  /  unlock name
 yield
-Label:  /  thread1 to Label        // 线程跳转
+Label:  /  thread1 to Label        // 线程跳转（异步：请求在目标线程下一次检查点生效，已执行的语句不回滚；需要确定性顺序请先 pause → to Label → resume，或从标签直接启动）
 ```
 
 - 定义 `:1582-1615`；`task` 与 `thread` 只差 `THREAD_FLAG_TASK`（`:1590`）。
