@@ -122,4 +122,37 @@ void im_typeset_named_types_clear(void);
    lines are cited).  Returns 1 when the set was static and installed. */
 int im_typeset_declare(const char *name, const struct Expr *e);
 
+/* Compiler-internal desugar stage (src/compiler/frontend.c).  The sugar
+   rewrite is a front-end stage of the compiler pipeline: it yields the
+   transformed source plus a DesugarMap from output bytes back to original
+   line/column, which parse_program_mapped() consumes for AST spans and
+   diagnostics.  The external `--desugar in [out]` writer and the in-compiler
+   `run/compile --desugar` path both enter through these declarations and share
+   desugar_source_mapped(), so their bytes and maps cannot drift.  With
+   enable_desugar == 0 the front end calls parse_program_file() unchanged.
+   Declared at the END of this header so cited line numbers above do not move. */
+struct DesugarMap;
+typedef struct CompilerFrontendInput {
+    char *text;                  /* transformed buffer (owned by the stage) */
+    struct DesugarMap *map;      /* byte -> original line/col; NULL when off */
+    int desugared;
+} CompilerFrontendInput;
+
+/* Run the desugar stage over a whole source buffer.  Returns a newly
+   allocated transformed string, or NULL on failure.  When map_out is non-NULL
+   it receives a newly allocated map the caller frees with desugar_map_free();
+   when map_out is NULL the map is released immediately. */
+char *compiler_desugar_stage_apply(const char *source, struct DesugarMap **map_out);
+
+/* External `--desugar in [out]` writer; same stage, same bytes.  Returns 0 on
+   success, 1 on I/O or allocation failure. */
+int compiler_desugar_stage_write_file(const char *in, const char *out);
+
+/* Front end entry for run/compile: reads the file, runs the stage when
+   enable_desugar, and parses (mapped when the stage ran).  The transformed
+   buffer and map stay owned by the front end and are intentionally retained
+   for the parsed Program's lifetime.  input_out, when non-NULL, receives that
+   state; callers must not free it while the Program is alive. */
+Program *compiler_frontend_load(const char *path, int enable_desugar, CompilerFrontendInput *input_out);
+
 #endif

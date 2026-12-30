@@ -1041,7 +1041,7 @@ unsigned long timeout_ms = 0;
     for (;;) {
         if (argc >= 2 && strcmp(argv[1], "--err-json") == 0) g_err_json = 1;
         else if (argc >= 3 && strcmp(argv[1], "--desugar") == 0) {
-            return desugar_file(argv[2], argc >= 4 ? argv[3] : NULL);
+            return compiler_desugar_stage_write_file(argv[2], argc >= 4 ? argv[3] : NULL);
         }
         else if (argc >= 2 && strcmp(argv[1], "--safe") == 0) safe_mode = 1;
         else if (argc >= 2 && strcmp(argv[1], "--no-mods") == 0) load_mods = 0;
@@ -1458,14 +1458,8 @@ unsigned long timeout_ms = 0;
    never freed -- parse_program()'s AST StringViews point into it and are read
    at compile time (the same reason parse_program_file() leaks its source). */
 static Program *parse_script_or_desugared(const char *path) {
-    if (!g_desugar) return parse_program_file(path);
-    char *raw = inim_load_text(path);
-    if (!raw) return NULL;
-    DesugarMap *map = NULL;
-    char *desugared = desugar_source_mapped(raw, &map);
-    free(raw);
-    if (!desugared) return NULL;
-    /* Keep the map alive just like the transformed buffer: token/AST spans and
-       parser diagnostics can still consult it after the parse returns. */
-    return parse_program_mapped(desugared, map);
+    /* The rewrite runs as the compiler front-end source stage
+       (src/compiler/frontend.c): the transformed buffer and its byte ->
+       original-position map stay alive together for the AST's lifetime. */
+    return compiler_frontend_load(path, g_desugar, NULL);
 }

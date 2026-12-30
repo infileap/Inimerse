@@ -382,13 +382,6 @@ char *desugar_source_mapped(const char *src, DesugarMap **out_map) {
                 map->end_col[d] = (int)n + 2 + k;
                 d++;
             }
-        } else if (n > 0) {
-            out[d] = '\n';
-            map->line[d] = lineno;
-            map->col[d] = (int)n + 1;
-            map->end_line[d] = lineno;
-            map->end_col[d] = (int)n + 2;
-            d++;
         }
         out[d] = 0;
         if (nl_len > 0) lineno++;

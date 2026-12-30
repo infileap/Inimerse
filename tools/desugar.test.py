@@ -56,6 +56,138 @@ def find_engine():
     return None
 
 
+def find_probe(engine):
+    if len(sys.argv) > 2:
+        return Path(sys.argv[2]).resolve()
+    env = os.environ.get("INIMERSE_FRONTEND_PROBE")
+    if env:
+        return Path(env).resolve()
+    for name in ("frontend_probe", "frontend_probe.exe"):
+        cand = engine.parent / name
+        if cand.is_file() and os.access(cand, os.X_OK):
+            return cand.resolve()
+    return None
+
+
+def run_probe(probe, args):
+    proc = subprocess.run([str(probe)] + args, capture_output=True, text=False,
+                          timeout=60)
+    return proc
+
+
+def probe_rows(probe, path, desugar):
+    argv = ["--desugar", str(path)] if desugar else [str(path)]
+    proc = run_probe(probe, argv)
+    if proc.returncode != 0:
+        raise AssertionError(f"frontend_probe {' '.join(argv)} exited {proc.returncode}: "
+                             f"{proc.stderr.decode('utf-8', 'replace')}")
+    rows = []
+    for line in proc.stdout.decode("utf-8", "replace").splitlines():
+        parts = line.split()
+        if len(parts) != 8:
+            raise AssertionError(f"bad probe line: {line!r}")
+        kind, name, start, end, ln, col, endln, endcol = parts
+        rows.append((kind, name, int(start), int(end), int(ln), int(col),
+                     int(endln), int(endcol)))
+    return rows
+
+
+def same_positions(a, b):
+    """Rows that describe the same node on the same original line/column."""
+    return [(r[0], r[1], r[4], r[5], r[6], r[7]) for r in a] == \
+           [(r[0], r[1], r[4], r[5], r[6], r[7]) for r in b]
+
+
+def check_stage(engine, probe, td):
+    """The rewrite is a compiler front-end stage, not a CLI side path.
+
+    compiler_desugar_stage_apply() must produce exactly the bytes the external
+    `--desugar` writer emits, and parse_program_mapped() must put AST spans
+    back on the original source's line/column when the stage ran.
+    """
+    # Stage bytes equal the CLI writer bytes, including CRLF/no-final-newline
+    # inputs that shift line/column state.
+    byte_cases = {
+        "plain": SOURCE,
+        "crlf": 'say@chat "hello"\r\nx = 1\r\n',
+        "no_eol": 'say@ai "trace"',
+        "blank": '\n\nsay@chat "hello"\n\n',
+        "mixed": 'a = 1\rsay@chat "hi"\nstate = 2',
+    }
+    for label, source in byte_cases.items():
+        src = Path(td) / f"stage_{label}.im"
+        out = Path(td) / f"stage_{label}.out.im"
+        src.write_bytes(source.encode("utf-8"))
+        st = run_probe(probe, ["--stage", str(src)])
+        if st.returncode != 0:
+            raise AssertionError(f"stage {label}: probe exited {st.returncode}: "
+                                 f"{st.stderr.decode('utf-8', 'replace')}")
+        rc = subprocess.run([str(engine), "--desugar", str(src), str(out)],
+                            capture_output=True, timeout=60)
+        if rc.returncode != 0:
+            raise AssertionError(f"stage {label}: --desugar exited {rc.returncode}")
+        if st.stdout != out.read_bytes():
+            raise AssertionError(
+                f"stage {label}: compiler stage bytes differ from --desugar writer\n"
+                f"stage={st.stdout!r}\ncli={out.read_bytes()!r}")
+
+    # AST spans after the stage must name the ORIGINAL source positions.
+    # Line 1 is the rewritten sugar; line 2 is untouched and must match the
+    # same parse with the stage off, which is the compile-time guarantee.
+    sugared = Path(td) / "stage_span.im"
+    sugared.write_bytes(b'say@chat "hello"\nx = 1\n')
+    plain = Path(td) / "stage_span_plain.im"
+    # Same line 2 with no sugar, so only the stage's presence differs.
+    plain.write_bytes(b'\nx = 1\n')
+    mapped = probe_rows(probe, sugared, True)
+    unmapped_plain = probe_rows(probe, plain, False)
+    line2 = [r for r in mapped if r[4] == 2]
+    if not line2:
+        raise AssertionError(f"no mapped AST spans on original line 2: {mapped!r}")
+    if not same_positions(line2, unmapped_plain):
+        raise AssertionError(
+            "mapped spans for line 2 differ from the stage-off parse:\n"
+            f"mapped={line2!r}\nstage-off={unmapped_plain!r}")
+    first = [r for r in mapped if r[4] == 1]
+    if not first:
+        raise AssertionError(f"the sugared statement has no span at original line 1: {mapped!r}")
+    for r in first:
+        if r[5] < 1:
+            raise AssertionError(f"bad mapped column on original line 1: {r!r}")
+    # The stage-off path still refuses the sugar (default is unchanged).
+    off = run_probe(probe, [str(sugared)])
+    if off.returncode == 0:
+        raise AssertionError("frontend_probe without --desugar accepted say@chat; "
+                             "the stage must stay default-off")
+
+    # Malformed input AFTER a rewrite maps its diagnostic to the original
+    # position through the compiler front-end (run --desugar), and matches
+    # the position reported by the explicit preprocess+run path.
+    bad = Path(td) / "stage_bad.im"
+    bad.write_bytes(b'say@chat "hi"\nx = 1 @\n')
+    good_out = Path(td) / "stage_bad.out.im"
+    rc = subprocess.run([str(engine), "--desugar", str(bad), str(good_out)],
+                        capture_output=True, timeout=60)
+    if rc.returncode != 0:
+        raise AssertionError("--desugar failed on stage_bad.im")
+    r_internal = subprocess.run([str(engine), "--err-json", "--no-mods", "run",
+                                 "--desugar", str(bad)],
+                                capture_output=True, text=True, encoding="utf-8",
+                                errors="replace", timeout=60)
+    r_external = subprocess.run([str(engine), "--err-json", "--no-mods", "run",
+                                 str(good_out)],
+                                capture_output=True, text=True, encoding="utf-8",
+                                errors="replace", timeout=60)
+    e_internal = json_error(r_internal.stderr, "stage_bad internal")
+    e_external = json_error(r_external.stderr, "stage_bad external")
+    if (e_internal.get("line"), e_internal.get("col")) != (2, 7):
+        raise AssertionError(f"internal stage mapped the error to "
+                             f"{e_internal.get('line')}:{e_internal.get('col')}, want 2:7")
+    if (e_external.get("line"), e_external.get("col")) != (2, 7):
+        raise AssertionError(f"external preprocessed path reported "
+                             f"{e_external.get('line')}:{e_external.get('col')}, want 2:7")
+
+
 def json_error(stderr, label):
     for line in reversed(stderr.splitlines()):
         line = line.strip()
@@ -70,6 +202,8 @@ def json_error(stderr, label):
 def main():
     engine = find_engine()
     if not (engine): raise AssertionError("inimerse engine binary not found (set INIMERSE_BIN to override, or pass it as argv[1])")
+    probe = find_probe(engine)
+    if not (probe): raise AssertionError("frontend_probe binary not found (pass it as argv[2], or set INIMERSE_FRONTEND_PROBE; it lives beside the engine in the build dir)")
     with tempfile.TemporaryDirectory(prefix="inimerse-desugar-") as td:
         src = Path(td) / "in.im"
         out = Path(td) / "out.im"
@@ -117,6 +251,8 @@ def main():
                     raise AssertionError(
                         f"{label} ({mode}): want original position {want_line}:{want_col}, "
                         f"got {err.get('line')}:{err.get('col')} ({err!r})\n{r.stderr}")
+
+        check_stage(engine, probe, td)
 
     print("desugar tests: ok")
     return 0

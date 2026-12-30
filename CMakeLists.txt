@@ -417,7 +417,7 @@ if(INIMERSE_BUILD_ENGINE)
     src/types/typeset.c src/types/typeset_eval.c src/types/enum.c src/types/error_types.c src/types/registry.c
     src/vm/closure.c
     src/lexer/lexer.c src/parser/parser.c
-    src/compiler/bytecode.c src/compiler/compiler.c src/compiler/class_shape.c src/compiler/mir.c src/compiler/optimize.c
+    src/compiler/bytecode.c src/compiler/compiler.c src/compiler/class_shape.c src/compiler/mir.c src/compiler/optimize.c src/compiler/frontend.c
     src/compilation/checksum.c src/compilation/deps.c src/compilation/profiler.c src/compilation/debug_info.c src/compilation/wasm_backend.c
     src/vm/vm.c src/vm/params_v2.c src/vm/jit_mode.c
     # `vm_exec` is registered by BOTH runtimes (runtime.c on WIN32,
@@ -1327,7 +1327,7 @@ if(INIMERSE_BUILD_ENGINE)
     FAIL_REGULAR_EXPRESSION "case has no wildcard")
   # `--desugar`: `say@target expr` -> `say_target("target", expr)`, plus the
   # negative control that the engine refuses the sugar without the desugarer.
-  add_test(NAME desugar_runtime COMMAND ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/gated_run.py --shape "desugar tests: ok" -- ${INIMERSE_TEST_PYTHON} ${CMAKE_SOURCE_DIR}/tools/desugar.test.py $<TARGET_FILE:inimerse>)
+  add_test(NAME desugar_runtime COMMAND ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/gated_run.py --shape "desugar tests: ok" -- ${INIMERSE_TEST_PYTHON} ${CMAKE_SOURCE_DIR}/tools/desugar.test.py $<TARGET_FILE:inimerse> $<TARGET_FILE:frontend_probe>)
   set_tests_properties(desugar_runtime PROPERTIES
     WORKING_DIRECTORY ${CMAKE_SOURCE_DIR} TIMEOUT 30 LABELS "language;desugar"
     ENVIRONMENT "PYTHONIOENCODING=utf-8"
@@ -2905,3 +2905,15 @@ set_tests_properties(compile_opt_regression PROPERTIES WORKING_DIRECTORY ${CMAKE
 add_test(NAME class_shape_prototype_regression
          COMMAND ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/class_shape.test.py $<TARGET_FILE:inimerse>)
 set_tests_properties(class_shape_prototype_regression PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR} TIMEOUT 30 LABELS "language;class;regression")
+
+# Compiler front-end desugar stage probe: exercises compiler_frontend_load() and
+# compiler_desugar_stage_apply(), including span mapping back to the original
+# source when the stage runs.  Adds no CTest case (tools/desugar.test.py runs
+# it with the probe path appended to desugar_runtime).
+add_executable(frontend_probe
+  src/compiler/frontend.c src/compiler/frontend_probe.c
+  src/desugar_mod.c src/parser/parser.c src/lexer/lexer.c src/common/common.c)
+target_include_directories(frontend_probe PRIVATE src src/compiler src/parser src/lexer src/common src/vm)
+if(NOT WIN32)
+  target_compile_definitions(frontend_probe PRIVATE _GNU_SOURCE _stricmp=strcasecmp)
+endif()
