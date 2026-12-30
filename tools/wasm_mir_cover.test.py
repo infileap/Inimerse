@@ -486,6 +486,20 @@ WALK_CASES = [
     # ceiling disables the VM limit and is a no-op.  Every positive ceiling
     # (mem/threads/time/inst/vram) is refused by name because the VM enforces
     # it and this route cannot reproduce that limit.
+    # OP_IN over the value kinds this path can build.  The VM returns false
+    # for every non-container right operand and for empty dicts; an empty
+    # array on the right is true only when the left is also an empty array.
+    # The array/string/dict rows overwrite the left operand's register with the
+    # result, exercising the i64-local retag; the float row needs the extra
+    # bool local.
+    ("OP_IN",          "say [] in []\n",             "true"),
+    ("OP_IN",          "say 1 in []\n",              "false"),
+    ("OP_IN",          "say true in []\n",           "false"),
+    ("OP_IN",          "say {} in []\n",             "false"),
+    ("OP_IN",          "say [] in {}\n",             "false"),
+    ("OP_IN",          'say "x" in "abc"\n',         "false"),
+    ("OP_IN",          "say nil in []\n",            "false"),
+    ("OP_IN",          "say 1.5 in []\n",           "false"),
     ("OP_DECLARE",     "declare { mem 0 }\nsay 1\n",     "1"),
     ("OP_DECLARE",     "declare { threads 4 }\nsay 1\n",
                        ("refused", "OP_DECLARE kind 1")),

@@ -2155,7 +2155,7 @@ static int op_writes_bool(int op) {
     return op == OP_NOT || op == OP_EQ || op == OP_NEQ ||
            op == OP_EQK || op == OP_NEQK ||
            op == OP_LT || op == OP_GT || op == OP_LE || op == OP_GE ||
-           op == OP_AND || op == OP_OR || op == OP_IS_NIL;
+           op == OP_AND || op == OP_OR || op == OP_IS_NIL || op == OP_IN;
 }
 
 static int mir_is_target(const MirCtx *c, int target) {
@@ -2184,7 +2184,8 @@ static int mir_op_writes_result(int op) {
     case OP_NEG: case OP_NOT: case OP_EQ: case OP_NEQ:
     case OP_EQK: case OP_NEQK:
     case OP_LT: case OP_GT: case OP_LE: case OP_GE:
-    case OP_AND: case OP_OR: case OP_ADD: case OP_SUB: case OP_MUL:
+    case OP_AND: case OP_OR: case OP_IN:
+    case OP_ADD: case OP_SUB: case OP_MUL:
     case OP_DIV: case OP_MOD: case OP_CONCAT:
     case OP_MIN: case OP_MAX:
     case OP_LOAD_GLOBAL: case OP_IS_NIL: case OP_INDEX_GET:
@@ -2718,6 +2719,46 @@ static int mir_emit_one(MirCtx *c, const IrInsn *in) {
         bput(c->w, W_LOCAL_SET); bleb_u(c->w, (unsigned long)dst_slot);
         c->kind[dst] = MIR_K_BOOL;
         c->kind_op[dst] = op;
+        return 0;
+    }
+    case OP_IN: {
+        /* The VM's membership test is false for every non-container right
+           operand, and for an empty array it is true only when the left
+           operand is also an array (the subset's arrays are all empty).  The
+           set and non-empty container cases cannot reach this path: their
+           producers (OP_NEW_SET/OP_PUSH_REG) are not lowered.  A result that
+           overwrites an array, dict, string or nil register reuses its i64
+           local, because those values already live in i64; a float target
+           needs the extra i64 local reserved for bool results. */
+        int lhs = r2, rhs = r3, dst = in->dst, dst_slot;
+        if (lhs < 0 || lhs >= MIR_MAX_REGS || c->slot[lhs] < 0) return 1;
+        if (rhs < 0 || rhs >= MIR_MAX_REGS || c->slot[rhs] < 0) return 1;
+        if (dst < 0 || dst >= MIR_MAX_REGS || c->slot[dst] < 0) return 1;
+        if (c->kind[dst] == MIR_K_FLOAT) {
+            g_kind_writes++;
+            if (c->next_extra >= c->int_total) {
+                snprintf(g_err, sizeof(g_err),
+                         "wasm mir: OP_IN needs a new bool local for register %d "
+                         "but none was reserved", dst);
+                return 3;
+            }
+            dst_slot = c->next_extra++;
+            c->slot[dst] = dst_slot;
+        } else if (c->kind[dst] == MIR_K_STRING ||
+                   c->kind[dst] == MIR_K_ARRAY ||
+                   c->kind[dst] == MIR_K_DICT ||
+                   c->kind[dst] == MIR_K_NIL) {
+            g_kind_writes++;
+            dst_slot = c->slot[dst];
+        } else {
+            if (claim_slot(c, dst, MIR_K_BOOL, op)) return 3;
+            dst_slot = c->slot[dst];
+        }
+        mir_push_i64(c, (c->kind[rhs] == MIR_K_ARRAY &&
+                         c->kind[lhs] == MIR_K_ARRAY) ? 1 : 0);
+        bput(c->w, W_LOCAL_SET); bleb_u(c->w, (unsigned long)dst_slot);
+        c->kind[dst] = MIR_K_BOOL;
+        c->kind_op[dst] = OP_IN;
         return 0;
     }
     case OP_NEG: {
@@ -3618,7 +3659,7 @@ static int mir_emit_one(MirCtx *c, const IrInsn *in) {
    reads it from here instead of restating the list in its own file: two copies
    of "what can this lowering emit" is the defect this batch is about. */
 static const char *kMirCases =
-    "OP_LOADK_INT,OP_LOADK_BOOL,OP_LOADK_FLOAT,OP_LOADK_I64,OP_LOADK_STRING,OP_MOV,OP_NEG,OP_NOT,OP_EQ,OP_NEQ,OP_EQK,OP_NEQK,OP_LT,OP_GT,OP_LE,OP_GE,OP_AND,OP_OR,OP_ADD,OP_SUB,OP_MUL,OP_DIV,OP_MOD,OP_LOAD_GLOBAL,OP_STORE_GLOBAL,OP_IS_NIL,OP_JUMP,OP_JUMP_IF_FALSE,OP_JUMP_IF_TRUE,OP_SAY,OP_CONCAT,OP_INDEX_GET,OP_STOP,OP_RETURN,OP_MIN,OP_MAX,OP_NEW_ARRAY,OP_NEW_DICT,OP_HALT,OP_DECLARE";
+    "OP_LOADK_INT,OP_LOADK_BOOL,OP_LOADK_FLOAT,OP_LOADK_I64,OP_LOADK_STRING,OP_MOV,OP_NEG,OP_NOT,OP_EQ,OP_NEQ,OP_EQK,OP_NEQK,OP_LT,OP_GT,OP_LE,OP_GE,OP_AND,OP_OR,OP_ADD,OP_SUB,OP_MUL,OP_DIV,OP_MOD,OP_LOAD_GLOBAL,OP_STORE_GLOBAL,OP_IS_NIL,OP_JUMP,OP_JUMP_IF_FALSE,OP_JUMP_IF_TRUE,OP_SAY,OP_CONCAT,OP_INDEX_GET,OP_STOP,OP_RETURN,OP_MIN,OP_MAX,OP_NEW_ARRAY,OP_NEW_DICT,OP_HALT,OP_DECLARE,OP_IN";
 
 const char *wasm_mir_cases(void) { return kMirCases; }
 
@@ -3850,7 +3891,7 @@ int wasm_compile_mir(const IrModule *m, const char *output_path) {
             case OP_EQ: case OP_NEQ:
             case OP_EQK: case OP_NEQK:
             case OP_LT: case OP_GT: case OP_LE: case OP_GE:
-            case OP_AND: case OP_OR: case OP_IS_NIL:
+            case OP_AND: case OP_OR: case OP_IS_NIL: case OP_IN:
                                  c.kind[d] = MIR_K_BOOL;  break;
             case OP_MIN: case OP_MAX:
                                  c.kind[d] = MIR_K_NIL;   break;
