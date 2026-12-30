@@ -258,6 +258,18 @@ false
 true
 """
 
+STR_ADD_FOLD_SOURCE = '''say "a" + "b"
+say "" + "x"
+say "a" + ""
+say "ab" + "cd"
+'''
+
+STR_ADD_FOLD_EXPECTED = """ab
+x
+a
+abcd
+"""
+
 # Numeric opcode fields (src/compiler/bytecode.h): every field of a dumped
 # instruction can be negative (e.g. LOADK_INT r, -7 or LOADK_I64 high half).
 INSN = re.compile(r"^-?\d+,-?\d+,-?\d+,-?\d+$")
@@ -363,6 +375,18 @@ def foldable_str_cmp_patterns(ins):
         if (prev[0] == OP_LOADK_STRING and cur[0] in (OP_EQK, OP_NEQK) and
                 prev[1] == cur[2]):
             found.append(cur[0])
+    return found
+
+
+def foldable_str_add_patterns(ins):
+    """Adjacent string literal loads feeding a foldable ADD."""
+    found = []
+    for i in range(2, len(ins)):
+        a, b, c = ins[i - 2], ins[i - 1], ins[i]
+        if (a[0] == OP_LOADK_STRING and b[0] == OP_LOADK_STRING and
+                c[0] == OP_ADD and a[1] != b[1] and
+                a[1] == c[2] and b[1] == c[3]):
+            found.append(c[0])
     return found
 
 
@@ -614,6 +638,20 @@ def main():
         for level in (1, 2):
             expect(foldable_str_cmp_patterns(scmp_ins[level]) == [],
                    f"-O{level} left string comparison patterns unfolded")
+        sadd_src = os.path.join(tmp, "fold_str_add.im")
+        with open(sadd_src, "w", encoding="utf-8") as f:
+            f.write(STR_ADD_FOLD_SOURCE)
+        for level in (0, 1, 2):
+            rc, out, err = run(exe, ["--no-mods", f"-O{level}", sadd_src], tmp)
+            expect(rc == 0 and out == STR_ADD_FOLD_EXPECTED,
+                   f"str add fold -O{level}: rc={rc} out={out!r} err={err!r}")
+        sadd_ins = {level: dump(exe, level, sadd_src, tmp)
+                    for level in (0, 1, 2)}
+        expect(len(foldable_str_add_patterns(sadd_ins[0])) == 4,
+               f"-O0 should expose four string add patterns: {sadd_ins[0]}")
+        for level in (1, 2):
+            expect(foldable_str_add_patterns(sadd_ins[level]) == [],
+                   f"-O{level} left string add patterns unfolded")
         divmod_out = os.path.join(tmp, "divmod_o2.inim")
         rc, out, err = run(
             exe, ["--no-mods", "-O2", "compile", divmod_src, divmod_out], tmp)

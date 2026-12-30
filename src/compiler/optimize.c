@@ -4,9 +4,10 @@
  *   O1: fold an int-literal arithmetic/comparison/negation/not/and/or whose
  *       operands were just loaded as integer constants, fold a finite
  *       float-literal arithmetic/comparison/negation whose operands were just
- *       loaded, fold an exact int division and int modulo, fold a conditional
- *       whose condition was just loaded as a constant, drop the unreachable
- *       branch, and drop jumps that land on the next instruction.
+ *       loaded, fold an exact int division and int modulo, fold adjacent
+ *       string-literal concatenation and comparisons, fold a conditional whose
+ *       condition was just loaded as a constant, drop the unreachable branch,
+ *       and drop jumps that land on the next instruction.
  *   O2: additionally thread jumps through unconditional jumps and delete
  *       straight-line code after an unconditional jump until the next
  *       control-flow entry point.
@@ -152,6 +153,14 @@ static void set_float_const(Bytecode *bc, RegInstruction *ins, double value) {
     ins->r3 = 0;
 }
 
+/* Write a string constant through the existing pool.  The caller owns the
+   temporary combined buffer; bytecode_add_string copies it. */
+static void set_string_const(Bytecode *bc, RegInstruction *ins, const char *value) {
+    ins->op = OP_LOADK_STRING;
+    ins->r2 = bytecode_add_string(bc, value);
+    ins->r3 = 0;
+}
+
 /* Optimize exactly one bytecode block's instruction stream, including its
    TRY table, labels and debug line table.  extra_incoming, when non-NULL,
    is an array of old_count flags marking offsets reachable from outside
@@ -282,6 +291,26 @@ static int optimize_code(Bytecode *bc, int level,
                 set_bool_const(ins, ins->op == OP_EQK ? eq : !eq);
                 local.const_ops_folded++;
                 continue;
+            }
+            if (ins->op == OP_ADD && i >= 2 && !incoming[i - 1]) {
+                RegInstruction *la = &bc->code[i - 2];
+                RegInstruction *lb = &bc->code[i - 1];
+                const char *sa = NULL, *sb = NULL;
+                if (la->r1 != lb->r1 && la->r1 == ins->r2 &&
+                    lb->r1 == ins->r3 &&
+                    loadk_string_value(bc, la, &sa) &&
+                    loadk_string_value(bc, lb, &sb)) {
+                    size_t la_len = strlen(sa), lb_len = strlen(sb);
+                    char *joined = (char *)malloc(la_len + lb_len + 1);
+                    if (joined) {
+                        memcpy(joined, sa, la_len);
+                        memcpy(joined + la_len, sb, lb_len + 1);
+                        set_string_const(bc, ins, joined);
+                        free(joined);
+                        local.const_ops_folded++;
+                        continue;
+                    }
+                }
             }
             if (ins->op != OP_ADD && ins->op != OP_SUB && ins->op != OP_MUL &&
                 ins->op != OP_DIV && ins->op != OP_MOD &&
