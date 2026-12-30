@@ -1778,6 +1778,9 @@ def self_check():
            duplicate_rows(two_rows), [])
     expect("a table of claimed, distinct rows is silent",
            walk_scope(two_rows, {"OP_ADD"}, {}), [])
+    expect("a stale full-output pin is caught",
+           len(walk_scope(two_rows, {"OP_ADD"},
+                          {("OP_ADD", "other\n"): "x"})), 1)
     # These three were a second copy of the walk_class trio above, worded a
     # little differently: repeated cells inflate the check count and make the
     # suite look broader than it is.  They now test the census's SCOPE, which

@@ -2042,7 +2042,7 @@ add_test(NAME wasm_mir_cover_regression
 set_tests_properties(wasm_mir_cover_regression PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR} TIMEOUT 900 LABELS "aot;wasm;regression" PASS_REGULAR_EXPRESSION "IR-WASM-MIR-VERDICT\\|PASS")
 # Its self-check, including the cells that pin the reading's own call site.
 add_test(NAME wasm_mir_cover_selfcheck_regression
-         COMMAND ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/gated_run.py --shape "wasm_mir self-check: ok \\(85 checks\\)" --exit 0 -- ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/wasm_mir_cover.test.py --self-check)
+         COMMAND ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/gated_run.py --shape "wasm_mir self-check: ok \\(86 checks\\)" --exit 0 -- ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/wasm_mir_cover.test.py --self-check)
 set_tests_properties(wasm_mir_cover_selfcheck_regression PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR} TIMEOUT 120 LABELS "aot;regression")
 
 # The ratchet's floor had a self-check only a human could run.  The gate's

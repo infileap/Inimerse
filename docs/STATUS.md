@@ -22891,7 +22891,7 @@ census found three real defects: `aot_mir_cover.test.py` printed
 `mir_express self-check: ok (0 checks)`, and `wasm_mir_cover.test.py` printed
 `wasm_mir self-check: ok (0 checks)`.  Each now refuses the verdict when
 nothing ran.  Their **passing shapes are unchanged** -- `ok (38 checks)`,
-`ok (39 checks)`, `ok (85 checks)`.
+`ok (39 checks)`, `ok (86 checks)`.
 
 **The region has to be found before it can be trusted.**  Three ways it was
 not: a direct dispatch that calls through `sys.exit(self_check())` matches
