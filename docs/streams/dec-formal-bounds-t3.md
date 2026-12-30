@@ -282,3 +282,13 @@ wasm MIR 读数：`IR-WASM-MIR-TABLE|impl=mir|cases=37|enum=67`、`IR-WASM-MIR-I
 构造矩阵 `probes=100 same=97 differ=0 c-fails=0 sh-fails=0 expected-differ=3`（新增 `minmax-scalar` 探针一致，输出 `MARK=nil,nil,nil,nil`）；`extract_probe_table.py` 的 `BASELINE` 从 `99/96/3` 更新为 `100/97/3`，`EXPECT|total=100|same=97|differ=3|status=match`。`check_baseline_counts` 重取 `src/` 70,612 行 / `.c` 67,162 行 / `selfhost/` 5,060 行（11/11 match）；`check_line_refs` assertions=0；paired `loadable=yes`、`selfhost route cases=293 agrees`；自举定点实测文本 `c2302542f6db6e09ce8ed3067bd8859adb3ca75682789649e6da9c669a80587b`（15,692 行 / 271,773 B）、INIMBC 镜像 `6c8d5d3ca91f1f593da5133744ace89e032b5f40c01e2d0b1e450575c8e77325`（6,647 行 / 236,388 B）；outlet `gen1-vs-gen2` 同镜像；artifact-format c=INIMBC 234,387 bytes。`check_obs_markers` 2997 citations / records 571 / pointers 2426 / delta +192（ceiling 192），`check_obs_ledger` 15/15 PASS；相关 CTest 26/26 passed。
 
 边界：只支持非 set 实参的静态 NIL `OP_MIN`/`OP_MAX`；本路径没有 set 值模型，合集 set 的 min/max 无法覆盖；字符串目标与 bool 结果目标按名拒绝；仍无通用逐指令 kind 表；still-on-ast 30/67 未迁移。 [obs: 61ce0cac]
+
+## 21. 后续读数：wasm MIR 空数组/空字典字面量（2026-12-30）
+
+本轮 IR 收敛增量（`ir/wasm-mir-containers`，基于 `b5125a2f`）给 wasm MIR 路径补 `OP_NEW_ARRAY`/`OP_NEW_DICT` 的空字面量最小静态子集：VM 的 `OP_NEW_ARRAY`/`OP_NEW_DICT`（`src/vm/vm.c:3620`、`src/vm/vm.c:3648`）创建空堆对象，本路径用 `MIR_K_ARRAY`/`MIR_K_DICT` 与静态 `[]`/`{}` 字节共享字符串打包形状，`OP_SAY` 经既有字符串打印导入输出；非空字面量与数值/比较/重标签路径按名拒绝，模块在字符串池后追加 6 字节并重算内存页。`kMirCases` 37→39，`WALK_CASES` 新增 4 行。 [obs: b5125a2f]
+
+wasm MIR 读数：`IR-WASM-MIR-TABLE|impl=mir|cases=39|enum=67`、`IR-WASM-MIR-IMPORTS|declared=6|actual=6|basis=source-scan|agree=yes`、`IR-WASM-MIR-KIND-CONFLICT|rows=189|writes=686|conflicts=2|type-checks=0|type-conflicts=0|clash-rows=2|kind-agree=yes|type-agree=n/a`、`IR-WASM-MIR-CLAIMS|claimed=39|driven=39|undriven=(none)`、`OP_NEW_ARRAY rows=2 rows-agree=2`、`OP_NEW_DICT rows=2 rows-agree=2`、`IR-WASM-MIR-VERDICT|PASS|shell-mentions=7|walks=yes|moved=39|driven=39|enum=67|agree-program=no|incomplete=28|gate=enforced`；still-on-ast 28/67。
+
+构造矩阵 `probes=101 same=98 differ=0 c-fails=0 sh-fails=0 expected-differ=3`（新增 `empty-containers` 探针，输出 `MARK=[],{}` 一致）；`extract_probe_table.py` 的 `BASELINE` 从 `100/97/3` 更新为 `101/98/3`，`EXPECT|total=101|same=98|differ=3|status=match`。`check_baseline_counts` 重取 `src/` 70,718 行 / `.c` 67,268 行 / `selfhost/` 5,060 行（11/11 match）；`check_line_refs` assertions=0；paired `loadable=yes`、`selfhost route cases=293 agrees`；`check_obs_markers` 3002 citations / records 576 / pointers 2426 / delta +192（ceiling 192），`check_obs_ledger` 15/15 PASS；相关 CTest 23/23 passed。
+
+边界：只支持空数组/空字典字面量的直线打印与传播；非空字面量、数值/比较/算术使用、容器间重标签与全局模型交互均按名拒绝；`OP_NEW_SET`/`OP_BIND`/`OP_CALL_BUILTIN` 仍不在子集；仍无通用逐指令 kind 表；still-on-ast 28/67 未迁移。 [obs: b5125a2f]

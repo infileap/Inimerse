@@ -138,6 +138,7 @@ PROBES = [
     ("concat-all-string", 'say "MARK=" + "a\\\\n" + "b" + "c"\n', None),
     ("global-int-roundtrip", 'int x = 7\nx = 9\nsay "MARK=" + str(x)\n', None),
     ("minmax-scalar", 'say "MARK=" + str(min(42)) + "," + str(max(1.5)) + "," + str(min(true)) + "," + str(max("x"))\n', None),
+    ("empty-containers", 'say "MARK=" + str([]) + "," + str({})\n', None),
 ]
 
 LIBX = 'func libx_value() {\n    return 41\n}\n'
@@ -166,6 +167,7 @@ EXPECTED_OUTPUT = {
     "string-index-get": "MARK=b",
     "global-int-roundtrip": "MARK=9",
     "minmax-scalar": "MARK=nil,nil,nil,nil",
+    "empty-containers": "MARK=[],{}",
 }
 
 EXPECT_FAIL = {

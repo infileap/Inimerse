@@ -415,6 +415,16 @@ WALK_CASES = [
     ("OP_JUMP_IF_TRUE",  "case 34 {\n  34: say 1\n  _: say 2\n}\n", "1"),
     ("OP_JUMP_IF_TRUE",  "case 34 {\n  35: say 1\n  _: say 2\n}\n", "2"),
     ("OP_SAY",         "say 1\n",                   "1"),
+    # OP_NEW_ARRAY/OP_NEW_DICT lower only the empty literal: the VM's printer
+    # renders those as [] and {}, so the empty container shares the packed
+    # string representation.  Equality on two containers is refused by the
+    # numeric guard instead of comparing their handles as packed bytes.
+    ("OP_NEW_ARRAY",   "say []\n",                   "[]"),
+    ("OP_NEW_ARRAY",   "say [] == []\n",
+                       ("refused", "reads array register")),
+    ("OP_NEW_DICT",    "say {}\n",                   "{}"),
+    ("OP_NEW_DICT",    "say {} == {}\n",
+                       ("refused", "reads dict register")),
     # OP_CONCAT in its all-string form allocates a result buffer after the
     # static data and copies each packed operand.  The double backslash keeps
     # the compiler's all-literal fold from replacing the chain with one
@@ -1266,7 +1276,7 @@ def duplicate_rows(rows):
     return dup
 
 
-def walk_scope(rows, moved_ops):
+def walk_scope(rows, moved_ops, full_output=FULL_OUTPUT_WALK_CASES):
     """Problems with the driver table itself, rather than with what it measured."""
     problems = []
     bad = unclaimed_rows(rows, moved_ops)
@@ -1282,7 +1292,7 @@ def walk_scope(rows, moved_ops):
             "same opcode (%s), so the table claims more rows than it measures"
             % (len(dup), ",".join(sorted(dup))))
     present = {(op, src) for op, src, _want in rows}
-    stale = sorted(set(FULL_OUTPUT_WALK_CASES) - present)
+    stale = sorted(set(full_output) - present)
     if stale:
         problems.append(
             "wasm mir: %d FULL_OUTPUT_WALK_CASES key(s) name no WALK_CASES row (%s), "
@@ -1767,7 +1777,7 @@ def self_check():
     expect("distinct programs for one opcode are not called duplicates",
            duplicate_rows(two_rows), [])
     expect("a table of claimed, distinct rows is silent",
-           walk_scope(two_rows, {"OP_ADD"}), [])
+           walk_scope(two_rows, {"OP_ADD"}, {}), [])
     # These three were a second copy of the walk_class trio above, worded a
     # little differently: repeated cells inflate the check count and make the
     # suite look broader than it is.  They now test the census's SCOPE, which
