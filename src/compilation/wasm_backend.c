@@ -3580,13 +3580,12 @@ static int mir_emit_one(MirCtx *c, const IrInsn *in) {
         bput(c->w, W_RETURN);
         return 0;
     case OP_DECLARE: {
-        /* A declaration sets a resource ceiling, and the VM enables a ceiling
-           only when its value is positive.  This path neither has a thread
-           runtime for the thread limit nor a GUI/VRAM consumer; thread and
-           vram declarations are inert here, while a positive mem/time/inst
-           ceiling changes where the interpreter would stop and cannot be
-           reproduced by the emitted module.  Those are refused by name; a
-           non-positive value declares nothing and is a no-op. */
+        /* OP_DECLARE sets a resource ceiling.  The VM enforces every kind:
+           mem/time/inst at execution checkpoints, threads on thread start,
+           vram in gui_mod.  This route supports none of those operations and
+           does not reproduce a ceiling, so a positive value is refused by
+           name.  The VM only engages a ceiling when its value is positive;
+           a non-positive value disables it and is therefore a no-op. */
         int kind = in->dst;
         int fidx = r2;
         double dv;
@@ -3602,7 +3601,7 @@ static int mir_emit_one(MirCtx *c, const IrInsn *in) {
             return 3;
         }
         dv = c->m->kfloat[fidx];
-        if ((kind == 0 || kind == 2 || kind == 3) && dv > 0.0) {
+        if (dv > 0.0) {
             snprintf(g_err, sizeof(g_err),
                      "wasm mir: OP_DECLARE kind %d = %.17g sets a ceiling this path "
                      "cannot reproduce", kind, dv);
