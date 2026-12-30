@@ -340,6 +340,27 @@ WALK_CASES = [
     # (which is what a straight i64 local would print without the NIL kind).
     ("OP_LOAD_GLOBAL", "say nosuchglobal\n",        "nil"),
     ("OP_LOAD_GLOBAL", "say nil\n",                 "nil"),
+    # A stored integer global is mapped to one i64 local in a single-function
+    # straight-line module.  The non-negative load below has to follow its
+    # store; the store rows exercise both the local write and the following
+    # load, and the refusal rows pin what the minimal model does not cover.
+    ("OP_LOAD_GLOBAL", "int x = 7\nsay x\n",       "7"),
+    ("OP_STORE_GLOBAL", "int x = 7\nsay x\n",      "7"),
+    ("OP_STORE_GLOBAL", "int x = 7\nx = 9\nsay x\n", "9"),
+    ("OP_STORE_GLOBAL", "int x = 7\nsay x\nx = 9\nsay x\n", "9"),
+    ("OP_STORE_GLOBAL", "int a = 1\nint b = 2\nsay a\nsay b\n", "2"),
+    ("OP_STORE_GLOBAL", "int x = 7\nint y = 3\nx = y\nsay x\n", "3"),
+    ("OP_STORE_GLOBAL", "say 1\nint x = 7\n",      "1"),
+    ("OP_STORE_GLOBAL", 'str s = "hi"\nsay s\n',
+                       ("refused", "only stores integer registers")),
+    ("OP_STORE_GLOBAL", "bool b = true\nsay b\n",
+                       ("refused", "only stores integer registers")),
+    ("OP_STORE_GLOBAL", "float f = 1.5\nsay f\n",
+                       ("refused", "only stores integer registers")),
+    ("OP_STORE_GLOBAL", "int x = 7\nif true {\n    say x\n}\nsay x\n",
+                       ("refused", "single-function straight-line module")),
+    ("OP_STORE_GLOBAL", "func f() { return 1 }\nint x = 7\nsay x\n",
+                       ("refused", "single-function straight-line module")),
     # OP_IS_NIL only tests a value produced by the immediately preceding
     # instruction: a static kind is not a runtime tag, because a register
     # written on two branches can hold different kinds when the test runs.

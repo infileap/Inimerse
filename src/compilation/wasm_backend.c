@@ -2099,6 +2099,7 @@ enum { MIR_K_INT = 0, MIR_K_FLOAT = 1, MIR_K_BOOL = 2, MIR_K_NIL = 3,
        MIR_K_STRING = 4 };
 
 #define MIR_MAX_REGS 120
+#define MIR_MAX_GLOBALS 64
 /* The printers, the error hook and the string printer; they occupy function
    indices 0..5 and every local function sits after them.  Named once so the
    export section and the CALL encoding cannot disagree. */
@@ -2123,6 +2124,11 @@ typedef struct {
     int              ip;                    /* current instruction index, for jump depth */
     int             *jump_targets;          /* sorted forward targets, one block each */
     int              jump_target_count;
+    int              global_index[MIR_MAX_GLOBALS];   /* script global indices mapped */
+    int              global_slot[MIR_MAX_GLOBALS];    /* their wasm i64 locals */
+    int              global_stored[MIR_MAX_GLOBALS];  /* set by the first store */
+    int              n_globals;
+    int              global_base;
 } MirCtx;
 
 static void mir_push_i64(MirCtx *c, long long v) { bput(c->w, W_I64_CONST); bleb_s(c->w, v); }
@@ -2155,6 +2161,12 @@ static int mir_is_target(const MirCtx *c, int target) {
     for (int k = 0; k < c->jump_target_count; k++)
         if (c->jump_targets[k] == target) return 1;
     return 0;
+}
+
+static int mir_global_lookup(const MirCtx *c, int idx) {
+    for (int k = 0; k < c->n_globals; k++)
+        if (c->global_index[k] == idx) return k;
+    return -1;
 }
 
 static int mir_op_reads_numeric(int op) {
@@ -2487,19 +2499,83 @@ static int mir_emit_one(MirCtx *c, const IrInsn *in) {
         bput(c->w, W_LOCAL_SET); bleb_u(c->w, (unsigned long)s1);
         return 0;
     case OP_LOAD_GLOBAL: {
-        if (r2 != -1) {
+        if (r2 == -1) {
+            if (in->dst < 0 || in->dst >= MIR_MAX_REGS || c->slot[in->dst] < 0)
+                return 1;
+            if (claim_slot(c, in->dst, MIR_K_NIL, op)) return 3;
+            mir_push_i64(c, 0);
+            bput(c->w, W_LOCAL_SET); bleb_u(c->w, (unsigned long)c->slot[in->dst]);
+            c->kind[in->dst] = MIR_K_NIL;
+            c->kind_op[in->dst] = OP_LOAD_GLOBAL;
+            return 0;
+        }
+        {
+            int g = r2;
+            int gi;
+            if (c->m->nfuncs != 1 || c->jump_target_count != 0) {
+                snprintf(g_err, sizeof(g_err),
+                         "wasm mir: OP_LOAD_GLOBAL of global %d is refused: this "
+                         "path maps globals to locals only in a single-function "
+                         "straight-line module (functions=%d, jump-targets=%d)",
+                         g, c->m->nfuncs, c->jump_target_count);
+                return 3;
+            }
+            gi = mir_global_lookup(c, g);
+            if (gi < 0 || !c->global_stored[gi]) {
+                snprintf(g_err, sizeof(g_err),
+                         "wasm mir: OP_LOAD_GLOBAL of global %d reads before any "
+                         "OP_STORE_GLOBAL; this path only loads a mapped global "
+                         "after its first integer store", g);
+                return 3;
+            }
+            if (in->dst < 0 || in->dst >= MIR_MAX_REGS || c->slot[in->dst] < 0)
+                return 1;
+            if (c->kind[in->dst] == MIR_K_FLOAT) {
+                snprintf(g_err, sizeof(g_err),
+                         "wasm mir: OP_LOAD_GLOBAL of global %d writes integer "
+                         "register %d which this path holds as float; it cannot "
+                         "relabel a float register for a later instruction", g,
+                         in->dst);
+                return 3;
+            }
+            if (claim_slot(c, in->dst, MIR_K_INT, op)) return 3;
+            bput(c->w, W_LOCAL_GET); bleb_u(c->w, (unsigned long)c->global_slot[gi]);
+            bput(c->w, W_LOCAL_SET); bleb_u(c->w, (unsigned long)c->slot[in->dst]);
+            c->kind[in->dst] = MIR_K_INT;
+            c->kind_op[in->dst] = OP_LOAD_GLOBAL;
+            return 0;
+        }
+    }
+    case OP_STORE_GLOBAL: {
+        int g = in->dst;
+        int src = r2;
+        int gi;
+        if (c->m->nfuncs != 1 || c->jump_target_count != 0) {
             snprintf(g_err, sizeof(g_err),
-                     "wasm mir: OP_LOAD_GLOBAL of global %d is refused: this "
-                     "path only loads the VM nil result from index -1", r2);
+                     "wasm mir: OP_STORE_GLOBAL of global %d is refused: this "
+                     "path maps globals to locals only in a single-function "
+                     "straight-line module (functions=%d, jump-targets=%d)",
+                     g, c->m->nfuncs, c->jump_target_count);
             return 3;
         }
-        if (in->dst < 0 || in->dst >= MIR_MAX_REGS || c->slot[in->dst] < 0)
-            return 1;
-        if (claim_slot(c, in->dst, MIR_K_NIL, op)) return 3;
-        mir_push_i64(c, 0);
-        bput(c->w, W_LOCAL_SET); bleb_u(c->w, (unsigned long)c->slot[in->dst]);
-        c->kind[in->dst] = MIR_K_NIL;
-        c->kind_op[in->dst] = OP_LOAD_GLOBAL;
+        if (src < 0 || src >= MIR_MAX_REGS || c->slot[src] < 0) return 1;
+        if (c->kind[src] != MIR_K_INT) {
+            snprintf(g_err, sizeof(g_err),
+                     "wasm mir: OP_STORE_GLOBAL of global %d stores %s register "
+                     "%d; this path only stores integer registers",
+                     g, mir_kind_name(c->kind[src]), src);
+            return 3;
+        }
+        gi = mir_global_lookup(c, g);
+        if (gi < 0) {
+            snprintf(g_err, sizeof(g_err),
+                     "wasm mir: OP_STORE_GLOBAL of global %d has no reserved "
+                     "integer local", g);
+            return 3;
+        }
+        bput(c->w, W_LOCAL_GET); bleb_u(c->w, (unsigned long)c->slot[src]);
+        bput(c->w, W_LOCAL_SET); bleb_u(c->w, (unsigned long)c->global_slot[gi]);
+        c->global_stored[gi] = 1;
         return 0;
     }
     case OP_IS_NIL: {
@@ -3410,7 +3486,7 @@ static int mir_emit_one(MirCtx *c, const IrInsn *in) {
    reads it from here instead of restating the list in its own file: two copies
    of "what can this lowering emit" is the defect this batch is about. */
 static const char *kMirCases =
-    "OP_LOADK_INT,OP_LOADK_BOOL,OP_LOADK_FLOAT,OP_LOADK_I64,OP_LOADK_STRING,OP_MOV,OP_NEG,OP_NOT,OP_EQ,OP_NEQ,OP_EQK,OP_NEQK,OP_LT,OP_GT,OP_LE,OP_GE,OP_AND,OP_OR,OP_ADD,OP_SUB,OP_MUL,OP_DIV,OP_MOD,OP_LOAD_GLOBAL,OP_IS_NIL,OP_JUMP,OP_JUMP_IF_FALSE,OP_JUMP_IF_TRUE,OP_SAY,OP_CONCAT,OP_INDEX_GET,OP_STOP,OP_RETURN,OP_HALT";
+    "OP_LOADK_INT,OP_LOADK_BOOL,OP_LOADK_FLOAT,OP_LOADK_I64,OP_LOADK_STRING,OP_MOV,OP_NEG,OP_NOT,OP_EQ,OP_NEQ,OP_EQK,OP_NEQK,OP_LT,OP_GT,OP_LE,OP_GE,OP_AND,OP_OR,OP_ADD,OP_SUB,OP_MUL,OP_DIV,OP_MOD,OP_LOAD_GLOBAL,OP_STORE_GLOBAL,OP_IS_NIL,OP_JUMP,OP_JUMP_IF_FALSE,OP_JUMP_IF_TRUE,OP_SAY,OP_CONCAT,OP_INDEX_GET,OP_STOP,OP_RETURN,OP_HALT";
 
 const char *wasm_mir_cases(void) { return kMirCases; }
 
@@ -3564,6 +3640,26 @@ int wasm_compile_mir(const IrModule *m, const char *output_path) {
         c.jump_targets = targets;
         c.jump_target_count = ntargets;
 
+        /* Collect each script global a store names, in first-appearance order.
+           The mapped locals are allocated after the register and concat
+           temporaries, once their count is known. */
+        for (int i = 0; i < fn->ninsns; i++) {
+            const IrInsn *in = &fn->insns[i];
+            int g;
+            if (in->op != OP_STORE_GLOBAL) continue;
+            g = in->dst;
+            if (mir_global_lookup(&c, g) >= 0) continue;
+            if (c.n_globals >= MIR_MAX_GLOBALS) {
+                snprintf(g_err, sizeof(g_err),
+                         "wasm mir: too many script globals for this path (max %d)",
+                         MIR_MAX_GLOBALS);
+                free(code.b); free(bodies.b); free(s.b); free(mod.b);
+                free(targets);
+                return -1;
+            }
+            c.global_index[c.n_globals++] = g;
+        }
+
         /* Pass A: decide each register's kind from the opcode that writes it,
            then hand out local indices -- i64 locals first, f64 locals after,
            because wasm locals are grouped by type and a register's index has
@@ -3573,7 +3669,7 @@ int wasm_compile_mir(const IrModule *m, const char *output_path) {
             const IrInsn *in = &fn->insns[i];
             int d = in->dst;
             if (in->op == OP_JUMP || in->op == OP_JUMP_IF_FALSE ||
-                in->op == OP_JUMP_IF_TRUE)
+                in->op == OP_JUMP_IF_TRUE || in->op == OP_STORE_GLOBAL)
                 continue;
             if (d < 0 || d >= MIR_MAX_REGS) continue;
             if (assigned[d]) continue;
@@ -3668,12 +3764,13 @@ int wasm_compile_mir(const IrModule *m, const char *output_path) {
                 int d = in->dst;
                 int s = (int)ir_insn_r2(in);
                 if (in->op == OP_JUMP || in->op == OP_JUMP_IF_FALSE ||
-                    in->op == OP_JUMP_IF_TRUE)
+                    in->op == OP_JUMP_IF_TRUE || in->op == OP_STORE_GLOBAL)
                     continue;
                 int writes_bool = op_writes_bool(in->op) ||
                     (in->op == OP_MOV && s >= 0 && s < MIR_MAX_REGS &&
                      scan_bool[s]);
-                int writes_int = (in->op == OP_MOD);
+                int writes_int = (in->op == OP_MOD) ||
+                    (in->op == OP_LOAD_GLOBAL && s != -1);
                 int writes_nil = (in->op == OP_LOAD_GLOBAL && s == -1);
                 int writes_string = (in->op == OP_LOADK_STRING) ||
                     (in->op == OP_CONCAT) ||
@@ -3708,12 +3805,16 @@ int wasm_compile_mir(const IrModule *m, const char *output_path) {
         /* Resolve: i64 group starts at local 1 (local 0 is the i64 scratch this
            module's ABI already declares), the f64 group after it. */
         {
-            int ii = 1, ff = 1 + n_int + extra_int + MIR_CONCAT_TEMPS;
+            int ii = 1;
+            int ff = 1 + n_int + extra_int + MIR_CONCAT_TEMPS + c.n_globals;
+            c.global_base = 1 + n_int + extra_int + MIR_CONCAT_TEMPS;
             for (int r = 0; r < MIR_MAX_REGS; r++) {
                 if (!assigned[r]) { c.slot[r] = -1; continue; }
                 if (c.kind[r] == MIR_K_FLOAT) c.slot[r] = ff++;
                 else                          c.slot[r] = ii++;
             }
+            for (int g = 0; g < c.n_globals; g++)
+                c.global_slot[g] = c.global_base + g;
             c.n_int = n_int;
             c.next_extra = 1 + n_int;
             c.int_total = 1 + n_int + extra_int;
@@ -3770,12 +3871,14 @@ int wasm_compile_mir(const IrModule *m, const char *output_path) {
                declares k + 1 i64 locals: slots run 1..k.  Declaring exactly k
                leaves the last slot one past the window (the decoder refused it
                as "invalid local index"). */
-            int ngroups = (n_int + extra_int + 1 + MIR_CONCAT_TEMPS > 0) + (n_flt > 0);
+            int ngroups = (n_int + extra_int + 1 + MIR_CONCAT_TEMPS +
+                           c.n_globals > 0) + (n_flt > 0);
             bleb_u(&b, (unsigned long)ngroups);
             /* Declaration order IS the local index order: i64 locals
                0..n_int+extra_int, then the OP_CONCAT constants 0..MIR_CONCAT_TEMPS-1,
                then f64 locals -- which is exactly how the slot resolver numbered them. */
-            bleb_u(&b, (unsigned long)(n_int + extra_int + 1 + MIR_CONCAT_TEMPS));
+            bleb_u(&b, (unsigned long)(n_int + extra_int + 1 + MIR_CONCAT_TEMPS +
+                                       c.n_globals));
             bput(&b, 0x7E);
             if (n_flt > 0) { bleb_u(&b, (unsigned long)n_flt); bput(&b, 0x7C); }
             for (size_t k = 0; k < code.n; k++) bput(&b, code.b[k]);
