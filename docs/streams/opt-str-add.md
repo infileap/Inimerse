@@ -11,7 +11,7 @@
 
 ## 安全边界
 
-- 外层循环入口守卫 `src/compiler/optimize.c:216`（`if (remove[i] || incoming[i]) continue;`）跳过跳转目标、TRY 边界与标签入口；第二条装载若为入口则不做折叠（`incoming[i - 1]` 守卫）。 [obs: 2e25033f]
+- 外层循环入口守卫 `src/compiler/optimize.c:216`（`if (remove[i] || incoming[i]) continue;`）跳过跳转目标、TRY 边界与标签入口；第二条装载若为入口则不做折叠（`incoming[i - 1]` 守卫）。 [obs: 4c239edd]
 - 只折两个字符串字面量；动态字符串、数字/布尔与混合类型拼接保持原指令，不改变 VM 的 `L_ADD` 强制转换语义。
 - 新增字符串池项通过 `bytecode_add_string` 去重并复制；仅改写这一条指令，不删除或移动其他指令，不改变 try 表、标签、调试行偏移。
 - 不触碰 wasm 后端、MIR 或 AOT 原生代码，也不声称运行速度提升。
