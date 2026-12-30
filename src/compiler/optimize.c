@@ -310,7 +310,7 @@ static int optimize_code(Bytecode *bc, int level,
                     lb->op == OP_LOADK_INT) {
                     int idx = lb->r2;
                     int len = (int)strlen(s);
-                    if (idx < 0) idx = len + idx;
+                    /* negative literal index compiles as two loads, so idx here is never negative */
                     if (idx >= 0 && idx < len) {
                         char buf[2] = { s[idx], '\0' };
                         set_string_const(bc, ins, buf);
