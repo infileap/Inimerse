@@ -1,7 +1,7 @@
 /* Bytecode optimizer for the register VM.
  *
  * The passes are deliberately local and conservative:
- *   O1: fold an int-literal arithmetic/comparison/negation/not/and/or whose
+ *   O1: fold an int/i64/bool-literal arithmetic/comparison/negation/not/and/or whose
  *       operands were just loaded as integer constants, fold a finite
  *       float-literal arithmetic/comparison/negation whose operands were just
  *       loaded, fold an exact int division and int modulo, fold adjacent
@@ -90,7 +90,14 @@ static void add_stats(BytecodeOptimizeStats *dst, const BytecodeOptimizeStats *s
    int32 operand; OP_LOADK_I64 keeps two unsigned halves.  Only integer
    literals are accepted: bool/float/string operands have different VM
    coercion paths and are deliberately left alone. */
+/* Integer value of an exact int/i64/bool literal.  The VM treats bool as an
+   intlike 0/1 for arithmetic, equality and ordering, so folding those pairs
+   through this helper preserves its result and overflow behavior. */
 static int loadk_int_value(const RegInstruction *ins, long long *out) {
+    if (ins->op == OP_LOADK_BOOL) {
+        *out = ins->r2 != 0 ? 1 : 0;
+        return 1;
+    }
     if (ins->op == OP_LOADK_INT) {
         *out = (long long)ins->r2;
         return 1;

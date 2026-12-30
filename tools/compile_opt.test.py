@@ -234,6 +234,22 @@ BOOL_NEG_FOLD_EXPECTED = """-1
 0
 """
 
+INTLIKE_FOLD_SOURCE = '''say true + 1
+say false * 5
+say true < 2
+say false == 0
+say true / 2
+say 5 % true
+'''
+
+INTLIKE_FOLD_EXPECTED = """2
+0
+true
+true
+0.5
+0
+"""
+
 BOOL_CMP_FOLD_SOURCE = '''say true == false
 say true == true
 say false != true
@@ -352,6 +368,19 @@ def foldable_bool_neg_patterns(ins):
         if (prev[0] == OP_LOADK_BOOL and cur[0] == OP_NEG and
                 prev[1] == cur[2]):
             found.append(cur[0])
+    return found
+
+
+def foldable_intlike_patterns(ins):
+    """Bool/int literal loads feeding an intlike arithmetic/compare op."""
+    intlike = (OP_LOADK_INT, OP_LOADK_I64, OP_LOADK_BOOL)
+    found = []
+    for i in range(2, len(ins)):
+        a, b, c = ins[i - 2], ins[i - 1], ins[i]
+        if (a[0] in intlike and b[0] in intlike and
+                c[0] in (FOLDABLE_BINARY | {OP_DIV, OP_MOD}) and
+                a[1] != b[1] and a[1] == c[2] and b[1] == c[3]):
+            found.append(c[0])
     return found
 
 
@@ -610,6 +639,20 @@ def main():
         for level in (1, 2):
             expect(foldable_bool_neg_patterns(bneg_ins[level]) == [],
                    f"-O{level} left bool NEG patterns unfolded")
+        il_src = os.path.join(tmp, "fold_intlike.im")
+        with open(il_src, "w", encoding="utf-8") as f:
+            f.write(INTLIKE_FOLD_SOURCE)
+        for level in (0, 1, 2):
+            rc, out, err = run(exe, ["--no-mods", f"-O{level}", il_src], tmp)
+            expect(rc == 0 and out == INTLIKE_FOLD_EXPECTED,
+                   f"intlike fold -O{level}: rc={rc} out={out!r} err={err!r}")
+        il_ins = {level: dump(exe, level, il_src, tmp)
+                  for level in (0, 1, 2)}
+        expect(len(foldable_intlike_patterns(il_ins[0])) == 6,
+               f"-O0 should expose six intlike patterns: {il_ins[0]}")
+        for level in (1, 2):
+            expect(foldable_intlike_patterns(il_ins[level]) == [],
+                   f"-O{level} left intlike patterns unfolded")
         bcmp_src = os.path.join(tmp, "fold_bool_cmp.im")
         with open(bcmp_src, "w", encoding="utf-8") as f:
             f.write(BOOL_CMP_FOLD_SOURCE)
