@@ -188,13 +188,32 @@ modzero:division_by_zero
 1
 """
 
+ISNIL_FOLD_SOURCE = '''say 1 ?? 2
+say 0 ?? 2
+say true ?? 2
+say 1.5 ?? 2
+say "x" ?? 2
+say nosuchglobal ?? 2
+'''
+
+ISNIL_FOLD_EXPECTED = """1
+0
+true
+1.5
+x
+2
+"""
+
 # Numeric opcode fields (src/compiler/bytecode.h): every field of a dumped
 # instruction can be negative (e.g. LOADK_INT r, -7 or LOADK_I64 high half).
 INSN = re.compile(r"^-?\d+,-?\d+,-?\d+,-?\d+$")
 
 OP_LOADK_INT = 1
 OP_LOADK_FLOAT = 2
+OP_LOADK_STRING = 3
+OP_LOADK_BOOL = 4
 OP_LOADK_I64 = 67
+OP_IS_NIL = 36
 OP_ADD, OP_SUB, OP_MUL = 5, 6, 7
 OP_DIV = 8
 OP_MOD = 50
@@ -203,6 +222,8 @@ OP_EQ, OP_NEQ, OP_LT, OP_GT, OP_LE, OP_GE = 10, 11, 12, 13, 14, 15
 OP_AND, OP_OR = 16, 17
 OP_NOT = 18
 INT_LITERALS = (OP_LOADK_INT, OP_LOADK_I64)
+NON_NIL_LITERALS = (OP_LOADK_INT, OP_LOADK_FLOAT, OP_LOADK_STRING,
+                    OP_LOADK_BOOL, OP_LOADK_I64)
 FOLDABLE_BINARY = {OP_ADD, OP_SUB, OP_MUL, OP_EQ, OP_NEQ, OP_LT, OP_GT,
                    OP_LE, OP_GE, OP_AND, OP_OR}
 FLOAT_FOLDABLE_BINARY = {OP_ADD, OP_SUB, OP_MUL, OP_EQ, OP_NEQ, OP_LT, OP_GT,
@@ -229,6 +250,17 @@ def foldable_unary_patterns(ins):
     for i in range(1, len(ins)):
         prev, cur = ins[i - 1], ins[i]
         if (prev[0] in INT_LITERALS and cur[0] in (OP_NEG, OP_NOT) and
+                prev[1] == cur[2]):
+            found.append(cur[0])
+    return found
+
+
+def foldable_isnil_patterns(ins):
+    """Literal loads feeding OP_IS_NIL with the same source register."""
+    found = []
+    for i in range(1, len(ins)):
+        prev, cur = ins[i - 1], ins[i]
+        if (prev[0] in NON_NIL_LITERALS and cur[0] == OP_IS_NIL and
                 prev[1] == cur[2]):
             found.append(cur[0])
     return found
@@ -408,6 +440,20 @@ def main():
         expect(divmod_counts[0] > divmod_counts[1] == divmod_counts[2] and
                divmod_counts[1] >= 3,
                f"divmod folding counts unexpected: {divmod_counts}")
+        isnil_src = os.path.join(tmp, "fold_isnil.im")
+        with open(isnil_src, "w", encoding="utf-8") as f:
+            f.write(ISNIL_FOLD_SOURCE)
+        for level in (0, 1, 2):
+            rc, out, err = run(exe, ["--no-mods", f"-O{level}", isnil_src], tmp)
+            expect(rc == 0 and out == ISNIL_FOLD_EXPECTED,
+                   f"isnil fold -O{level}: rc={rc} out={out!r} err={err!r}")
+        isnil_ins = {level: dump(exe, level, isnil_src, tmp)
+                     for level in (0, 1, 2)}
+        expect(len(foldable_isnil_patterns(isnil_ins[0])) >= 5,
+               f"-O0 should expose literal ?? patterns: {isnil_ins[0]}")
+        for level in (1, 2):
+            expect(foldable_isnil_patterns(isnil_ins[level]) == [],
+                   f"-O{level} left literal ?? patterns unfolded")
         divmod_out = os.path.join(tmp, "divmod_o2.inim")
         rc, out, err = run(
             exe, ["--no-mods", "-O2", "compile", divmod_src, divmod_out], tmp)

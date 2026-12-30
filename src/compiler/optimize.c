@@ -205,9 +205,21 @@ static int optimize_code(Bytecode *bc, int level,
         for (int i = 0; i < old_count; i++) {
             RegInstruction *ins = &bc->code[i];
             if (remove[i] || incoming[i]) continue;
-            if (ins->op == OP_NEG || ins->op == OP_NOT) {
+            if (ins->op == OP_NEG || ins->op == OP_NOT || ins->op == OP_IS_NIL) {
                 if (i < 1) continue;
                 RegInstruction *load = &bc->code[i - 1];
+                if (ins->op == OP_IS_NIL) {
+                    int non_nil_literal = load->op == OP_LOADK_INT ||
+                        load->op == OP_LOADK_FLOAT ||
+                        load->op == OP_LOADK_STRING ||
+                        load->op == OP_LOADK_BOOL ||
+                        load->op == OP_LOADK_I64;
+                    if (non_nil_literal && load->r1 == ins->r2) {
+                        set_bool_const(ins, 0);
+                        local.const_ops_folded++;
+                    }
+                    continue;
+                }
                 if (ins->op == OP_NEG && load->r1 == ins->r2) {
                     double fa;
                     if (loadk_float_value(bc, load, &fa)) {
