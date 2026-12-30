@@ -7,11 +7,11 @@
 
 ## 规则与语义
 
-VM 的 `val_is_intlike` 把 `VAL_BOOL` 当作整数 0/1：算术、比较和逻辑运算都走整数语义。优化器此前只把 `OP_LOADK_INT`/`OP_LOADK_I64` 识别为整数字面量；本改动让 `OP_LOADK_BOOL` 也走 `loadk_int_value`，从而把 `true + 1`、`false * 5`、`true < 2`、`false == 0`、`true / 2`、`5 % true` 与整数操作数一起在 `-O1`/`-O2` 折叠为常量，`-O0` 保持原指令。分支折叠后还追加一次逻辑折叠 sweep：短路代码生成留下的相邻字面量 `AND`/`OR` 在跳转被移除后按 truthiness 折叠。
+VM 的 `val_is_intlike` 把 `VAL_BOOL` 当作整数 0/1：算术、比较和逻辑运算都走整数语义。优化器此前只把 `OP_LOADK_INT`/`OP_LOADK_I64` 识别为整数字面量；本改动让 `OP_LOADK_BOOL` 也走 `loadk_int_value`，从而把 `true + 1`、`false * 5`、`true < 2`、`false == 0`、`true / 2`、`5 % true` 与整数操作数一起在 `-O1`/`-O2` 折叠为常量，`-O0` 保持原指令。分支折叠后还追加一次逻辑折叠 sweep：对每个非控制流入口的相邻字面量 `AND`/`OR` 按 truthiness 折叠，包括首轮 intlike 未处理的 float/string 操作数，以及短路跳转被移除后暴露的对。
 
 ## 安全边界
 
-- 仅字面量折叠；动态布尔/整数变量、带控制流入口的模式保持原指令；二次逻辑 sweep 只折叠由分支折叠移除跳转后暴露的字面量对。
+- 仅字面量折叠；动态布尔/整数变量、带控制流入口的模式保持原指令；二次逻辑 sweep 对任意非控制流入口的相邻字面量 `AND`/`OR` 按 truthiness 折叠（float/string 也可折）。
 - 溢出（`ADD`/`SUB`/`MUL`）仍保留原指令，由 VM 抛 `numeric_overflow`；`DIV`/`MOD` 的零除数保留原指令；非零有限结果才写 float 池。
 - 不改 VM 语义、不触碰 wasm 后端/MIR/AOT 原生代码，也不声称运行速度提升。
 
