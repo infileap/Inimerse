@@ -1175,6 +1175,7 @@ say "TG13|" + str(tag_count("") == 1)
 say "TG14|" + str(str(tagged("")) == "[q]")
 say "TG15|" + str(tag_count("missing") == 0)
 say "TG16|" + str(str(tagged("missing")) == "[]")
+say "NZ|" + str(-0.0)
 '''
 
 ROUTE_EXPECTED = [
@@ -1246,6 +1247,7 @@ ROUTE_EXPECTED = [
     "TG5|true", "TG6|true", "TG7|true", "TG8|true",
     "TG9|true", "TG10|true", "TG11|true", "TG12|true",
     "TG13|true", "TG14|true", "TG15|true", "TG16|true",
+    "NZ|-0",
 ]
 
 # C-only public str/list coverage for values the selfhost target route cannot
@@ -2756,8 +2758,8 @@ def main():
     print("  function values, which the selfhost target route cannot construct (set/range")
     print("  literals and lambdas do not materialize there); set_route is C-front only and")
     print("  pins the public str/list results on sets.  Zero-argument str/list is unpinned.")
-    print("  The selfhost target parser loses the sign of a -0.0 literal; STRFMT covers -0.0")
-    print("  under the C front, while the paired route does not pin negative zero.")
+    print("  STRFMT covers -0.0 under the C front; the paired route pins the selfhost")
+    print("  evaluator through NZ| str(-0.0) == -0.")
     print("  push/round/result_error matrix rows pin helper top-N calls vs the C builtin;")
     print("  route rows pin the public wrapper (extra arguments and array mutation).")
     print("  Calls with fewer arguments than the C builtin requires are unpinned.")

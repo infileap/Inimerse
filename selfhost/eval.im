@@ -38,7 +38,7 @@ func to_str(v, depth) {
     if v == nil { return "nil" }
     tp = v.type
     if tp == "string" { return v }
-    if tp == "int" or tp == "float" { return str(v) }
+    if tp == "int" or tp == "float" { if tp == "float" and v == 0 { return "0" } return str(v) }
     if tp == "bool" {
         if v { return "true" }
         return "false"
@@ -214,6 +214,7 @@ func eval_expr(e, env) {
     if t == "un" {
         v = eval_expr(e["e"], env)
         if e["op"] == "!" { return !truthy(v) }
+        if v.type == "float" { return -v }
         return 0 - v
     }
     if t == "list" {
