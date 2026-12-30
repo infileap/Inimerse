@@ -6,7 +6,8 @@
  *       float-literal arithmetic/comparison/negation whose operands were just
  *       loaded, fold an exact int division and int modulo, fold adjacent
  *       string-literal concatenation, comparisons and constant in-range
- *       indexing, fold a fully literal integer OP_CONCAT chain, fold a
+ *       indexing, fold fully literal integer/float OP_CONCAT chains (up to 69
+ *       operands), fold a
  *       conditional whose condition was just loaded as a
  *       constant, drop the unreachable branch, and drop jumps that land on
  *       the next instruction.
@@ -385,6 +386,58 @@ static int optimize_code(Bytecode *bc, int level,
                     }
                     if (foldable) {
                         set_int_const(ins, acc);
+                        local.const_ops_folded++;
+                        continue;
+                    }
+                }
+            }
+            if (ins->op == OP_CONCAT && ins->r3 >= 3 && ins->r3 < 70 &&
+                ins->r2 >= 0) {
+                int first = ins->r2, n = ins->r3;
+                double vals[70];
+                int pos = i - 1, foldable = 1;
+                for (int k = n - 1; k >= 0; k--) {
+                    if (pos < 0) { foldable = 0; break; }
+                    int slot = first + k;
+                    RegInstruction *e = &bc->code[pos];
+                    double v = 0.0;
+                    if (e->op == OP_LOADK_FLOAT && e->r1 == slot &&
+                        loadk_float_value(bc, e, &v)) {
+                        if (remove[pos] || (k > 0 && incoming[pos])) {
+                            foldable = 0;
+                            break;
+                        }
+                        pos--;
+                    } else if (e->op == OP_MOV && e->r1 == slot && pos > 0) {
+                        RegInstruction *load = &bc->code[pos - 1];
+                        if (remove[pos] || incoming[pos] || remove[pos - 1] ||
+                            (k > 0 && incoming[pos - 1]) ||
+                            load->op != OP_LOADK_FLOAT ||
+                            load->r1 != e->r2 ||
+                            !loadk_float_value(bc, load, &v)) {
+                            foldable = 0;
+                            break;
+                        }
+                        pos -= 2;
+                    } else {
+                        foldable = 0;
+                        break;
+                    }
+                    vals[k] = v;
+                }
+                if (foldable) {
+                    double acc = vals[0];
+                    for (int k = 1; k < n; k++) {
+                        double r = acc + vals[k];
+                        if (!isfinite(acc) || !isfinite(vals[k]) ||
+                            !isfinite(r) || r == 0.0) {
+                            foldable = 0;
+                            break;
+                        }
+                        acc = r;
+                    }
+                    if (foldable) {
+                        set_float_const(bc, ins, acc);
                         local.const_ops_folded++;
                         continue;
                     }

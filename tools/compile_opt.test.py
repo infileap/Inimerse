@@ -322,6 +322,15 @@ CONCAT_FOLD_EXPECTED = """6
 overflow:numeric_overflow
 """
 
+# A 3+-term float + chain uses OP_CONCAT; finite non-zero results can fold.
+FLOAT_CONCAT_FOLD_SOURCE = '''say 1.5 + 2.5 + 3.5
+say 0.0 + 0.0 + 0.0
+'''
+
+FLOAT_CONCAT_FOLD_EXPECTED = """7.5
+0
+"""
+
 # Numeric opcode fields (src/compiler/bytecode.h): every field of a dumped
 # instruction can be negative (e.g. LOADK_INT r, -7 or LOADK_I64 high half).
 INSN = re.compile(r"^-?\d+,-?\d+,-?\d+,-?\d+$")
@@ -790,6 +799,21 @@ def main():
             expect(sum(1 for ins in cat_ins[level]
                        if ins[0] == OP_CONCAT) == 1,
                    f"-O{level} must fold only non-overflowing integer concat chains")
+        fcat_src = os.path.join(tmp, "fold_float_concat.im")
+        with open(fcat_src, "w", encoding="utf-8") as f:
+            f.write(FLOAT_CONCAT_FOLD_SOURCE)
+        for level in (0, 1, 2):
+            rc, out, err = run(exe, ["--no-mods", f"-O{level}", fcat_src], tmp)
+            expect(rc == 0 and out == FLOAT_CONCAT_FOLD_EXPECTED,
+                   f"float concat fold -O{level}: rc={rc} out={out!r} err={err!r}")
+        fcat_ins = {level: dump(exe, level, fcat_src, tmp)
+                    for level in (0, 1, 2)}
+        expect(sum(1 for ins in fcat_ins[0] if ins[0] == OP_CONCAT) == 2,
+               f"-O0 should expose two float concat chains: {fcat_ins[0]}")
+        for level in (1, 2):
+            expect(sum(1 for ins in fcat_ins[level]
+                       if ins[0] == OP_CONCAT) == 1,
+                   f"-O{level} must keep the zero-result float concat chain")
         divmod_out = os.path.join(tmp, "divmod_o2.inim")
         rc, out, err = run(
             exe, ["--no-mods", "-O2", "compile", divmod_src, divmod_out], tmp)
