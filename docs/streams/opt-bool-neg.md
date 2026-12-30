@@ -2,7 +2,7 @@
 
 - **分支**：`stream/fix-197`（主线工作树）
 - **工作树**：`/home/sakiko/inimerse`
-- **范围**：`src/compiler/optimize.c`、`tools/compile_opt.test.py`、`docs/API.md`、`docs/STATUS.md`、`docs/streams/opt-peephole.md`
+- **范围**：`src/compiler/optimize.c`、`tools/compile_opt.test.py`、`docs/API.md`、`docs/STATUS.md`、`docs/streams/opt-peephole.md`、`docs/streams/opt-not-fold.md`
 - **优化名**：`-O1` 布尔字面量 `NEG` 折叠（bool literal NEG folding peephole）
 
 ## 规则
