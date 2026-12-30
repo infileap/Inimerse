@@ -19,6 +19,10 @@ func is_alnum(c) {
     return is_digit(c) or is_alpha(c)
 }
 
+func is_hex(c) {
+    return is_digit(c) or (c >= "a" and c <= "f") or (c >= "A" and c <= "F")
+}
+
 # 运算符表:多字符在前(优先匹配)
 ops = ["==", "!=", "<=", ">=", "..", "->", "+=", "-=", "*=", "/=", "++", "--",
        "+", "-", "*", "/", "%", "<", ">", "=", "!", "~",
@@ -88,22 +92,30 @@ func lex(src) {
         } elif is_digit(c) {
             # 数字
             bpos = pos
-            while pos < n and (is_digit(src[pos]) or (src[pos] == "." and !(pos + 1 < n and src[pos + 1] == "."))) {
-                pos = pos + 1
-            }
-            # 科学计数法: 1e6 / 1.5e-3 / 2E4，无指数数字时回退到 e 前
-            if pos < n and (src[pos] == "e" or src[pos] == "E") {
-                save = pos
-                pos = pos + 1
-                if pos < n and (src[pos] == "+" or src[pos] == "-") {
+            if c == "0" and pos + 1 < n and (src[pos + 1] == "x" or src[pos + 1] == "X") {
+                # 十六进制: 0x1F / 0Xab，与 C lexer 一致
+                pos = pos + 2
+                while pos < n and is_hex(src[pos]) {
                     pos = pos + 1
                 }
-                if pos < n and is_digit(src[pos]) {
-                    while pos < n and is_digit(src[pos]) {
+            } else {
+                while pos < n and (is_digit(src[pos]) or (src[pos] == "." and !(pos + 1 < n and src[pos + 1] == "."))) {
+                    pos = pos + 1
+                }
+                # 科学计数法: 1e6 / 1.5e-3 / 2E4，无指数数字时回退到 e 前
+                if pos < n and (src[pos] == "e" or src[pos] == "E") {
+                    save = pos
+                    pos = pos + 1
+                    if pos < n and (src[pos] == "+" or src[pos] == "-") {
                         pos = pos + 1
                     }
-                } else {
-                    pos = save
+                    if pos < n and is_digit(src[pos]) {
+                        while pos < n and is_digit(src[pos]) {
+                            pos = pos + 1
+                        }
+                    } else {
+                        pos = save
+                    }
                 }
             }
             push(tokens, {"k": "num", "v": substr(src, bpos, pos - bpos), "line": line})
