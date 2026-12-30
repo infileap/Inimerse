@@ -232,6 +232,24 @@ ORD_CASES = [
     ("non-str-dict", '{"a": 1}'),
 ]
 
+# chr inputs.  C takes the low byte of an int (0 yields the empty string)
+# and yields the empty string for every non-int type.
+CHR_CASES = [
+    ("zero", "0"),
+    ("ascii", "65"),
+    ("neg", "-1"),
+    ("byte-128", "128"),
+    ("byte-200", "200"),
+    ("byte-255", "255"),
+    ("wrap-256", "256"),
+    ("wrap-257", "257"),
+    ("str", '"A"'),
+    ("nil", "nil"),
+    ("bool", "true"),
+    ("float", "1.5"),
+    ("arr", "[1]"),
+]
+
 # keys inputs.  Non-dict values return []; dict key order must match C.
 KEYS_CASES = [
     ("empty", "{}"),
@@ -2100,8 +2118,8 @@ def bitwise_fn_matrix(shared_body, and_body, or_body, xor_body, not_body,
     return rows, rc, parse_errors(got)
 
 
-def misc_fn_matrix(ord_body, keys_body, has_body, workdir, interp):
-    """Compare ord/keys/has helpers with their C builtins."""
+def misc_fn_matrix(ord_body, keys_body, has_body, chr_body, workdir, interp):
+    """Compare ord/keys/has/chr helpers with their C builtins."""
     ord_vals = ", ".join(v for _, v in ORD_CASES)
     ord_labels = ", ".join('"%s"' % label for label, _ in ORD_CASES)
     key_vals = ", ".join(v for _, v in KEYS_CASES)
@@ -2109,7 +2127,9 @@ def misc_fn_matrix(ord_body, keys_body, has_body, workdir, interp):
     has_dicts = ", ".join(d for _, d, _ in HAS_CASES)
     has_keys = ", ".join(k for _, _, k in HAS_CASES)
     has_labels = ", ".join('"%s"' % label for label, _, _ in HAS_CASES)
-    prog = "\n".join((ord_body, keys_body, has_body)) + """
+    chr_vals = ", ".join(v for _, v in CHR_CASES)
+    chr_labels = ", ".join('"%s"' % label for label, _ in CHR_CASES)
+    prog = "\n".join((ord_body, keys_body, has_body, chr_body)) + """
 ov = [{ord_vals}]
 olabels = [{ord_labels}]
 i = 0
@@ -2144,11 +2164,23 @@ while i < len(hlabels) {{
     say "HAS|" + hlabels[i] + "|" + str(c) + "|" + str(z) + "|" + same
     i = i + 1
 }}
+cv = [{chr_vals}]
+clabels = [{chr_labels}]
+i = 0
+while i < len(clabels) {{
+    c = chr(cv[i])
+    z = script_chr_impl(cv[i])
+    same = "NE"
+    if c == z {{ same = "EQ" }}
+    say "CHR|" + clabels[i] + "|" + str(len(c)) + "|" + str(ord(c)) + "|" + same
+    i = i + 1
+}}
 """.format(ord_vals=ord_vals, ord_labels=ord_labels,
            key_vals=key_vals, key_labels=key_labels,
-           has_dicts=has_dicts, has_keys=has_keys, has_labels=has_labels)
+           has_dicts=has_dicts, has_keys=has_keys, has_labels=has_labels,
+           chr_vals=chr_vals, chr_labels=chr_labels)
     lines, rc = run_program(interp, prog, workdir)
-    rows = {"ORD": {}, "KEYS": {}, "HAS": {}}
+    rows = {"ORD": {}, "KEYS": {}, "HAS": {}, "CHR": {}}
     for line in lines:
         parts = line.split("|")
         if len(parts) == 5 and parts[0] in rows:
@@ -2230,6 +2262,8 @@ def main():
                       "dec_pop_impl", "script_pop_impl")
     ord_body = rename(slice_func(eval_src, "dec_ord_impl"),
                       "dec_ord_impl", "script_ord_impl")
+    chr_body = rename(slice_func(eval_src, "dec_chr_impl"),
+                      "dec_chr_impl", "script_chr_impl")
     keys_body = rename(slice_func(eval_src, "dec_keys_impl"),
                        "dec_keys_impl", "script_keys_impl")
     has_body = rename(slice_func(eval_src, "dec_has_impl"),
@@ -2351,7 +2385,7 @@ def main():
 
         # 3b3) ord/keys/has: helper vs C builtin, same VM
         mrows, mrc, merr = misc_fn_matrix(
-            ord_body, keys_body, has_body, tmp, args.interp)
+            ord_body, keys_body, has_body, chr_body, tmp, args.interp)
 
         # 3b4) len/count/size: helper vs C builtin, same VM
         crows, crc, cerr = collection_fn_matrix(
@@ -2492,7 +2526,7 @@ def main():
     if aerr:
         print("    array-fn probe errors: %s" % aerr[0])
     mverdicts = {}
-    for kind in ("ORD", "KEYS", "HAS"):
+    for kind in ("ORD", "KEYS", "HAS", "CHR"):
         cells = mrows.get(kind) or {}
         differ = [k for k, v in cells.items() if v[2] != "EQ"]
         eq = len(cells) - len(differ)
@@ -2659,7 +2693,7 @@ def main():
     print("  dec-paired: ref=%s loadable=%s str=%s bool=%s trim=%s upper=%s lower=%s "
           "startswith=%s endswith=%s index=%s replace=%s "
           "substr=%s chars=%s split=%s pop=%s route=%s "
-          "ord=%s keys=%s has=%s len=%s count=%s size=%s "
+          "ord=%s keys=%s has=%s chr=%s len=%s count=%s size=%s "
           "bit_and=%s bit_or=%s bit_xor=%s bit_not=%s shl=%s shr=%s "
           "sum=%s ok=%s err=%s is_ok=%s result_value=%s "
           "join=%s strfmt=%s list=%s set_route=%s "
@@ -2675,6 +2709,7 @@ def main():
              aoverdicts.get("SPLIT"), aoverdicts.get("POP"),
              "agrees" if route_ok else "differs",
              mverdicts.get("ORD"), mverdicts.get("KEYS"), mverdicts.get("HAS"),
+             mverdicts.get("CHR"),
              cverdicts.get("LEN"), cverdicts.get("COUNT"), cverdicts.get("SIZE"),
              bverdicts.get("BITAND"), bverdicts.get("BITOR"),
              bverdicts.get("BITXOR"), bverdicts.get("BITNOT"),
@@ -2698,7 +2733,7 @@ def main():
     print("  only on hand-picked dicts; the native rows show forwarding to C, not an")
     print("  independent implementation, and the selfhost target route cannot spawn")
     print("  native handles (native coverage uses call_builtin in a host program).")
-    print("  substr/chars/split/pop/ord/keys/has/len/count/size/bitwise helper rows exclude calls")
+    print("  substr/chars/split/pop/ord/keys/has/chr/len/count/size/bitwise helper rows exclude calls")
     print("  with fewer arguments than the C builtin requires: C then returns without pushing and")
     print("  reads leftover stack/register state, so those calls have no pinned contract.")
     print("  Bitwise row labels 'err-*' pin error-message equality; the selfhost target route")

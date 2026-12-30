@@ -6058,6 +6058,19 @@ static int extra_builtin_dict_delete(VM *vm) {
     return 1;
 }
 
+/* One raw byte as a string: the host-side piece of `chr`.  Only an int
+ * value contributes its low byte; every other type contributes zero (the
+ * empty string), matching builtin_chr in src/runtime/runtime.c. */
+static int extra_builtin_byte_char(VM *vm) {
+    if (vm_cur_sp(vm) < 0) return 0;
+    Value v = vm_cur_stack(vm)[vm_cur_sp(vm)];
+    unsigned char byte = (v.type == VAL_INT) ? (unsigned char)(v.ival & 0xFF) : 0;
+    char buf[2] = { (char)byte, '\0' };
+    pop(vm);
+    push_string(vm, buf);
+    return 1;
+}
+
 void vm_register_extra_builtins(VM *vm) {
     vm_register_builtin(vm, "set_items", extra_builtin_set_items);
     vm_register_builtin(vm, "set_repr", extra_builtin_set_repr);
@@ -6067,4 +6080,5 @@ void vm_register_extra_builtins(VM *vm) {
     vm_register_builtin(vm, "value_kind", extra_builtin_value_kind);
     vm_register_builtin(vm, "float_bits", extra_builtin_float_bits);
     vm_register_builtin(vm, "dict_delete", extra_builtin_dict_delete);
+    vm_register_builtin(vm, "byte_char", extra_builtin_byte_char);
 }

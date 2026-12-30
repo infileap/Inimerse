@@ -384,7 +384,7 @@ func call_builtin(name, args) {
     if name == "has" { return dec_has_args(args) }
     if name == "int" { return int(args[0]) }
     if name == "float" { return float(args[0]) }
-    if name == "chr" { return chr(args[0]) }
+    if name == "chr" { return dec_chr_args(args) }
     if name == "ord" { return dec_ord_args(args) }
     if name == "substr" { return dec_substr_args(args) }
     if name == "join" {
@@ -1544,4 +1544,15 @@ func dec_tag_stmt_register(s) {
         push(args, it)
     }
     dec_tag_register_impl(args)
+}
+
+func dec_chr_impl(v) {
+    if v.type != "int" { return byte_char(0) }
+    return byte_char(bit_and(v, 255))
+}
+
+func dec_chr_args(args) {
+    n = len(args)
+    if n < 1 { return nil }
+    return dec_chr_impl(args[n - 1])
 }
