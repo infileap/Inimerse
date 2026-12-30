@@ -292,3 +292,11 @@ wasm MIR 读数：`IR-WASM-MIR-TABLE|impl=mir|cases=39|enum=67`、`IR-WASM-MIR-I
 构造矩阵 `probes=101 same=98 differ=0 c-fails=0 sh-fails=0 expected-differ=3`（新增 `empty-containers` 探针，输出 `MARK=[],{}` 一致）；`extract_probe_table.py` 的 `BASELINE` 从 `100/97/3` 更新为 `101/98/3`，`EXPECT|total=101|same=98|differ=3|status=match`。`check_baseline_counts` 重取 `src/` 70,718 行 / `.c` 67,268 行 / `selfhost/` 5,060 行（11/11 match）；`check_line_refs` assertions=0；paired `loadable=yes`、`selfhost route cases=293 agrees`；`check_obs_markers` 3002 citations / records 576 / pointers 2426 / delta +192（ceiling 192），`check_obs_ledger` 15/15 PASS；相关 CTest 23/23 passed。
 
 边界：只支持空数组/空字典字面量的直线打印与传播；非空字面量、数值/比较/算术使用、容器间重标签与全局模型交互均按名拒绝；`OP_NEW_SET`/`OP_BIND`/`OP_CALL_BUILTIN` 仍不在子集；仍无通用逐指令 kind 表；still-on-ast 28/67 未迁移。 [obs: b5125a2f]
+
+## 22. 后续读数：wasm MIR 的 OP_DECLARE 惰性声明（2026-12-30）
+
+本轮 IR 收敛增量（`stream/fix-197`，基于 `b55edc0e`）给 wasm MIR 路径补 `OP_DECLARE` 的惰性声明子集：VM 的 `OP_DECLARE` 对应声明块 kind（mem 0/threads 1/time 2/inst 3/vram 4），本路径不写 VM 的 limit；非正值、threads 与 vram 声明直接 no-op，正值 mem/time/inst 因会改变解释器停止位置而按名拒绝，错误文本为 `wasm mir: OP_DECLARE kind ... sets a ceiling this path cannot reproduce`。`kMirCases` 39→40，`WALK_CASES` 新增 6 行（2 个拒绝值覆盖 mem/time/inst，另 3 个 no-op 覆盖 mem0/threads/vram）。 [obs: b55edc0e]
+
+wasm MIR 读数：`IR-WASM-MIR-TABLE|impl=mir|cases=40|enum=67`、`IR-WASM-MIR-IMPORTS|declared=6|actual=6|basis=source-scan|agree=yes`、`IR-WASM-MIR-KIND-CONFLICT|rows=195|writes=689|conflicts=2|type-checks=0|type-conflicts=0|clash-rows=2|kind-agree=yes|type-agree=n/a`、`IR-WASM-MIR-WALK-SCOPE|rows=195|executed=195|ops=40`、`IR-WASM-MIR-CLAIMS|claimed=40|driven=40|undriven=(none)`、`IR-WASM-MIR-VERDICT|PASS|shell-mentions=7|walks=yes|moved=40|driven=40|enum=67|agree-program=no|incomplete=27|gate=reported`、`OP_DECLARE rows=6 rows-agree=6`。self-check 86 checks 通过；`wasm_mir_cover_regression`/`wasm_mir_cover_selfcheck_regression` 2/2 通过；全量 CTest 306/306 通过。 [obs: b55edc0e]
+
+边界：`OP_DECLARE` 只覆盖惰性声明；正值 mem/time/inst 写入 VM limit 的语义未实现，线程声明、vram 限制也不由 MIR 强制执行；仍无通用逐指令 kind 表；still-on-ast 27/67 未迁移。 [obs: b55edc0e]

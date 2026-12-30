@@ -3579,6 +3579,37 @@ static int mir_emit_one(MirCtx *c, const IrInsn *in) {
         }
         bput(c->w, W_RETURN);
         return 0;
+    case OP_DECLARE: {
+        /* A declaration sets a resource ceiling, and the VM enables a ceiling
+           only when its value is positive.  This path neither has a thread
+           runtime for the thread limit nor a GUI/VRAM consumer; thread and
+           vram declarations are inert here, while a positive mem/time/inst
+           ceiling changes where the interpreter would stop and cannot be
+           reproduced by the emitted module.  Those are refused by name; a
+           non-positive value declares nothing and is a no-op. */
+        int kind = in->dst;
+        int fidx = r2;
+        double dv;
+        if (kind < 0 || kind > 4) {
+            snprintf(g_err, sizeof(g_err),
+                     "wasm mir: OP_DECLARE has unknown declaration kind %d", kind);
+            return 3;
+        }
+        if (fidx < 0 || fidx >= c->m->nkfloat) {
+            snprintf(g_err, sizeof(g_err),
+                     "wasm mir: OP_DECLARE float pool index %d is out of range (count=%d)",
+                     fidx, c->m->nkfloat);
+            return 3;
+        }
+        dv = c->m->kfloat[fidx];
+        if ((kind == 0 || kind == 2 || kind == 3) && dv > 0.0) {
+            snprintf(g_err, sizeof(g_err),
+                     "wasm mir: OP_DECLARE kind %d = %.17g sets a ceiling this path "
+                     "cannot reproduce", kind, dv);
+            return 3;
+        }
+        return 0;
+    }
     default:
         return 1;
     }
@@ -3588,7 +3619,7 @@ static int mir_emit_one(MirCtx *c, const IrInsn *in) {
    reads it from here instead of restating the list in its own file: two copies
    of "what can this lowering emit" is the defect this batch is about. */
 static const char *kMirCases =
-    "OP_LOADK_INT,OP_LOADK_BOOL,OP_LOADK_FLOAT,OP_LOADK_I64,OP_LOADK_STRING,OP_MOV,OP_NEG,OP_NOT,OP_EQ,OP_NEQ,OP_EQK,OP_NEQK,OP_LT,OP_GT,OP_LE,OP_GE,OP_AND,OP_OR,OP_ADD,OP_SUB,OP_MUL,OP_DIV,OP_MOD,OP_LOAD_GLOBAL,OP_STORE_GLOBAL,OP_IS_NIL,OP_JUMP,OP_JUMP_IF_FALSE,OP_JUMP_IF_TRUE,OP_SAY,OP_CONCAT,OP_INDEX_GET,OP_STOP,OP_RETURN,OP_MIN,OP_MAX,OP_NEW_ARRAY,OP_NEW_DICT,OP_HALT";
+    "OP_LOADK_INT,OP_LOADK_BOOL,OP_LOADK_FLOAT,OP_LOADK_I64,OP_LOADK_STRING,OP_MOV,OP_NEG,OP_NOT,OP_EQ,OP_NEQ,OP_EQK,OP_NEQK,OP_LT,OP_GT,OP_LE,OP_GE,OP_AND,OP_OR,OP_ADD,OP_SUB,OP_MUL,OP_DIV,OP_MOD,OP_LOAD_GLOBAL,OP_STORE_GLOBAL,OP_IS_NIL,OP_JUMP,OP_JUMP_IF_FALSE,OP_JUMP_IF_TRUE,OP_SAY,OP_CONCAT,OP_INDEX_GET,OP_STOP,OP_RETURN,OP_MIN,OP_MAX,OP_NEW_ARRAY,OP_NEW_DICT,OP_HALT,OP_DECLARE";
 
 const char *wasm_mir_cases(void) { return kMirCases; }
 
@@ -3802,7 +3833,8 @@ int wasm_compile_mir(const IrModule *m, const char *output_path) {
             const IrInsn *in = &fn->insns[i];
             int d = in->dst;
             if (in->op == OP_JUMP || in->op == OP_JUMP_IF_FALSE ||
-                in->op == OP_JUMP_IF_TRUE || in->op == OP_STORE_GLOBAL)
+                in->op == OP_JUMP_IF_TRUE || in->op == OP_STORE_GLOBAL ||
+                in->op == OP_DECLARE)
                 continue;
             if (d < 0 || d >= MIR_MAX_REGS) continue;
             if (assigned[d]) continue;

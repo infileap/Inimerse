@@ -482,6 +482,20 @@ WALK_CASES = [
     ("OP_RETURN",      "func f() {\n    return 7\n}\nsay 1\n",
                       ("refused", "OP_RETURN in function")),
     ("OP_HALT",        "say 0\n",                   "0"),
+    # OP_DECLARE is a metadata-only instruction: a non-positive ceiling
+    # declares nothing, thread limits are inert without a thread runtime, and
+    # VRAM limits have no consumer on this path.  A positive mem/time/inst
+    # ceiling changes where the interpreter stops and must be refused by name
+    # rather than silently lowered as a no-op.
+    ("OP_DECLARE",     "declare { mem 0 }\nsay 1\n",     "1"),
+    ("OP_DECLARE",     "declare { threads 4 }\nsay 1\n", "1"),
+    ("OP_DECLARE",     "declare { vram 4MB }\nsay 1\n",  "1"),
+    ("OP_DECLARE",     "declare { mem 1MB }\nsay 1\n",
+                       ("refused", "OP_DECLARE kind 0")),
+    ("OP_DECLARE",     "declare { time 1s }\nsay 1\n",
+                       ("refused", "OP_DECLARE kind 2")),
+    ("OP_DECLARE",     "declare { inst 1000 }\nsay 1\n",
+                       ("refused", "OP_DECLARE kind 3")),
 ]
 
 
