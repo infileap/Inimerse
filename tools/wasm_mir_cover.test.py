@@ -1238,6 +1238,17 @@ def walk_rows(rows):
     return numbered
 
 
+# A row that prints more than one line must pin more than the last line.  For
+# the global rows, comparing only the final `say` would let two globals alias
+# the same local or let an earlier read print the later value and still pass.
+# Keys are the exact (opcode, program) pairs from WALK_CASES; values are the
+# complete stripped stdout.
+FULL_OUTPUT_WALK_CASES = {
+    ("OP_STORE_GLOBAL", "int a = 1\nint b = 2\nsay a\nsay b\n"): "1\n2",
+    ("OP_STORE_GLOBAL", "int x = 7\nsay x\nx = 9\nsay x\n"): "7\n9",
+}
+
+
 def unclaimed_rows(rows, moved_ops):
     """Rows naming an opcode no claim covers: executed, but certifying nothing."""
     return [op for op, _src, _want in rows if op not in moved_ops]
@@ -1426,6 +1437,19 @@ def main():
             got_w = out_w.strip().splitlines()[-1] if out_w.strip() else ""
             route_ok = (got_w == got) and (rc_w == rc_i)
             detail = "interp=%r|wasm=%r|want=%r" % (got, got_w, want)
+            full_want = FULL_OUTPUT_WALK_CASES.get((op, src_text))
+            if full_want is not None:
+                full_i = out_i.strip()
+                full_w = out_w.strip()
+                full_ok = full_i == full_want and full_w == full_want
+                detail += "|full_want=%r|full_interp=%r|full_wasm=%r" % (
+                    full_want, full_i, full_w)
+                if not full_ok:
+                    problems.append(
+                        "row %d for %s: full output expected %r, interpreter=%r, wasm=%r"
+                        % (n, op, full_want, full_i, full_w))
+                    row_problems.append(problems[-1])
+                route_ok = route_ok and full_ok
         else:
             got = ""
             route_ok = False
