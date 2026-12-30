@@ -226,6 +226,14 @@ false
 false
 """
 
+BOOL_NEG_FOLD_SOURCE = '''say -true
+say -false
+'''
+
+BOOL_NEG_FOLD_EXPECTED = """-1
+0
+"""
+
 # Numeric opcode fields (src/compiler/bytecode.h): every field of a dumped
 # instruction can be negative (e.g. LOADK_INT r, -7 or LOADK_I64 high half).
 INSN = re.compile(r"^-?\d+,-?\d+,-?\d+,-?\d+$")
@@ -294,6 +302,17 @@ def foldable_not_patterns(ins):
     for i in range(1, len(ins)):
         prev, cur = ins[i - 1], ins[i]
         if (prev[0] in NON_NIL_LITERALS and cur[0] == OP_NOT and
+                prev[1] == cur[2]):
+            found.append(cur[0])
+    return found
+
+
+def foldable_bool_neg_patterns(ins):
+    """Boolean literal loads feeding the foldable NEG peephole."""
+    found = []
+    for i in range(1, len(ins)):
+        prev, cur = ins[i - 1], ins[i]
+        if (prev[0] == OP_LOADK_BOOL and cur[0] == OP_NEG and
                 prev[1] == cur[2]):
             found.append(cur[0])
     return found
@@ -505,6 +524,20 @@ def main():
         for level in (1, 2):
             expect(foldable_not_patterns(not_ins[level]) == [],
                    f"-O{level} left literal NOT patterns unfolded")
+        bneg_src = os.path.join(tmp, "fold_bool_neg.im")
+        with open(bneg_src, "w", encoding="utf-8") as f:
+            f.write(BOOL_NEG_FOLD_SOURCE)
+        for level in (0, 1, 2):
+            rc, out, err = run(exe, ["--no-mods", f"-O{level}", bneg_src], tmp)
+            expect(rc == 0 and out == BOOL_NEG_FOLD_EXPECTED,
+                   f"bool neg fold -O{level}: rc={rc} out={out!r} err={err!r}")
+        bneg_ins = {level: dump(exe, level, bneg_src, tmp)
+                    for level in (0, 1, 2)}
+        expect(len(foldable_bool_neg_patterns(bneg_ins[0])) == 2,
+               f"-O0 should expose two bool NEG patterns: {bneg_ins[0]}")
+        for level in (1, 2):
+            expect(foldable_bool_neg_patterns(bneg_ins[level]) == [],
+                   f"-O{level} left bool NEG patterns unfolded")
         divmod_out = os.path.join(tmp, "divmod_o2.inim")
         rc, out, err = run(
             exe, ["--no-mods", "-O2", "compile", divmod_src, divmod_out], tmp)

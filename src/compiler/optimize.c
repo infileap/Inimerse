@@ -240,6 +240,15 @@ static int optimize_code(Bytecode *bc, int level,
                         continue; /* a float load cannot take the int path */
                     }
                 }
+                if (ins->op == OP_NEG && load->r1 == ins->r2 &&
+                    load->op == OP_LOADK_BOOL) {
+                    int truth = 0;
+                    if (loadk_truthiness(bc, load, &truth)) {
+                        set_int_const(ins, truth ? -1 : 0);
+                        local.const_ops_folded++;
+                        continue;
+                    }
+                }
                 long long a;
                 if (load->r1 != ins->r2 || !loadk_int_value(load, &a)) continue;
                 if (ins->op == OP_NEG) {
