@@ -160,6 +160,34 @@ FLOAT_GUARD_EXPECTED = """inf
 0
 """
 
+DIVMOD_FOLD_SOURCE = '''say 7 / 2
+say 4 / 2
+say 1.5 / 2.5
+say 4 / 2.0
+say 7 % 3
+say -7 % 3
+say 7 % -1
+say 1.0 / 0.0
+try { say 4 / 0 } catch (e) { say "divzero:" + str(e) }
+try { say 4 % 0 } catch (e) { say "modzero:" + str(e) }
+say 9223372036854775807 / 2
+say 9223372036854775807 % 2
+'''
+
+DIVMOD_FOLD_EXPECTED = """3.5
+2
+0.6
+2
+1
+-1
+0
+inf
+divzero:division_by_zero
+modzero:division_by_zero
+4611686018427387904
+1
+"""
+
 # Numeric opcode fields (src/compiler/bytecode.h): every field of a dumped
 # instruction can be negative (e.g. LOADK_INT r, -7 or LOADK_I64 high half).
 INSN = re.compile(r"^-?\d+,-?\d+,-?\d+,-?\d+$")
@@ -168,6 +196,8 @@ OP_LOADK_INT = 1
 OP_LOADK_FLOAT = 2
 OP_LOADK_I64 = 67
 OP_ADD, OP_SUB, OP_MUL = 5, 6, 7
+OP_DIV = 8
+OP_MOD = 50
 OP_NEG = 9
 OP_EQ, OP_NEQ, OP_LT, OP_GT, OP_LE, OP_GE = 10, 11, 12, 13, 14, 15
 OP_AND, OP_OR = 16, 17
@@ -359,6 +389,32 @@ def main():
         rc, out, err = run(exe, ["--no-mods", float_out], tmp)
         expect(rc == 0 and out == FLOAT_FOLD_EXPECTED,
                f"run float -O2: rc={rc} out={out!r} err={err!r}")
+
+        # 3d. Exact int division, int modulo, and finite float/mixed division
+        # folding at -O1/-O2.  Zero divisors and the resulting throws stay.
+        divmod_src = os.path.join(tmp, "fold_divmod.im")
+        with open(divmod_src, "w", encoding="utf-8") as f:
+            f.write(DIVMOD_FOLD_SOURCE)
+        for level in (0, 1, 2):
+            rc, out, err = run(exe, ["--no-mods", f"-O{level}", divmod_src], tmp)
+            expect(rc == 0 and out == DIVMOD_FOLD_EXPECTED,
+                   f"divmod fold -O{level}: rc={rc} out={out!r} err={err!r}")
+        divmod_ins = {level: dump(exe, level, divmod_src, tmp)
+                      for level in (0, 1, 2)}
+        divmod_counts = {
+            level: sum(1 for ins in divmod_ins[level]
+                       if ins[0] in (OP_DIV, OP_MOD))
+            for level in (0, 1, 2)}
+        expect(divmod_counts[0] > divmod_counts[1] == divmod_counts[2] and
+               divmod_counts[1] >= 3,
+               f"divmod folding counts unexpected: {divmod_counts}")
+        divmod_out = os.path.join(tmp, "divmod_o2.inim")
+        rc, out, err = run(
+            exe, ["--no-mods", "-O2", "compile", divmod_src, divmod_out], tmp)
+        expect(rc == 0, f"compile divmod -O2: rc={rc} err={err!r} out={out!r}")
+        rc, out, err = run(exe, ["--no-mods", divmod_out], tmp)
+        expect(rc == 0 and out == DIVMOD_FOLD_EXPECTED,
+               f"run divmod -O2: rc={rc} out={out!r} err={err!r}")
 
         guard_src = os.path.join(tmp, "fold_float_guard.im")
         with open(guard_src, "w", encoding="utf-8") as f:

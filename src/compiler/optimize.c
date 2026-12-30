@@ -4,9 +4,9 @@
  *   O1: fold an int-literal arithmetic/comparison/negation/not/and/or whose
  *       operands were just loaded as integer constants, fold a finite
  *       float-literal arithmetic/comparison/negation whose operands were just
- *       loaded, fold a conditional whose condition was just loaded as a
- *       constant, drop the unreachable branch, and drop jumps that land on
- *       the next instruction.
+ *       loaded, fold an exact int division and int modulo, fold a conditional
+ *       whose condition was just loaded as a constant, drop the unreachable
+ *       branch, and drop jumps that land on the next instruction.
  *   O2: additionally thread jumps through unconditional jumps and delete
  *       straight-line code after an unconditional jump until the next
  *       control-flow entry point.
@@ -232,6 +232,7 @@ static int optimize_code(Bytecode *bc, int level,
                 continue;
             }
             if (ins->op != OP_ADD && ins->op != OP_SUB && ins->op != OP_MUL &&
+                ins->op != OP_DIV && ins->op != OP_MOD &&
                 ins->op != OP_EQ && ins->op != OP_NEQ && ins->op != OP_LT &&
                 ins->op != OP_GT && ins->op != OP_LE && ins->op != OP_GE &&
                 ins->op != OP_AND && ins->op != OP_OR)
@@ -242,6 +243,46 @@ static int optimize_code(Bytecode *bc, int level,
             long long a, b;
             if (la->r1 == lb->r1) continue; /* the second load overwrote the first */
             if (la->r1 != ins->r2 || lb->r1 != ins->r3) continue;
+            if (ins->op == OP_DIV || ins->op == OP_MOD) {
+                int int_a = loadk_int_value(la, &a);
+                int int_b = loadk_int_value(lb, &b);
+                if (int_a && int_b) {
+                    if (b == 0) continue; /* keep the VM's division_by_zero */
+                    if (ins->op == OP_MOD) {
+                        set_int_const(ins, b == -1 ? 0 : a % b);
+                        local.const_ops_folded++;
+                        continue;
+                    }
+                    if (b != -1 && a % b == 0) {
+                        set_int_const(ins, a / b);
+                        local.const_ops_folded++;
+                        continue;
+                    }
+                    double r = (double)a / (double)b;
+                    if (isfinite(r) && r != 0.0) {
+                        set_float_const(bc, ins, r);
+                        local.const_ops_folded++;
+                    }
+                    continue;
+                }
+                if (ins->op == OP_DIV) {
+                    double fa = 0.0, fb = 0.0;
+                    int have_fa = int_a || loadk_float_value(bc, la, &fa);
+                    int have_fb = int_b || loadk_float_value(bc, lb, &fb);
+                    if (have_fa && have_fb) {
+                        if (int_a) fa = (double)a;
+                        if (int_b) fb = (double)b;
+                        if (isfinite(fa) && isfinite(fb) && fb != 0.0) {
+                            double r = fa / fb;
+                            if (isfinite(r) && r != 0.0) {
+                                set_float_const(bc, ins, r);
+                                local.const_ops_folded++;
+                            }
+                        }
+                    }
+                }
+                continue;
+            }
             if (ins->op == OP_ADD || ins->op == OP_SUB || ins->op == OP_MUL ||
                 ins->op == OP_EQ || ins->op == OP_NEQ || ins->op == OP_LT ||
                 ins->op == OP_GT || ins->op == OP_LE || ins->op == OP_GE) {
