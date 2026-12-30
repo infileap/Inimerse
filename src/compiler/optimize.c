@@ -465,6 +465,33 @@ static int optimize_code(Bytecode *bc, int level,
         }
     }
 
+    /* O1: short-circuit codegen separates the two literal loads of `and`/
+       `or` with a conditional jump.  Branch folding above can turn that jump
+       into a removed (untaken) instruction, exposing a new adjacent pair;
+       fold those literal truthinesses in this second sweep too. */
+    if (level >= 1) {
+        for (int i = 0; i < old_count; i++) {
+            RegInstruction *ins = &bc->code[i];
+            if (remove[i] || incoming[i]) continue;
+            if (ins->op != OP_AND && ins->op != OP_OR) continue;
+            int ib = i - 1;
+            while (ib >= 0 && remove[ib]) ib--;
+            if (ib < 0 || incoming[ib]) continue;
+            int ia = ib - 1;
+            while (ia >= 0 && remove[ia]) ia--;
+            if (ia < 0) continue;
+            RegInstruction *la = &bc->code[ia];
+            RegInstruction *lb = &bc->code[ib];
+            if (la->r1 == lb->r1) continue;
+            if (la->r1 != ins->r2 || lb->r1 != ins->r3) continue;
+            int ta, tb;
+            if (!loadk_truthiness(bc, la, &ta) ||
+                !loadk_truthiness(bc, lb, &tb)) continue;
+            set_bool_const(ins, ins->op == OP_AND ? (ta && tb) : (ta || tb));
+            local.const_ops_folded++;
+        }
+    }
+
     /* O2: thread jumps through unconditional jumps.  Targets are followed
        without ever crossing a jump that was itself folded away. */
     if (level >= 2) {

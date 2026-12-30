@@ -250,6 +250,14 @@ true
 0
 """
 
+LOGIC_FOLD_SOURCE = '''say true and false
+say false or true
+'''
+
+LOGIC_FOLD_EXPECTED = """false
+true
+"""
+
 BOOL_CMP_FOLD_SOURCE = '''say true == false
 say true == true
 say false != true
@@ -653,6 +661,21 @@ def main():
         for level in (1, 2):
             expect(foldable_intlike_patterns(il_ins[level]) == [],
                    f"-O{level} left intlike patterns unfolded")
+        logic_src = os.path.join(tmp, "fold_logic.im")
+        with open(logic_src, "w", encoding="utf-8") as f:
+            f.write(LOGIC_FOLD_SOURCE)
+        for level in (0, 1, 2):
+            rc, out, err = run(exe, ["--no-mods", f"-O{level}", logic_src], tmp)
+            expect(rc == 0 and out == LOGIC_FOLD_EXPECTED,
+                   f"logic fold -O{level}: rc={rc} out={out!r} err={err!r}")
+        logic_ins = {level: dump(exe, level, logic_src, tmp)
+                     for level in (0, 1, 2)}
+        expect(sum(1 for ins in logic_ins[0] if ins[0] in (OP_AND, OP_OR)) == 2,
+               f"-O0 should keep both literal logic ops: {logic_ins[0]}")
+        for level in (1, 2):
+            expect(sum(1 for ins in logic_ins[level]
+                       if ins[0] in (OP_AND, OP_OR)) == 0,
+                   f"-O{level} left literal logic ops unfolded")
         bcmp_src = os.path.join(tmp, "fold_bool_cmp.im")
         with open(bcmp_src, "w", encoding="utf-8") as f:
             f.write(BOOL_CMP_FOLD_SOURCE)
