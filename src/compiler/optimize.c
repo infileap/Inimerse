@@ -220,6 +220,15 @@ static int optimize_code(Bytecode *bc, int level,
                     }
                     continue;
                 }
+                if (ins->op == OP_NOT) {
+                    int truth;
+                    if (load->r1 == ins->r2 &&
+                        loadk_truthiness(bc, load, &truth)) {
+                        set_bool_const(ins, truth ? 0 : 1);
+                        local.const_ops_folded++;
+                    }
+                    continue;
+                }
                 if (ins->op == OP_NEG && load->r1 == ins->r2) {
                     double fa;
                     if (loadk_float_value(bc, load, &fa)) {

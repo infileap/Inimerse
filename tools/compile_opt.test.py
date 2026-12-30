@@ -204,6 +204,28 @@ x
 2
 """
 
+NOT_FOLD_SOURCE = '''say !0
+say !1
+say !0.0
+say !1.5
+say !true
+say !false
+say !""
+say !"x"
+say !1e309
+'''
+
+NOT_FOLD_EXPECTED = """true
+false
+true
+false
+false
+true
+false
+false
+false
+"""
+
 # Numeric opcode fields (src/compiler/bytecode.h): every field of a dumped
 # instruction can be negative (e.g. LOADK_INT r, -7 or LOADK_I64 high half).
 INSN = re.compile(r"^-?\d+,-?\d+,-?\d+,-?\d+$")
@@ -261,6 +283,17 @@ def foldable_isnil_patterns(ins):
     for i in range(1, len(ins)):
         prev, cur = ins[i - 1], ins[i]
         if (prev[0] in NON_NIL_LITERALS and cur[0] == OP_IS_NIL and
+                prev[1] == cur[2]):
+            found.append(cur[0])
+    return found
+
+
+def foldable_not_patterns(ins):
+    """Literal loads feeding the foldable NOT peephole."""
+    found = []
+    for i in range(1, len(ins)):
+        prev, cur = ins[i - 1], ins[i]
+        if (prev[0] in NON_NIL_LITERALS and cur[0] == OP_NOT and
                 prev[1] == cur[2]):
             found.append(cur[0])
     return found
@@ -458,6 +491,20 @@ def main():
                    f"-O{level} left literal ?? patterns unfolded")
             expect(sum(1 for ins in isnil_ins[level] if ins[0] == OP_IS_NIL) == 1,
                    f"-O{level} must retain the dynamic nosuchglobal IS_NIL")
+        not_src = os.path.join(tmp, "fold_not.im")
+        with open(not_src, "w", encoding="utf-8") as f:
+            f.write(NOT_FOLD_SOURCE)
+        for level in (0, 1, 2):
+            rc, out, err = run(exe, ["--no-mods", f"-O{level}", not_src], tmp)
+            expect(rc == 0 and out == NOT_FOLD_EXPECTED,
+                   f"not fold -O{level}: rc={rc} out={out!r} err={err!r}")
+        not_ins = {level: dump(exe, level, not_src, tmp)
+                   for level in (0, 1, 2)}
+        expect(len(foldable_not_patterns(not_ins[0])) >= 9,
+               f"-O0 should expose literal NOT patterns: {not_ins[0]}")
+        for level in (1, 2):
+            expect(foldable_not_patterns(not_ins[level]) == [],
+                   f"-O{level} left literal NOT patterns unfolded")
         divmod_out = os.path.join(tmp, "divmod_o2.inim")
         rc, out, err = run(
             exe, ["--no-mods", "-O2", "compile", divmod_src, divmod_out], tmp)
