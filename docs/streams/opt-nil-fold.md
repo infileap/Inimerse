@@ -22,7 +22,7 @@
 `tools/compile_opt.test.py` 新增 `ISNIL_FOLD_SOURCE` / `ISNIL_FOLD_EXPECTED` 与 `foldable_isnil_patterns` 断言：
 
 - `-O0`、`-O1`、`-O2` 运行同一脚本，输出一致，覆盖整数 `0`/`1`、布尔、浮点、字符串字面量的 `??`，以及动态 `nosuchglobal ?? 2`。
-- `-O0` 转储暴露 5 个相邻字面量 `IS_NIL` 模式；`-O1`/`-O2` 清零，动态来源保留；该脚本指令数 37 → 37 → 27（O2 的常量分支/跳转删除继续生效）。
+- `-O0` 转储暴露 5 个相邻字面量 `IS_NIL` 模式；`-O1`/`-O2` 清零，且转储中断言仍各保留 1 条动态 `OP_IS_NIL`（`-O0` 共 6 条）；该脚本指令数 37 → 37 → 27（O2 的常量分支/跳转删除继续生效）。
 - `python3 tools/compile_opt.test.py build/inimerse` → `compile opt: ok`。
 - 构建：`cmake --build build --target inimerse -j4` 成功。
 - 全量 `ctest --test-dir build -j$(nproc)` → `100% tests passed, 0 tests failed out of 306`。

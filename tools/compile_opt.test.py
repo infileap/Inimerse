@@ -451,9 +451,13 @@ def main():
                      for level in (0, 1, 2)}
         expect(len(foldable_isnil_patterns(isnil_ins[0])) >= 5,
                f"-O0 should expose literal ?? patterns: {isnil_ins[0]}")
+        expect(sum(1 for ins in isnil_ins[0] if ins[0] == OP_IS_NIL) == 6,
+               f"-O0 should keep all six IS_NIL instructions: {isnil_ins[0]}")
         for level in (1, 2):
             expect(foldable_isnil_patterns(isnil_ins[level]) == [],
                    f"-O{level} left literal ?? patterns unfolded")
+            expect(sum(1 for ins in isnil_ins[level] if ins[0] == OP_IS_NIL) == 1,
+                   f"-O{level} must retain the dynamic nosuchglobal IS_NIL")
         divmod_out = os.path.join(tmp, "divmod_o2.inim")
         rc, out, err = run(
             exe, ["--no-mods", "-O2", "compile", divmod_src, divmod_out], tmp)
