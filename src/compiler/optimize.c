@@ -6,7 +6,8 @@
  *       float-literal arithmetic/comparison/negation whose operands were just
  *       loaded, fold an exact int division and int modulo, fold adjacent
  *       string-literal concatenation, comparisons and constant in-range
- *       indexing, fold a conditional whose condition was just loaded as a
+ *       indexing, fold a fully literal integer OP_CONCAT chain, fold a
+ *       conditional whose condition was just loaded as a
  *       constant, drop the unreachable branch, and drop jumps that land on
  *       the next instruction.
  *   O2: additionally thread jumps through unconditional jumps and delete
@@ -334,6 +335,56 @@ static int optimize_code(Bytecode *bc, int level,
                         memcpy(joined + la_len, sb, lb_len + 1);
                         set_string_const(bc, ins, joined);
                         free(joined);
+                        local.const_ops_folded++;
+                        continue;
+                    }
+                }
+            }
+            if (ins->op == OP_CONCAT && ins->r3 >= 3 && ins->r3 < 70 &&
+                ins->r2 >= 0) {
+                int first = ins->r2, n = ins->r3;
+                long long vals[70];
+                int pos = i - 1, foldable = 1;
+                for (int k = n - 1; k >= 0; k--) {
+                    if (pos < 0) { foldable = 0; break; }
+                    int slot = first + k;
+                    RegInstruction *e = &bc->code[pos];
+                    long long v = 0;
+                    if ((e->op == OP_LOADK_INT || e->op == OP_LOADK_I64) &&
+                        e->r1 == slot && loadk_int_value(e, &v)) {
+                        if (remove[pos] || (k > 0 && incoming[pos])) {
+                            foldable = 0;
+                            break;
+                        }
+                        pos--;
+                    } else if (e->op == OP_MOV && e->r1 == slot && pos > 0) {
+                        RegInstruction *load = &bc->code[pos - 1];
+                        if (remove[pos] || incoming[pos] || remove[pos - 1] ||
+                            (k > 0 && incoming[pos - 1]) ||
+                            (load->op != OP_LOADK_INT &&
+                             load->op != OP_LOADK_I64) ||
+                            load->r1 != e->r2 ||
+                            !loadk_int_value(load, &v)) {
+                            foldable = 0;
+                            break;
+                        }
+                        pos -= 2;
+                    } else {
+                        foldable = 0;
+                        break;
+                    }
+                    vals[k] = v;
+                }
+                if (foldable) {
+                    long long acc = vals[0];
+                    for (int k = 1; k < n; k++) {
+                        if (__builtin_add_overflow(acc, vals[k], &acc)) {
+                            foldable = 0;
+                            break;
+                        }
+                    }
+                    if (foldable) {
+                        set_int_const(ins, acc);
                         local.const_ops_folded++;
                         continue;
                     }

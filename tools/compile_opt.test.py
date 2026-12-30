@@ -308,6 +308,20 @@ c
 nil
 """
 
+# A 3+-term integer plus-chain is emitted as OP_CONCAT; all-int literal
+# operands have exact int semantics until a 64-bit add overflows.
+CONCAT_FOLD_SOURCE = '''say 1 + 2 + 3
+say 1 + 2 + 3 + 4
+say 2147483647 + 1 + 1
+try { say 9223372036854775807 + 1 + 1 } catch (e) { say "overflow:" + str(e) }
+'''
+
+CONCAT_FOLD_EXPECTED = """6
+10
+2147483649
+overflow:numeric_overflow
+"""
+
 # Numeric opcode fields (src/compiler/bytecode.h): every field of a dumped
 # instruction can be negative (e.g. LOADK_INT r, -7 or LOADK_I64 high half).
 INSN = re.compile(r"^-?\d+,-?\d+,-?\d+,-?\d+$")
@@ -327,6 +341,7 @@ OP_AND, OP_OR = 16, 17
 OP_NOT = 18
 OP_EQK, OP_NEQK = 46, 47
 OP_INDEX_GET = 20
+OP_CONCAT = 62
 INT_LITERALS = (OP_LOADK_INT, OP_LOADK_I64)
 NON_NIL_LITERALS = (OP_LOADK_INT, OP_LOADK_FLOAT, OP_LOADK_STRING,
                     OP_LOADK_BOOL, OP_LOADK_I64)
@@ -760,6 +775,21 @@ def main():
                    sum(1 for ins in sidx_ins[level]
                        if ins[0] == OP_INDEX_GET) == 2,
                    f"-O{level} should fold only directly adjacent in-range string indexing")
+        cat_src = os.path.join(tmp, "fold_int_concat.im")
+        with open(cat_src, "w", encoding="utf-8") as f:
+            f.write(CONCAT_FOLD_SOURCE)
+        for level in (0, 1, 2):
+            rc, out, err = run(exe, ["--no-mods", f"-O{level}", cat_src], tmp)
+            expect(rc == 0 and out == CONCAT_FOLD_EXPECTED,
+                   f"int concat fold -O{level}: rc={rc} out={out!r} err={err!r}")
+        cat_ins = {level: dump(exe, level, cat_src, tmp)
+                   for level in (0, 1, 2)}
+        expect(sum(1 for ins in cat_ins[0] if ins[0] == OP_CONCAT) == 4,
+               f"-O0 should expose four int concat chains: {cat_ins[0]}")
+        for level in (1, 2):
+            expect(sum(1 for ins in cat_ins[level]
+                       if ins[0] == OP_CONCAT) == 1,
+                   f"-O{level} must fold only non-overflowing integer concat chains")
         divmod_out = os.path.join(tmp, "divmod_o2.inim")
         rc, out, err = run(
             exe, ["--no-mods", "-O2", "compile", divmod_src, divmod_out], tmp)
