@@ -68,7 +68,10 @@ thread jumper {
     }
     say "jumper a=" + str(a)
 }
-start jumper
+# `jumper to target` alone starts the thread at the label.  Do not race a
+# preceding `start jumper` against the asynchronous jump request: otherwise
+# the request can land after the thread already printed once and rewind it
+# to target, yielding `jumper a=2` twice (seen under CTest parallel load).
 jumper to target
 join jumper
 
