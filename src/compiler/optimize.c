@@ -5,9 +5,10 @@
  *       operands were just loaded as integer constants, fold a finite
  *       float-literal arithmetic/comparison/negation whose operands were just
  *       loaded, fold an exact int division and int modulo, fold adjacent
- *       string-literal concatenation and comparisons, fold a conditional whose
- *       condition was just loaded as a constant, drop the unreachable branch,
- *       and drop jumps that land on the next instruction.
+ *       string-literal concatenation, comparisons and constant in-range
+ *       indexing, fold a conditional whose condition was just loaded as a
+ *       constant, drop the unreachable branch, and drop jumps that land on
+ *       the next instruction.
  *   O2: additionally thread jumps through unconditional jumps and delete
  *       straight-line code after an unconditional jump until the next
  *       control-flow entry point.
@@ -298,6 +299,25 @@ static int optimize_code(Bytecode *bc, int level,
                 set_bool_const(ins, ins->op == OP_EQK ? eq : !eq);
                 local.const_ops_folded++;
                 continue;
+            }
+            if (ins->op == OP_INDEX_GET && i >= 2 && !incoming[i - 1]) {
+                RegInstruction *la = &bc->code[i - 2];
+                RegInstruction *lb = &bc->code[i - 1];
+                const char *s = NULL;
+                if (la->r1 != lb->r1 && la->r1 == ins->r2 &&
+                    lb->r1 == ins->r3 &&
+                    loadk_string_value(bc, la, &s) &&
+                    lb->op == OP_LOADK_INT) {
+                    int idx = lb->r2;
+                    int len = (int)strlen(s);
+                    if (idx < 0) idx = len + idx;
+                    if (idx >= 0 && idx < len) {
+                        char buf[2] = { s[idx], '\0' };
+                        set_string_const(bc, ins, buf);
+                        local.const_ops_folded++;
+                        continue;
+                    }
+                }
             }
             if (ins->op == OP_ADD && i >= 2 && !incoming[i - 1]) {
                 RegInstruction *la = &bc->code[i - 2];
