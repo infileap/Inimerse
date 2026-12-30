@@ -504,6 +504,16 @@ WALK_CASES = [
     # lowers no thread-start opcode, so a module that reaches OP_YIELD cannot
     # have started a task; the yield is therefore observably a no-op here.
     ("OP_YIELD",       'yield\nsay "after-yield"\n', "after-yield"),
+    # OP_WAIT computes ms = (int)(seconds * 1000); the VM only sleeps/yields
+    # for a positive duration, so an integer-zero duration is a no-op.  Positive
+    # and negative durations and non-integer durations are refused by name.
+    ("OP_WAIT",        'wait 0\nsay "after-wait"\n', "after-wait"),
+    ("OP_WAIT",        "wait 1\nsay 1\n",
+                       ("refused", "OP_WAIT duration 1000 ms")),
+    ("OP_WAIT",        "wait -1\nsay 1\n",
+                       ("refused", "OP_WAIT duration -1000 ms")),
+    ("OP_WAIT",        "wait 0.5\nsay 1\n",
+                       ("refused", "OP_WAIT duration register")),
     ("OP_DECLARE",     "declare { mem 0 }\nsay 1\n",     "1"),
     ("OP_DECLARE",     "declare { threads 4 }\nsay 1\n",
                        ("refused", "OP_DECLARE kind 1")),
