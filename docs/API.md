@@ -148,9 +148,9 @@
 
 **实测（`build/inimerse --no-mods`，无需 `--desugar`）**：`print "a"` / `print "b"` 输出两行；`fn add(a, b) { return a + b }` + `print add(1, 2)` → `3`；`if true { print 1 }` → `1`；`x = 1` + `print x` → `1`。→ 结论：这六者应当记为**已实现的内糖**；外糖层只是**额外**提供一份文本级等价改写，供不想依赖前端糖的渠道使用。
 
-### 3.2 外糖层 `src/desugar_mod.c`（171 行，CLI-only）
+### 3.2 外糖层 `src/desugar_mod.c`（410 行，CLI 与编译器前端共用）
 
-`desugar_mod_register(VM*)` 是空实现（注释：`CLI-only: inimerse --desugar in.im out.im`）。它实际只做 6 类改写：
+`desugar_mod_register(VM*)` 是空实现（注释：`CLI-only: inimerse --desugar in.im out.im`）。它实际只做 6 类改写。编译器内已把同一改写接成前端阶段：`compiler_desugar_stage_apply`（`src/compiler/frontend.c`）复用 `desugar_source_mapped` 并保留 `DesugarMap`，`compiler_frontend_load` 在 `--desugar` 下先改写再由 `parse_program_mapped` 把 AST 的 `line/col` 映射回原源码；`--desugar`/`--run-desugar` 默认关闭、CLI 字节输出与报错位置不变，由 `tools/desugar.test.py` 断言（阶段字节 == CLI 写出字节、映射后 AST 行列 == 未脱糖解析、内部/外部路径错误行列一致）。改写如下：
 
 | # | 改写 | 证据（`src/desugar_mod.c`） |
 |---|---|---|
