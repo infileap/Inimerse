@@ -566,7 +566,7 @@ Error: expected 'expression', but got 'type' (type 129)
 
 **控制流**：`if` `elif` `else` `unless` `while` `for` `in` `repeat` `until` `till` `do` `break` `continue` `to` `wait` `yield` `stop` `all`
 
-**声明**：`func` `fn` `return` `global` `const` `type` `declare` `record` `recorded` `with` `case` `match` `try` `catch` `throw` `final` `finally` `import` `include` `as` `using` `main` `this` `new` `delete`
+**声明**：`func` `fn` `let` `return` `global` `const` `type` `declare` `record` `recorded` `with` `case` `match` `try` `catch` `throw` `final` `finally` `import` `include` `as` `using` `main` `this` `new` `delete`
 
 **类型名（保留字）**：`int` `float` `str` `bool` `array` `true` `false`
 
@@ -1177,3 +1177,27 @@ printf 's = "a\\0b"\nsay str(len(s))\n' > /tmp/t.im && ./build/inimerse /tmp/t.i
     `if(WIN32)`：**任何对 `PASS_REGULAR_EXPRESSION`／`FAIL_REGULAR_EXPRESSION` 的编辑**，
     在本次 configure 落盘的那份 `CTestTestfile.cmake` 被重写之前都不会生效 —— 而「测试仍然红」
     恰好是最容易被读成「我的修改没生效」而**回头改代码**的地方。
+
+## 9. `let` 词法绑定与块级遮蔽
+
+```im
+let x = 1
+{
+  let x = 2        // 内层新绑定，遮蔽外层
+  say x            // 2
+}
+say x              // 1
+
+let y = y + 1      // 右侧先读外层 y
+let ys = [1, 2]
+for v in ys {
+  let z = v        // 每一轮都是新的 z
+}
+```
+
+- `let` 引入块级词法绑定：函数体、`if`/`unless`/`else`/`while`/`for`/`repeat`/`do` 的块、`try`/`catch`/`finally` 均可形成新作用域；同块重复 `let` 与参数同名会报 `duplicate binding '<name>' in the same block`。
+- 普通赋值写到当前作用域最近的外层绑定；若不存在则保持既有全局赋值规则。`let x = x + 1` 的右侧读取在绑定可见之前求值。
+- `let` 暂不支持类型标注；`let x: int = 1` 报 `let type annotations are not supported yet`（C 与自举前端一致）。
+- 该语义由 C 前端的 `lower_lets` 词法 alpha-renaming 与自举编译器的同名作用域逻辑实现；回归见 `vtest/let_scope_v07.imt`、`vtest/let_duplicate_v07.imt`、`selfhost/tests/let_shadow.im` 与 `tools/compile_opt.test.py`。`let` 不改变原有 `int x = 1` 类型标注装饰语义。
+- 已知边界：`let` 造出的绑定与普通变量共享运行时全局表，导出名以内部唯一名形式出现；自举侧重复绑定当前打印错误后继续执行（C 侧以非零退出）。
+
