@@ -557,6 +557,11 @@ func parse_stmt(p) {
         b = parse_body(p)
         return {"t": "while", "c": cond, "b": b}
     }
+    if is_kw(t, "forever") {
+        adv(p)
+        b = parse_body(p)
+        return {"t": "while", "c": {"t": "bool", "v": true}, "b": b}
+    }
     if is_kw(t, "repeat") {
         adv(p)
         cnt = parse_expr(p)
