@@ -1,0 +1,2 @@
+class Base { x; }
+class Child : Base { y; }

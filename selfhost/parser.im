@@ -448,7 +448,11 @@ func parse_block(p) {
             say "parse error: 块未闭合"
             break
         }
+        while is_op(pk(p), ";") { adv(p) }
+        if is_op(pk(p), "}") { break }
+        old = p["pos"]
         push(stmts, parse_stmt(p))
+        if p["pos"] == old { adv(p) }
     }
     expect_op(p, "}")
     return stmts
@@ -1107,12 +1111,10 @@ func parse_fstring_text(sval) {
 }
 
 # `class` declarations are static in the C frontend. Parse their shape and
-# body so later statements are not swallowed, then return a node the compiler
-# skips (zero bytecode).  This mirrors the C parser grammar only; it does not
-# reproduce class_shape.c semantics (undefined shapes, duplicate/conflicting
-# members, non-constructible bodies), which the selfhost frontend never had.
+# body into the AST so the compiler can validate `class_shape.c` semantics and
+# still emit zero bytecode for the declaration itself.
 func class_error(p, msg) {
-    say "parse error: " + msg + " 第" + str(pk(p)["line"]) + "行"
+    throw "Error at line " + str(pk(p)["line"]) + ": " + msg
 }
 
 func class_reserved(v) {
@@ -1159,8 +1161,7 @@ func class_is_top_level(p) {
 
 func parse_class_type_annotation(p) {
     if !is_kw(pk(p), "class") {
-        class_error(p, "class 成员类型必须写成 `class <shape>`")
-        return false
+        class_error(p, "class member types must be `class <shape>`; the scalar `type` set system is separate")
     }
     adv(p)
     return parse_class_shape_expr(p)
@@ -1170,183 +1171,195 @@ func parse_class_shape_atom(p) {
     t = pk(p)
     if is_op(t, "(") {
         adv(p)
-        ok = parse_class_shape_expr(p)
+        e = parse_class_shape_expr(p)
         expect_op(p, ")")
-        return ok
+        return e
     }
     if t["k"] != "id" or class_reserved(t["v"]) {
-        class_error(p, "class shape 需要类名或 '('")
-        return false
+        class_error(p, "class name or '('")
     }
+    line = t["line"]
+    name = t["v"]
     adv(p)
     if is_op(pk(p), ".") {
-        class_error(p, "class shape 不支持限定名")
+        class_error(p, "qualified class names are not supported in P0")
     }
-    return true
+    return {"k": "name", "v": name, "line": line}
 }
 
 func parse_class_shape_intersection(p) {
-    ok = parse_class_shape_atom(p)
-    while ok and is_op(pk(p), "&") {
+    left = parse_class_shape_atom(p)
+    while is_op(pk(p), "&") {
         adv(p)
-        nxt = parse_class_shape_atom(p)
-        if !nxt { return false }
+        right = parse_class_shape_atom(p)
+        left = {"k": "bin", "op": "&", "l": left, "r": right, "line": left["line"]}
     }
-    return ok
+    return left
 }
 
 func parse_class_shape_difference(p) {
-    ok = parse_class_shape_intersection(p)
-    while ok and is_op(pk(p), "-") {
+    left = parse_class_shape_intersection(p)
+    while is_op(pk(p), "-") {
         adv(p)
-        nxt = parse_class_shape_intersection(p)
-        if !nxt { return false }
+        right = parse_class_shape_intersection(p)
+        left = {"k": "bin", "op": "-", "l": left, "r": right, "line": left["line"]}
     }
-    return ok
+    return left
 }
 
 func parse_class_shape_expr(p) {
-    ok = parse_class_shape_difference(p)
-    while ok and is_op(pk(p), "|") {
+    left = parse_class_shape_difference(p)
+    while is_op(pk(p), "|") {
         adv(p)
-        nxt = parse_class_shape_difference(p)
-        if !nxt { return false }
+        right = parse_class_shape_difference(p)
+        left = {"k": "bin", "op": "|", "l": left, "r": right, "line": left["line"]}
     }
-    return ok
+    return left
 }
 
 func parse_class_param_list(p) {
     expect_op(p, "(")
-    count = 0
+    params = []
     if is_op(pk(p), ")") {
         adv(p)
-        return count
+        return params
     }
     while true {
         t = pk(p)
         if t["k"] != "id" or class_reserved(t["v"]) {
-            class_error(p, "class 参数需要名字")
-            return count
+            class_error(p, "parameter name")
         }
+        line = t["line"]
+        name = t["v"]
         adv(p)
-        count = count + 1
+        typ = nil
         if is_op(pk(p), ":") {
             adv(p)
-            parse_class_type_annotation(p)
+            typ = parse_class_type_annotation(p)
         }
+        push(params, {"n": name, "line": line, "t": typ})
         if is_op(pk(p), ",") {
             adv(p)
             if is_op(pk(p), ")") {
                 adv(p)
-                return count
+                return params
             }
         } elif is_op(pk(p), ")") {
             adv(p)
-            return count
+            return params
         } else {
-            class_error(p, "class 参数后需要 ',' 或 ')'")
-            return count
+            class_error(p, "',' or ')'")
         }
     }
-    return count
+    return params
 }
 
 func parse_class_body(p) {
     expect_op(p, "{")
+    members = []
     while pk(p)["k"] != "eof" and !is_op(pk(p), "}") {
-        if is_op(pk(p), ";") {
+        while is_op(pk(p), ";") {
             adv(p)
-        } elif pk(p)["k"] != "id" or class_reserved(pk(p)["v"]) {
-            class_error(p, "class 成员需要名字")
-            adv(p)
-        } else {
-            t = pk(p)
-            name = t["v"]
-            adv(p)
-            if name == "init" and !is_op(pk(p), "(") {
-                class_error(p, "`init` 保留给零参初始化方法")
+        }
+        if is_op(pk(p), "}") { break }
+        t = pk(p)
+        if t["k"] != "id" or class_reserved(t["v"]) {
+            class_error(p, "member name")
+        }
+        line = t["line"]
+        name = t["v"]
+        adv(p)
+        if name == "init" and !is_op(pk(p), "(") {
+            class_error(p, "`init` is reserved for the zero-argument initializer method")
+        }
+        if is_op(pk(p), "(") {
+            isinit = 0
+            if name == "init" { isinit = 1 }
+            params = parse_class_param_list(p)
+            typ = nil
+            if is_op(pk(p), "->") {
+                adv(p)
+                if isinit == 1 {
+                    class_error(p, "`init` cannot declare a return type")
+                }
+                typ = parse_class_type_annotation(p)
             }
-            if is_op(pk(p), "(") {
-                isinit = 0
-                if name == "init" { isinit = 1 }
-                argc = parse_class_param_list(p)
-                if is_op(pk(p), "->") {
-                    adv(p)
-                    if isinit == 1 {
-                        class_error(p, "`init` 不能声明返回类型")
-                    }
-                    parse_class_type_annotation(p)
-                }
-                if isinit == 1 and argc != 0 {
-                    class_error(p, "`init` 必须零参数")
-                }
-                if is_op(pk(p), "{") {
-                    parse_block(p)
-                } elif is_op(pk(p), ";") {
-                    adv(p)
-                } else {
-                    class_error(p, "方法签名后需要 '{' 或 ';'")
-                }
+            if isinit == 1 and len(params) != 0 {
+                class_error(p, "`init` must take zero arguments")
+            }
+            if is_op(pk(p), "{") {
+                parse_block(p)
+            } elif is_op(pk(p), ";") {
+                adv(p)
             } else {
-                if is_op(pk(p), ":") {
-                    adv(p)
-                    parse_class_type_annotation(p)
-                }
-                if is_op(pk(p), "=") {
-                    adv(p)
-                    parse_expr(p)
-                }
-                if is_op(pk(p), ";") {
-                    adv(p)
-                } else {
-                    class_error(p, "字段后需要 ';'")
-                }
+                class_error(p, "expected '{' or ';' after method signature")
             }
+            push(members, {"n": name, "line": line, "kind": "method", "t": typ, "p": params, "init": isinit})
+        } else {
+            typ = nil
+            if is_op(pk(p), ":") {
+                adv(p)
+                typ = parse_class_type_annotation(p)
+            }
+            if is_op(pk(p), "=") {
+                adv(p)
+                parse_expr(p)
+            }
+            if is_op(pk(p), ";") {
+                adv(p)
+            } else {
+                class_error(p, "expected ';' after field")
+            }
+            push(members, {"n": name, "line": line, "kind": "field", "t": typ, "p": [], "init": 0})
         }
     }
     if is_op(pk(p), "}") {
         adv(p)
     } else {
-        class_error(p, "class 类体未闭合")
+        class_error(p, "expected '}'")
     }
+    return members
 }
 
 func parse_class_decl(p) {
     top = class_is_top_level(p)
     if !top {
-        class_error(p, "class 声明只允许在顶层")
+        class_error(p, "class declarations are only allowed at top level")
     }
+    line = pk(p)["line"]
     adv(p)
     t = pk(p)
     if t["k"] != "id" or class_reserved(t["v"]) {
-        class_error(p, "class 需要名字")
-        return {"t": "class"}
+        class_error(p, "class name")
     }
+    name = t["v"]
     adv(p)
     if is_op(pk(p), ":") {
-        class_error(p, "不支持继承 ':'；请用 `class C = A & B`")
+        class_error(p, "inheritance `:` is not supported; use `class C = A & B` (intersection)")
     }
+    shape = nil
     has_shape = false
     has_body = false
     if is_op(pk(p), "=") {
         adv(p)
         has_shape = true
-        parse_class_shape_expr(p)
+        shape = parse_class_shape_expr(p)
     }
     if is_op(pk(p), "+") {
-        class_error(p, "不支持 mixin '+'；请用 `&`、`|` 或 `-`")
+        class_error(p, "mixin `+` is not supported; use `&` (intersection), `|` (union), or `-` (difference)")
     }
+    body = []
     if is_op(pk(p), "{") {
         has_body = true
-        parse_class_body(p)
+        body = parse_class_body(p)
     }
     if !has_shape and !has_body {
-        class_error(p, "class 声明需要 '=' 形状表达式或 '{' 类体")
+        class_error(p, "expected '=' shape expression or '{' class body")
     }
     if is_op(pk(p), ";") {
         adv(p)
     }
-    return {"t": "class"}
+    return {"t": "class", "n": name, "line": line, "shape": shape, "body": body}
 }
 
 func skip_modifiers(p) {

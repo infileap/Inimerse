@@ -137,6 +137,289 @@ func expand_imports(stmts, path) {
     return out
 }
 
+# ---------- class shape validation (mirrors src/compiler/class_shape.c) ----------
+func cs_shape_empty() {
+    return {"members": [], "constructible": true}
+}
+
+func cs_km_or(a, b) {
+    a1 = a % 2
+    a2 = (a - a1) % 4
+    a4 = a - a1 - a2
+    b1 = b % 2
+    b2 = (b - b1) % 4
+    b4 = b - b1 - b2
+    r = 0
+    if a1 + b1 > 0 { r = r + 1 }
+    if a2 + b2 > 0 { r = r + 2 }
+    if a4 + b4 > 0 { r = r + 4 }
+    return r
+}
+
+func cs_shape_copy(sh) {
+    ms = []
+    for m in sh["members"] {
+        ps = []
+        for p in m["prov"] {
+            push(ps, p)
+        }
+        push(ms, {"n": m["n"], "kind": m["kind"], "desc": m["desc"], "km": m["km"], "prov": ps})
+    }
+    return {"members": ms, "constructible": sh["constructible"]}
+}
+
+func cs_shape_find(sh, name) {
+    i = 0
+    while i < len(sh["members"]) {
+        if sh["members"][i]["n"] == name { return i }
+        i = i + 1
+    }
+    return -1
+}
+
+func cs_append(sh, name, kind, desc, mask, prov) {
+    ps = []
+    for p in prov {
+        push(ps, p)
+    }
+    push(sh["members"], {"n": name, "kind": kind, "desc": desc, "km": mask, "prov": ps})
+}
+
+func cs_provider_has(arr, v) {
+    for x in arr {
+        if x == v { return true }
+    }
+    return false
+}
+
+func cs_provider_union(a, b) {
+    out = []
+    for x in a {
+        push(out, x)
+    }
+    for x in b {
+        if !cs_provider_has(out, x) {
+            push(out, x)
+        }
+    }
+    return out
+}
+
+func cs_provider_intersect(a, b) {
+    out = []
+    for x in a {
+        if cs_provider_has(b, x) {
+            push(out, x)
+        }
+    }
+    return out
+}
+
+func cs_canon(e) {
+    if e == nil { return "?" }
+    if e["k"] == "name" { return "class " + e["v"] }
+    return "(" + cs_canon(e["l"]) + " " + e["op"] + " " + cs_canon(e["r"]) + ")"
+}
+
+func cs_member_desc(m) {
+    if m["kind"] == "field" {
+        return "F|type=" + cs_canon(m["t"]) + "|default=-"
+    }
+    s = "M|params="
+    i = 0
+    while i < len(m["p"]) {
+        if i > 0 { s = s + "," }
+        p = m["p"][i]
+        s = s + p["n"] + ":" + cs_canon(p["t"])
+        i = i + 1
+    }
+    s = s + "|ret=" + cs_canon(m["t"])
+    if m["init"] == 1 { s = s + "|init" }
+    return s
+}
+
+func cs_validate_shape_names(ctx, e) {
+    if e == nil { return }
+    if e["k"] == "name" {
+        if !has(ctx["by"], e["v"]) {
+            throw "class error at line " + str(e["line"]) + ": unknown class '" + e["v"] + "' in class member annotation"
+        }
+        return
+    }
+    cs_validate_shape_names(ctx, e["l"])
+    cs_validate_shape_names(ctx, e["r"])
+}
+
+func cs_shape_of_expr(e, ctx, cur_line) {
+    if e == nil { return cs_shape_empty() }
+    if e["k"] == "name" {
+        n = e["v"]
+        if !has(ctx["by"], n) {
+            throw "class error at line " + str(e["line"]) + ": unknown class '" + n + "'"
+        }
+        idx = ctx["by"][n]
+        ent = ctx["ents"][idx]
+        if ent["state"] == 1 {
+            throw "class error at line " + str(cur_line) + ": cyclic class shape through '" + n + "'"
+        }
+        s = cs_resolve(ctx, idx)
+        return cs_shape_copy(s)
+    }
+    l = cs_shape_of_expr(e["l"], ctx, cur_line)
+    r = cs_shape_of_expr(e["r"], ctx, cur_line)
+    out = {"members": [], "constructible": l["constructible"] and r["constructible"]}
+    if e["op"] == "&" {
+        for lm in l["members"] {
+            j = cs_shape_find(r, lm["n"])
+            if j < 0 {
+                cs_append(out, lm["n"], lm["kind"], lm["desc"], lm["km"], lm["prov"])
+            } else {
+                rm = r["members"][j]
+                pn = cs_provider_intersect(lm["prov"], rm["prov"])
+                if lm["kind"] == rm["kind"] and lm["desc"] == rm["desc"] and len(pn) > 0 {
+                    cs_append(out, lm["n"], lm["kind"], lm["desc"], cs_km_or(lm["km"], rm["km"]), pn)
+                } else {
+                    cs_append(out, lm["n"], "conflict", "conflicting descriptors or providers in intersection", cs_km_or(lm["km"], rm["km"]), pn)
+                }
+            }
+        }
+        for rm in r["members"] {
+            if cs_shape_find(l, rm["n"]) < 0 {
+                cs_append(out, rm["n"], rm["kind"], rm["desc"], rm["km"], rm["prov"])
+            }
+        }
+    } elif e["op"] == "|" {
+        out["constructible"] = false
+        for lm in l["members"] {
+            j = cs_shape_find(r, lm["n"])
+            if j < 0 { } else {
+                rm = r["members"][j]
+                pn = cs_provider_union(lm["prov"], rm["prov"])
+                if lm["kind"] == rm["kind"] and lm["desc"] == rm["desc"] {
+                    cs_append(out, lm["n"], lm["kind"], lm["desc"], cs_km_or(lm["km"], rm["km"]), pn)
+                } elif lm["kind"] == "conflict" or rm["kind"] == "conflict" {
+                    cs_append(out, lm["n"], "conflict", "conflicting descriptors in union", cs_km_or(lm["km"], rm["km"]), pn)
+                } elif lm["kind"] == "field" and rm["kind"] == "field" {
+                    cs_append(out, lm["n"], "unknown", "unknown field descriptor in union", 4, pn)
+                } elif lm["kind"] == "unknown" or rm["kind"] == "unknown" {
+                    cs_append(out, lm["n"], "unknown", "unknown member descriptor in union", 4, pn)
+                } elif lm["kind"] != rm["kind"] {
+                    # field/method mismatch: the common name is not a member.
+                } else {
+                    cs_append(out, lm["n"], "unknown", "unknown member descriptor in union", 4, pn)
+                }
+            }
+        }
+    } else {
+        out["constructible"] = l["constructible"]
+        for lm in l["members"] {
+            if cs_shape_find(r, lm["n"]) < 0 {
+                cs_append(out, lm["n"], lm["kind"], lm["desc"], lm["km"], lm["prov"])
+            }
+        }
+    }
+    return out
+}
+
+func cs_resolve(ctx, idx) {
+    ent = ctx["ents"][idx]
+    if ent["state"] == 2 { return ent["shape"] }
+    if ent["state"] == 1 {
+        throw "class error at line " + str(ent["line"]) + ": cyclic class shape through '" + ent["name"] + "'"
+    }
+    ent["state"] = 1
+    shape = cs_shape_empty()
+    if ent["e"] != nil {
+        shape = cs_shape_of_expr(ent["e"], ctx, ent["line"])
+    }
+    body = ent["body"]
+    if !shape["constructible"] and len(body) > 0 {
+        throw "class error at line " + str(body[0]["line"]) + ": class body is not allowed on a non-constructible shape (class '" + ent["name"] + "')"
+    }
+    i = 0
+    while i < len(body) {
+        j = 0
+        while j < i {
+            if body[i]["n"] == body[j]["n"] {
+                throw "class error at line " + str(body[i]["line"]) + ": duplicate member '" + body[i]["n"] + "' in class '" + ent["name"] + "' body"
+            }
+            j = j + 1
+        }
+        i = i + 1
+    }
+    i = 0
+    while i < len(body) {
+        m = body[i]
+        name = m["n"]
+        desc = cs_member_desc(m)
+        if m["t"] != nil {
+            cs_validate_shape_names(ctx, m["t"])
+            for p in m["p"] {
+                cs_validate_shape_names(ctx, p["t"])
+            }
+        }
+        old = cs_shape_find(shape, name)
+        if old >= 0 {
+            sm = shape["members"][old]
+            oldMask = sm["km"] % 4
+            newMask = 1
+            if m["kind"] == "method" { newMask = 2 }
+            if oldMask == 3 {
+                throw "class error at line " + str(m["line"]) + ": member '" + name + "' is a field in one shape and a method in another; a class body cannot repair a field/method clash in class '" + ent["name"] + "'"
+            }
+            if oldMask != 0 and oldMask != newMask {
+                throw "class error at line " + str(m["line"]) + ": restating member '" + name + "' cannot change its field/method kind in class '" + ent["name"] + "'"
+            }
+            sm["kind"] = m["kind"]
+            sm["desc"] = desc
+            sm["prov"] = [idx]
+            sm["km"] = newMask
+        } else {
+            newMask = 1
+            if m["kind"] == "method" { newMask = 2 }
+            cs_append(shape, name, m["kind"], desc, newMask, [idx])
+        }
+        i = i + 1
+    }
+    for sm in shape["members"] {
+        if sm["kind"] == "conflict" {
+            throw "class error at line " + str(ent["line"]) + ": member '" + sm["n"] + "' has conflicting descriptors in class '" + ent["name"] + "'; restate it in the class body"
+        }
+    }
+    for m in body {
+        cs_validate_shape_names(ctx, m["t"])
+        for p in m["p"] {
+            cs_validate_shape_names(ctx, p["t"])
+        }
+    }
+    ent["shape"] = shape
+    ent["state"] = 2
+    return shape
+}
+
+func class_shape_check(stmts) {
+    ents = []
+    by = {}
+    for s in stmts {
+        if s["t"] == "class" {
+            n = s["n"]
+            if has(by, n) {
+                throw "class error at line " + str(s["line"]) + ": duplicate class '" + n + "'"
+            }
+            by[n] = len(ents)
+            push(ents, {"name": n, "line": s["line"], "shape": nil, "state": 0, "e": s["shape"], "body": s["body"]})
+        }
+    }
+    ctx = {"ents": ents, "by": by}
+    i = 0
+    while i < len(ents) {
+        if ents[i]["state"] == 0 {
+            cs_resolve(ctx, i)
+        }
+        i = i + 1
+    }
+}
+
 func parse_file(path) {
     src = read_file(path)
     if len(src) == 0 { return [] }
@@ -1298,6 +1581,7 @@ func compile_program(stmts) {
     global g_funcs, g_func_idx, g_gdecl, g_threads, g_thread_idx, g_consts
     global g_finally_stack, g_finally_depth, g_compiling_finally
     global g_record_flags, g_tag_stack, g_let_serial
+    class_shape_check(stmts)
     g_funcs = []
     g_func_idx = {}
     g_threads = []
