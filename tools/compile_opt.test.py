@@ -282,6 +282,20 @@ false
 true
 """
 
+STR_REL_FOLD_SOURCE = '''say "a" < "b"
+say "b" <= "a"
+say "a" > "b"
+say "ab" >= "abc"
+say "abc" >= "abc"
+'''
+
+STR_REL_FOLD_EXPECTED = """true
+false
+false
+false
+true
+"""
+
 STR_ADD_FOLD_SOURCE = '''say "a" + "b"
 say "" + "x"
 say "a" + ""
@@ -451,6 +465,18 @@ def foldable_str_cmp_patterns(ins):
         if (prev[0] == OP_LOADK_STRING and cur[0] in (OP_EQK, OP_NEQK) and
                 prev[1] == cur[2]):
             found.append(cur[0])
+    return found
+
+
+def foldable_str_rel_patterns(ins):
+    """Two string literal loads feeding a foldable relational comparison."""
+    found = []
+    for i in range(2, len(ins)):
+        a, b, c = ins[i - 2], ins[i - 1], ins[i]
+        if (a[0] == OP_LOADK_STRING and b[0] == OP_LOADK_STRING and
+                c[0] in (OP_LT, OP_GT, OP_LE, OP_GE) and
+                a[1] != b[1] and a[1] == c[2] and b[1] == c[3]):
+            found.append(c[0])
     return found
 
 
@@ -754,6 +780,20 @@ def main():
         for level in (1, 2):
             expect(foldable_str_cmp_patterns(scmp_ins[level]) == [],
                    f"-O{level} left string comparison patterns unfolded")
+        srel_src = os.path.join(tmp, "fold_str_rel.im")
+        with open(srel_src, "w", encoding="utf-8") as f:
+            f.write(STR_REL_FOLD_SOURCE)
+        for level in (0, 1, 2):
+            rc, out, err = run(exe, ["--no-mods", f"-O{level}", srel_src], tmp)
+            expect(rc == 0 and out == STR_REL_FOLD_EXPECTED,
+                   f"str rel fold -O{level}: rc={rc} out={out!r} err={err!r}")
+        srel_ins = {level: dump(exe, level, srel_src, tmp)
+                    for level in (0, 1, 2)}
+        expect(len(foldable_str_rel_patterns(srel_ins[0])) == 5,
+               f"-O0 should expose five string relational patterns: {srel_ins[0]}")
+        for level in (1, 2):
+            expect(foldable_str_rel_patterns(srel_ins[level]) == [],
+                   f"-O{level} left string relational patterns unfolded")
         sadd_src = os.path.join(tmp, "fold_str_add.im")
         with open(sadd_src, "w", encoding="utf-8") as f:
             f.write(STR_ADD_FOLD_SOURCE)

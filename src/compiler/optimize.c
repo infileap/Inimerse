@@ -302,6 +302,27 @@ static int optimize_code(Bytecode *bc, int level,
                 local.const_ops_folded++;
                 continue;
             }
+            if ((ins->op == OP_LT || ins->op == OP_GT ||
+                 ins->op == OP_LE || ins->op == OP_GE) &&
+                i >= 2 && !incoming[i - 1]) {
+                RegInstruction *la = &bc->code[i - 2];
+                RegInstruction *lb = &bc->code[i - 1];
+                const char *sa = NULL, *sb = NULL;
+                if (la->r1 != lb->r1 && la->r1 == ins->r2 &&
+                    lb->r1 == ins->r3 &&
+                    loadk_string_value(bc, la, &sa) &&
+                    loadk_string_value(bc, lb, &sb)) {
+                    int cmp = strcmp(sa, sb);
+                    int truth = 0;
+                    if (ins->op == OP_LT) truth = cmp < 0;
+                    else if (ins->op == OP_GT) truth = cmp > 0;
+                    else if (ins->op == OP_LE) truth = cmp <= 0;
+                    else truth = cmp >= 0;
+                    set_bool_const(ins, truth);
+                    local.const_ops_folded++;
+                    continue;
+                }
+            }
             if (ins->op == OP_INDEX_GET && i >= 2 && !incoming[i - 1]) {
                 RegInstruction *la = &bc->code[i - 2];
                 RegInstruction *lb = &bc->code[i - 1];
