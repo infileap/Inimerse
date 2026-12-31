@@ -2906,6 +2906,13 @@ add_test(NAME class_shape_prototype_regression
          COMMAND ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/class_shape.test.py $<TARGET_FILE:inimerse>)
 set_tests_properties(class_shape_prototype_regression PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR} TIMEOUT 30 LABELS "language;class;regression")
 
+# The self-host front end must reject the same class declarations as the C
+# compiler, with the same diagnostic (line-only; C adds a column the self-host
+# lexer does not record).
+add_test(NAME selfhost_class_shape_regression
+         COMMAND ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/selfhost_class_shape.test.py $<TARGET_FILE:inimerse>)
+set_tests_properties(selfhost_class_shape_regression PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR} TIMEOUT 120 LABELS "language;class;selfhost;regression")
+
 # Compiler front-end desugar stage probe: exercises compiler_frontend_load() and
 # compiler_desugar_stage_apply(), including span mapping back to the original
 # source when the stage runs.  Adds no CTest case (tools/desugar.test.py runs

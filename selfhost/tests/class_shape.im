@@ -1,0 +1,42 @@
+# Shape algebra, precedence, restatement and member annotations accepted by
+# both front ends; class declarations stay static and emit no bytecode.
+class A {
+  common;
+  only_a;
+}
+
+class B {
+  common;
+  only_b;
+}
+
+class U = A | B
+class D = A - B
+class I = A & B { common; }
+class Alias = A
+
+class X { a; }
+class Y { b; }
+class Z { c; }
+class P1 = X & Y - Z
+class P2 = X - Y & Z
+class P3 = X | Y & Z
+class P4 = X & Y | Z - X
+
+class Conflict {
+  x;
+}
+
+class Other {
+  x: class A;
+}
+
+class Repaired = Conflict & Other { x; }
+
+class Annotations {
+  f: class U = 1;
+  m(p: class X - Y) -> class U { return 0; }
+  init() { return 0; }
+}
+
+say "class-shape:ok"
