@@ -60,7 +60,11 @@ PARSE_ERROR = "parse error:"
 # GUI/world scripts also *run forever* on the C path (they are game loops), so
 # they must be recognised from the source and skipped before anything is spawned
 # -- otherwise every one of them costs a full timeout.
-GUI_STMT = re.compile(r"^\s*(stage|sprite|when|on|broadcast|forever|goto)\b", re.M)
+GUI_STMT = re.compile(r"^\s*(stage|sprite|when|on|broadcast|goto)\b", re.M)
+# `forever` is a batch statement when its body can break/return.  Only the pure
+# infinite form is a GUI game loop; keep that skip so a test cannot hang for the
+# full 90s timeout, while parity tests can still cover `forever { ... break }`.
+FOREVER_STMT = re.compile(r"^\s*forever\b", re.M)
 
 
 def normalize(text):
@@ -127,9 +131,12 @@ def source_has_path_io(path):
 def source_is_gui(path):
     try:
         with open(path, "r", encoding="utf-8", errors="replace") as fh:
-            return bool(GUI_STMT.search(fh.read()))
+            src = fh.read()
     except OSError:
         return False
+    if GUI_STMT.search(src):
+        return True
+    return bool(FOREVER_STMT.search(src)) and not re.search(r"\bbreak\b", src)
 
 
 def probe(engine, target):

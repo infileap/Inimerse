@@ -1,9 +1,9 @@
 # `forever { }` is a GUI statement in C; selfhost lowers it to a true while loop.
 main {
     i = 0
-    if true { forever {
+    forever {
         i = i + 1
         if i >= 3 { break }
-    } }
+    }
     say i
 }
