@@ -56,11 +56,14 @@ jobs:
           # tests while the loop still looked complete -- the 0.5.0 release ran
           # 24 of 123, and .github/workflows/linux-build.yml ran 35 of 134 when
           # the hole was found and 38 of 137 when this line was fixed.
-          if ! bash tools/ctest_enumerate.sh build > build/ctest-names.txt; then
+          # Keep the enumeration file outside build/: build_orphans_regression
+          # scans the build tree and would otherwise report it as an orphan.
+          CTEST_NAMES="${RUNNER_TEMP}/ctest-names.txt"
+          if ! bash tools/ctest_enumerate.sh build > "${CTEST_NAMES}"; then
             echo "::error title=test extraction::ctest -N enumeration failed"
             exit 1
           fi
-          mapfile -t TESTS < build/ctest-names.txt
+          mapfile -t TESTS < "${CTEST_NAMES}"
           echo "running ${#TESTS[@]} registered CTest cases one at a time"
           for test_name in "${TESTS[@]}"; do
             if ctest --test-dir build -R "^${test_name}$" --output-on-failure; then
