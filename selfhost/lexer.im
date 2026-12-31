@@ -74,7 +74,9 @@ func lex(src) {
                 pos = pos + 1
             }
         } elif is_alpha(c) {
-            # 标识符 / 关键字
+            # 标识符 / 关键字。自举 token 不区分保留字与普通标识符:
+            # `let` 等保留字也以 k="id" 输出，由 parser 的 is_kw 按文本判定
+            # （与 C 前端把 let 识别为 TOK_LET 对齐）。
             bpos = pos
             while pos < n and is_alnum(src[pos]) {
                 pos = pos + 1

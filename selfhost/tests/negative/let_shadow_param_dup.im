@@ -1,0 +1,8 @@
+# 函数/线程序参与体同作用域，let 与参数同名是错误（负例）。期望包含:
+#   Error at line 4: duplicate binding 'x' in the same block
+func f(x) {
+    let x = 2
+    return x
+}
+say "unreachable"
+stop all

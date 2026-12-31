@@ -1,0 +1,129 @@
+# let 词法遮蔽自举测试（无类型标注）。
+# 每个 say 都带固定前缀，方便 shell 断言与 C 路径对比。
+x = 100
+say "0=" + str(x)
+let x = 1
+say "1=" + str(x)
+if 1 == 1 {
+    let x = 2
+    say "2=" + str(x)
+    if 1 == 1 {
+        let x = 3
+        say "3=" + str(x)
+    }
+    say "4=" + str(x)
+}
+say "5=" + str(x)
+if 1 == 1 {
+    let x = x + 1
+    say "6=" + str(x)
+}
+say "7=" + str(x)
+
+# 普通赋值写最近绑定；块退出后外层恢复。
+y = 5
+if 1 == 1 {
+    let y = 10
+    y = 11
+    say "8=" + str(y)
+    if 1 == 1 {
+        let y = 20
+        y = y + 1
+        say "9=" + str(y)
+    }
+    say "10=" + str(y)
+}
+say "11=" + str(y)
+
+# while / repeat / do-until 的块体作用域与逐轮初始化。
+let w = 70
+n = 0
+while n < 2 {
+    let w = n
+    say "while=" + str(w)
+    n = n + 1
+}
+say "w=" + str(w)
+
+let r = 80
+repeat 2 {
+    let r = r + 1
+    say "rep=" + str(r)
+}
+say "r=" + str(r)
+
+let d = 5
+cnt = 0
+do {
+    let d = cnt
+    say "do=" + str(d)
+    cnt = cnt + 1
+} until cnt >= 2
+say "d=" + str(d)
+
+# for 的循环变量可遮蔽外层 let；循环体再 let 同名遮蔽循环变量。
+let i = 9
+for i in range(0, 2) {
+    say "i=" + str(i)
+    let i = i + 10
+    say "ii=" + str(i)
+}
+say "i0=" + str(i)
+
+sum = 0
+let lv = 100
+for j in range(0, 3) {
+    let lv = j
+    sum = sum + lv
+    say "loop=" + str(lv)
+}
+say "sum=" + str(sum)
+say "lv=" + str(lv)
+
+# for-array 块体同样恢复外层绑定。
+let ai = 99
+for v in [1, 2] {
+    let ai = v
+    say "arr=" + str(ai)
+}
+say "ai=" + str(ai)
+
+# try / catch / finally 的块级作用域，以及 catch 参数遮蔽外层 let。
+let e = 1
+try {
+    let e = 2
+    say "try=" + str(e)
+    throw "boom"
+} catch (e) {
+    say "catch=" + str(e)
+} finally {
+    let e = 4
+    say "finally=" + str(e)
+}
+say "aftertry=" + str(e)
+
+# 顶层 let 可被函数按词法捕获；函数参数遮蔽外层 let；函数内 let 遮蔽外层。
+let cap = 7
+func fcap() {
+    return cap
+}
+cap = 8
+say "cap=" + str(fcap())
+
+let p = 5
+func fparam(p) {
+    let q = p + 1
+    return q
+}
+say "fparam=" + str(fparam(10))
+say "p=" + str(p)
+
+let c = 100
+func flocal() {
+    let c = 3
+    return c
+}
+say "flocal=" + str(flocal())
+say "c=" + str(c)
+
+stop all

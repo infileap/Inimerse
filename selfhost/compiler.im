@@ -67,7 +67,7 @@ g_globals = {"N": 0, "Z": 1, "Z+": 2, "Z-": 3, "Float1": 4, "float1": 5, "Float2
 g_funcs = []
     g_func_idx = {}
     g_gdecl = []
-    mctx = {"code": [], "strings": [], "floats": [], "tries": [], "locs": {}, "next_reg": 1, "local_peak": 1, "is_func": false}
+    mctx = {"code": [], "strings": [], "floats": [], "tries": [], "locs": {}, "next_reg": 1, "local_peak": 1, "is_func": false, "scopes": [[]]}
 g_gdecl = []
 g_breaks = []
 g_conts = []
@@ -75,6 +75,7 @@ g_finally_stack = []
 g_finally_depth = 0
 g_compiling_finally = 0
 g_tc = 0
+g_let_serial = 0
 g_record_flags = {}
 g_tag_stack = []
 g_tc = 0
@@ -241,17 +242,17 @@ func record_mark(g) {
 # Tagged (or with-labelled) top-level assignment = implicit record declaration.
 # Mirrors C STMT_ASSIGN at src/compiler/compiler.c:2459: if the global is
 # already a record the assignment emits nothing at all.
-func compile_implicit_record(ctx, s) {
+func compile_implicit_record(ctx, s, name) {
     global g_tag_stack
     tags = []
     if has(s, "tags") { tags = s["tags"] }
     if len(tags) == 0 and len(g_tag_stack) > 0 {
         tags = g_tag_stack[len(g_tag_stack) - 1]
     }
-    g = global_idx(s["n"])
+    g = global_idx(name)
     if record_is_reg(g) { return }
     meta = record_meta(tags)
-    sidx = add_str(ctx, s["n"])
+    sidx = add_str(ctx, name)
     if s["v"]["t"] == "nodef" {
         rv = alloc_reg(ctx)
         emit(ctx, OP_LOADK_INT, rv, 0, 0)
@@ -276,6 +277,98 @@ func alloc_local(ctx, name) {
 func lookup_local(ctx, name) {
     if has(ctx["locs"], name) { return ctx["locs"][name] }
     return -1
+}
+
+# ---------- let 词法作用域 ----------
+# 与 C 侧 lower_lets 相同的模型: 每个 let 绑定改写成一个全新内部名,
+# 后续引用按词法作用域映射到该内部名。原有隐式局部/全局规则不变。
+func push_scope(ctx) {
+    push(ctx["scopes"], [])
+}
+
+func pop_scope(ctx) {
+    pop(ctx["scopes"])
+}
+
+func current_scope(ctx) {
+    return ctx["scopes"][len(ctx["scopes"]) - 1]
+}
+
+func copy_scope_entries(scope) {
+    out = []
+    for e in scope {
+        push(out, e)
+    }
+    return out
+}
+
+func copy_scope_stack(scopes) {
+    out = []
+    for sc in scopes {
+        push(out, sc)
+    }
+    return out
+}
+
+func lex_has_current(ctx, name) {
+    sc = current_scope(ctx)
+    for e in sc {
+        if e[0] == name { return true }
+    }
+    return false
+}
+
+func lex_lookup(ctx, name) {
+    scopes = ctx["scopes"]
+    i = len(scopes) - 1
+    while i >= 0 {
+        sc = scopes[i]
+        j = len(sc) - 1
+        while j >= 0 {
+            e = sc[j]
+            if e[0] == name { return e[1] }
+            j = j - 1
+        }
+        i = i - 1
+    }
+    return ""
+}
+
+func resolve_lex(ctx, name) {
+    target = lex_lookup(ctx, name)
+    if target == "" { return name }
+    return target
+}
+
+func bind_lex(ctx, name, target, line) {
+    if lex_has_current(ctx, name) {
+        say "Error at line " + str(line) + ": duplicate binding '" + name + "' in the same block"
+        return 0
+    }
+    push(current_scope(ctx), [name, target])
+    return 1
+}
+
+func bind_lex_identity(ctx, name, line) {
+    return bind_lex(ctx, name, name, line)
+}
+
+func let_fresh(name) {
+    global g_let_serial
+    g_let_serial = g_let_serial + 1
+    return "__let_" + str(g_let_serial) + "_" + name
+}
+
+func emit_store_target(ctx, name, v) {
+    lr = lookup_local(ctx, name)
+    if lr >= 0 {
+        emit(ctx, OP_MOV, lr, v, 0)
+    } elif ctx["is_func"] and !is_gdecl(name) {
+        lr = alloc_local(ctx, name)
+        emit(ctx, OP_MOV, lr, v, 0)
+    } else {
+        emit(ctx, OP_STORE_GLOBAL, global_idx(name), v, 0)
+    }
 }
 
 func global_idx(name) {
@@ -336,7 +429,7 @@ func compile_expr(ctx, e) {
  return r
  }
  if t == "ident" {
- name = e["v"]
+ name = resolve_lex(ctx, e["v"])
  lr = lookup_local(ctx, name)
  if lr >= 0 { return lr }
  r = alloc_reg(ctx)
@@ -547,12 +640,18 @@ func compile_active_finally(ctx) {
     i = saved_depth - 1
     while i >= 0 {
         g_finally_depth = i
-        body = g_finally_stack[i]
+        entry = g_finally_stack[i]
+        body = entry["b"]
+        saved_scopes = ctx["scopes"]
+        ctx["scopes"] = copy_scope_stack(entry["scopes"])
+        push_scope(ctx)
         j = 0
         while j < len(body) {
             compile_stmt(ctx, body[j])
             j = j + 1
         }
+        pop_scope(ctx)
+        ctx["scopes"] = saved_scopes
         i = i - 1
     }
     g_finally_depth = saved_depth
@@ -594,23 +693,42 @@ func compile_stmt(ctx, s) {
     global g_breaks, g_conts, g_tc, g_consts
     global g_finally_stack, g_finally_depth, g_record_flags, g_tag_stack
     t = s["t"]
-    if t == "case" { return compile_case(ctx, s) }
-    if (t == "assign" and s["v"]["t"] != "nodef" and const_assign_allowed(ctx, s["n"])) or t == "const" {
-        name = const_arm(t, s["n"])
-        if t == "assign" and not ctx["is_func"] {
-            atags = []
-            if has(s, "tags") { atags = s["tags"] }
-            if len(atags) > 0 or len(g_tag_stack) > 0 {
-                compile_implicit_record(ctx, s)
-                return
-            }
+    if t == "let" {
+        name = s["n"]
+        if lex_has_current(ctx, name) {
+            say "Error at line " + str(s["line"]) + ": duplicate binding '" + name + "' in the same block"
+            return
         }
+        v = compile_expr(ctx, s["v"])
+        target = let_fresh(name)
+        bind_lex(ctx, name, target, s["line"])
+        emit_store_target(ctx, target, v)
+        release_temps(ctx)
+        return
+    }
+    if t == "case" { return compile_case(ctx, s) }
+    if t == "assign" and s["v"]["t"] != "nodef" {
+        name = resolve_lex(ctx, s["n"])
+        if const_assign_allowed(ctx, name) {
+            if not ctx["is_func"] {
+                atags = []
+                if has(s, "tags") { atags = s["tags"] }
+                if len(atags) > 0 or len(g_tag_stack) > 0 {
+                    compile_implicit_record(ctx, s, name)
+                    return
+                }
+            }
+            v = compile_expr(ctx, s["v"])
+            emit_store_target(ctx, name, v)
+            release_temps(ctx)
+            return
+        }
+    }
+    if t == "const" {
+        name = const_arm(t, s["n"])
         v = compile_expr(ctx, s["v"])
         lr = lookup_local(ctx, name)
         if lr >= 0 {
-            emit(ctx, OP_MOV, lr, v, 0)
-        } elif ctx["is_func"] and !is_gdecl(name) and t != "const" {
-            lr = alloc_local(ctx, name)
             emit(ctx, OP_MOV, lr, v, 0)
         } else {
             emit(ctx, OP_STORE_GLOBAL, global_idx(name), v, 0)
@@ -657,25 +775,34 @@ func compile_stmt(ctx, s) {
         }
         tstart = len(ctx["code"])
         emit(ctx, OP_TRY_START, 0, var_idx, 0)
-        push(g_finally_stack, s["f"])
+        push(g_finally_stack, {"b": s["f"], "scopes": copy_scope_stack(ctx["scopes"])})
         g_finally_depth = g_finally_depth + 1
+        push_scope(ctx)
         for st in s["b"] {
             compile_stmt(ctx, st)
         }
+        pop_scope(ctx)
         tend = len(ctx["code"])
         emit(ctx, OP_TRY_END, 0, 0, 0)
         tjo = len(ctx["code"])
         emit(ctx, OP_JUMP, 0, 0, 0)
         tcatch = len(ctx["code"])
+        push_scope(ctx)
+        if s["v"] != "" {
+            bind_lex_identity(ctx, s["v"], 0)
+        }
         for st in s["h"] {
             compile_stmt(ctx, st)
         }
+        pop_scope(ctx)
         g_finally_depth = g_finally_depth - 1
         pop(g_finally_stack)
         ctx["code"][tjo][2] = len(ctx["code"])
+        push_scope(ctx)
         for st in s["f"] {
             compile_stmt(ctx, st)
         }
+        pop_scope(ctx)
         if finally_error_idx >= 0 {
             rethrow = alloc_reg(ctx)
             emit(ctx, OP_LOAD_GLOBAL, rethrow, finally_error_idx, 0)
@@ -708,13 +835,17 @@ func compile_stmt(ctx, s) {
         c = compile_expr(ctx, s["c"])
         jf_pos = len(ctx["code"])
         emit(ctx, OP_JUMP_IF_FALSE, c, 0, 0)
+        push_scope(ctx)
         for st in s["a"] { compile_stmt(ctx, st) }
+        pop_scope(ctx)
         if len(s["b"]) > 0 {
             j_pos = len(ctx["code"])
             emit(ctx, OP_JUMP, 0, 0, 0)
             else_pos = len(ctx["code"])
             ctx["code"][jf_pos][2] = else_pos
+            push_scope(ctx)
             for st in s["b"] { compile_stmt(ctx, st) }
+            pop_scope(ctx)
             ctx["code"][j_pos][2] = len(ctx["code"])
         } else {
             ctx["code"][jf_pos][2] = len(ctx["code"])
@@ -729,7 +860,9 @@ func compile_stmt(ctx, s) {
         emit(ctx, OP_JUMP_IF_FALSE, c, 0, 0)
         push(g_breaks, [])
         push(g_conts, [])
+        push_scope(ctx)
         for st in s["b"] { compile_stmt(ctx, st) }
+        pop_scope(ctx)
         emit(ctx, OP_JUMP, 0, lp, 0)
         end_pos = len(ctx["code"])
         ctx["code"][jf_pos][2] = end_pos
@@ -757,7 +890,9 @@ func compile_stmt(ctx, s) {
         emit(ctx, OP_JUMP_IF_FALSE, cmp, 0, 0)
         push(g_breaks, [])
         push(g_conts, [])
+        push_scope(ctx)
         for st in s["b"] { compile_stmt(ctx, st) }
+        pop_scope(ctx)
         cont_pos = len(ctx["code"])
         cs = pop(g_conts)
         for cp in cs {
@@ -780,7 +915,9 @@ func compile_stmt(ctx, s) {
         lp = len(ctx["code"])
         push(g_breaks, [])
         push(g_conts, [])
+        push_scope(ctx)
         for st in s["b"] { compile_stmt(ctx, st) }
+        pop_scope(ctx)
         cont_pos = len(ctx["code"])
         cs = pop(g_conts)
         for cp in cs {
@@ -812,11 +949,16 @@ func compile_stmt(ctx, s) {
         emit(ctx, OP_JUMP_IF_FALSE, t1, 0, 0)
         v = alloc_reg(ctx)
         emit(ctx, OP_INDEX_GET, v, arr, i)
+        push_scope(ctx)
+        bind_lex_identity(ctx, s["v"], 0)
         lv = alloc_local(ctx, s["v"])
         emit(ctx, OP_MOV, lv, v, 0)
         push(g_breaks, [])
         push(g_conts, [])
+        push_scope(ctx)
         for st in s["b"] { compile_stmt(ctx, st) }
+        pop_scope(ctx)
+        pop_scope(ctx)
         cont_pos = len(ctx["code"])
         cs = pop(g_conts)
         for cp in cs {
@@ -852,6 +994,8 @@ func compile_stmt(ctx, s) {
         neg = false
         if s["st"]["t"] == "num" and int(s["st"]["v"]) < 0 { neg = true }
         if s["st"]["t"] == "un" and s["st"]["op"] == "-" and s["st"]["e"]["t"] == "num" { neg = true }
+        push_scope(ctx)
+        bind_lex_identity(ctx, s["v"], 0)
         i = alloc_local(ctx, s["v"])
         emit(ctx, OP_MOV, i, st0, 0)
         lp = len(ctx["code"])
@@ -865,7 +1009,10 @@ func compile_stmt(ctx, s) {
         emit(ctx, OP_JUMP_IF_FALSE, t2, 0, 0)
         push(g_breaks, [])
         push(g_conts, [])
+        push_scope(ctx)
         for st in s["b"] { compile_stmt(ctx, st) }
+        pop_scope(ctx)
+        pop_scope(ctx)
         cont_pos = len(ctx["code"])
         cs = pop(g_conts)
         for cp in cs {
@@ -922,14 +1069,18 @@ func compile_stmt(ctx, s) {
         return
     }
     if t == "main" {
+        push_scope(ctx)
         for st in s["b"] { compile_stmt(ctx, st) }
+        pop_scope(ctx)
         return
     }
     if t == "with" {
         tags = []
         if has(s, "tags") { tags = s["tags"] }
         push(g_tag_stack, tags)
+        push_scope(ctx)
         for st in s["b"] { compile_stmt(ctx, st) }
+        pop_scope(ctx)
         pop(g_tag_stack)
         return
     }
@@ -1003,7 +1154,9 @@ func compile_stmt(ctx, s) {
             emit(ctx, OP_LOCK, midx, 1, 0)
         } elif s["b"] == 1 {
             emit(ctx, OP_LOCK, midx, 0, 0)
+            push_scope(ctx)
             for st in s["body"] { compile_stmt(ctx, st) }
+            pop_scope(ctx)
             emit(ctx, OP_LOCK, midx, 1, 0)
         } else {
             emit(ctx, OP_LOCK, midx, 0, 0)
@@ -1022,14 +1175,15 @@ func compile_stmt(ctx, s) {
         if s["timeout"]["t"] != "nil" { tr = compile_expr(ctx, s["timeout"]) }
         r = alloc_reg(ctx)
         emit(ctx, OP_RECV, r, tr, 0)
-        lr = lookup_local(ctx, s["v"])
+        name = resolve_lex(ctx, s["v"])
+        lr = lookup_local(ctx, name)
         if lr >= 0 {
             emit(ctx, OP_MOV, lr, r, 0)
-        } elif ctx["is_func"] and !is_gdecl(s["v"]) {
-            lr = alloc_local(ctx, s["v"])
+        } elif ctx["is_func"] and !is_gdecl(name) {
+            lr = alloc_local(ctx, name)
             emit(ctx, OP_MOV, lr, r, 0)
         } else {
-            emit(ctx, OP_STORE_GLOBAL, global_idx(s["v"]), r, 0)
+            emit(ctx, OP_STORE_GLOBAL, global_idx(name), r, 0)
         }
         release_temps(ctx)
         return
@@ -1066,16 +1220,16 @@ func compile_stmt(ctx, s) {
         return
     }
     if t == "assign" and s["v"]["t"] == "nodef" {
+        name = resolve_lex(ctx, s["n"])
         if not ctx["is_func"] {
-            const_assign_allowed(ctx, s["n"])
+            const_assign_allowed(ctx, name)
             atags = []
             if has(s, "tags") { atags = s["tags"] }
             if len(atags) > 0 or len(g_tag_stack) > 0 {
-                compile_implicit_record(ctx, s)
+                compile_implicit_record(ctx, s, name)
                 return
             }
         }
-        name = s["n"]
         lr = lookup_local(ctx, name)
         if lr >= 0 {
             emit(ctx, OP_LOADK_INT, lr, 0, 0)
@@ -1143,7 +1297,7 @@ func compile_stmt(ctx, s) {
 func compile_program(stmts) {
     global g_funcs, g_func_idx, g_gdecl, g_threads, g_thread_idx, g_consts
     global g_finally_stack, g_finally_depth, g_compiling_finally
-    global g_record_flags, g_tag_stack
+    global g_record_flags, g_tag_stack, g_let_serial
     g_funcs = []
     g_func_idx = {}
     g_threads = []
@@ -1167,8 +1321,14 @@ func compile_program(stmts) {
     g_compiling_finally = 0
     g_record_flags = {}
     g_tag_stack = []
-    mctx = {"code": [], "strings": [], "floats": [], "tries": [], "locs": {}, "next_reg": 1, "local_peak": 1, "is_func": false}
+    g_let_serial = 0
+    mctx = {"code": [], "strings": [], "floats": [], "tries": [], "locs": {}, "next_reg": 1, "local_peak": 1, "is_func": false, "scopes": [[]]}
     for s in stmts {
+        if s["t"] == "func" {
+            g_funcs[g_func_idx[s["n"]]]["lex"] = copy_scope_entries(current_scope(mctx))
+        } elif s["t"] == "thread" {
+            g_threads[g_thread_idx[s["n"]]]["lex"] = copy_scope_entries(current_scope(mctx))
+        }
         compile_stmt(mctx, s)
     }
     emit(mctx, OP_HALT, 0, 0, 0)
@@ -1177,8 +1337,12 @@ func compile_program(stmts) {
         g_finally_stack = []
         g_finally_depth = 0
         g_compiling_finally = 0
-        fctx = {"code": [], "strings": [], "floats": [], "tries": [], "locs": {}, "next_reg": 1, "local_peak": 1, "is_func": true}
+        lex = []
+        if has(f, "lex") { lex = copy_scope_entries(f["lex"]) }
+        fctx = {"code": [], "strings": [], "floats": [], "tries": [], "locs": {}, "next_reg": 1, "local_peak": 1, "is_func": true, "scopes": [lex]}
+        push_scope(fctx)
         for i in range(0, len(f["p"])) {
+            bind_lex_identity(fctx, f["p"][i], 0)
             alloc_local(fctx, f["p"][i])
         }
         for s in f["b"] {
@@ -1198,8 +1362,12 @@ func compile_program(stmts) {
         g_finally_stack = []
         g_finally_depth = 0
         g_compiling_finally = 0
-        tctx = {"code": [], "strings": [], "floats": [], "tries": [], "locs": {}, "next_reg": 1, "local_peak": 1, "is_func": true}
+        lex = []
+        if has(th, "lex") { lex = copy_scope_entries(th["lex"]) }
+        tctx = {"code": [], "strings": [], "floats": [], "tries": [], "locs": {}, "next_reg": 1, "local_peak": 1, "is_func": true, "scopes": [lex]}
+        push_scope(tctx)
         for i in range(0, len(th["p"])) {
+            bind_lex_identity(tctx, th["p"][i], 0)
             alloc_local(tctx, th["p"][i])
         }
         for s in th["b"] {
@@ -1636,6 +1804,10 @@ func compile_case(ctx, s) {
             rbind = ""
             rfield = ""
             rkind = 0
+            push_scope(ctx)
+            if b["as"] != "" {
+                bind_lex_identity(ctx, b["as"], 0)
+            }
             # C 的 isTry 分支只接管 mode 0 且单 pattern 的 ok/err(或 ok/err 调用)。
             if ist and b["cmp"] == "" and len(b["p"]) == 1 {
                 pe = b["p"][0]
@@ -1801,9 +1973,12 @@ func compile_case(ctx, s) {
                 gskip = len(ctx["code"])
                 emit(ctx, OP_JUMP_IF_FALSE, gr, 0, 0)
             }
+            push_scope(ctx)
             for st in b["body"] {
                 compile_stmt(ctx, st)
             }
+            pop_scope(ctx)
+            pop_scope(ctx)
             jend = len(ctx["code"])
             emit(ctx, OP_JUMP, 0, 0, 0)
             push(ends, jend)
@@ -1817,9 +1992,11 @@ func compile_case(ctx, s) {
         }
     }
     if has_def == 1 {
+        push_scope(ctx)
         for st in def_body {
             compile_stmt(ctx, st)
         }
+        pop_scope(ctx)
     }
     ep = len(ctx["code"])
     for je in ends {
