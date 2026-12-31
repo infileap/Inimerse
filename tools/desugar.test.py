@@ -247,6 +247,48 @@ def main():
         if (compile_desugar.read_bytes() != compile_ref.read_bytes()):
             raise AssertionError("compile --desugar output differs from --run-desugar compile output")
 
+        # The explicit post-subcommand spelling is accepted by every command
+        # whose front end calls parse_script_or_desugared: buildc, bytecode,
+        # symbols and profile as well as compile/run.
+        buildc_src = Path(td) / "buildc_src.im"
+        buildc_src.write_text(SOURCE, encoding="utf-8")
+        rc_bc = subprocess.run(
+            [str(engine), "--no-mods", "buildc", "--desugar", str(buildc_src)],
+            capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=60)
+        if not (rc_bc.returncode == 0):
+            raise AssertionError(f"buildc --desugar exited {rc_bc.returncode}\n{rc_bc.stdout}\n{rc_bc.stderr}")
+        buildc_out = buildc_src.with_suffix(".inim")
+        if not (buildc_out.is_file()):
+            raise AssertionError(f"buildc --desugar wrote no output file\n{rc_bc.stderr}")
+        buildc_ref = Path(td) / "buildc_ref.inim"
+        rc_bc_ref = subprocess.run(
+            [str(engine), "--no-mods", "--run-desugar", "compile", str(buildc_src), str(buildc_ref)],
+            capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=60)
+        if not (rc_bc_ref.returncode == 0):
+            raise AssertionError(f"compile reference failed: rc={rc_bc_ref.returncode}\n{rc_bc_ref.stdout}\n{rc_bc_ref.stderr}")
+        if (buildc_out.read_bytes() != buildc_ref.read_bytes()):
+            raise AssertionError("buildc --desugar output differs from compile --desugar output")
+
+        rc_bytecode = subprocess.run(
+            [str(engine), "--no-mods", "bytecode", "--desugar", str(src)],
+            capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=60)
+        if not (rc_bytecode.returncode == 0 and rc_bytecode.stdout.strip()):
+            raise AssertionError(f"bytecode --desugar failed: rc={rc_bytecode.returncode}\n{rc_bytecode.stdout}\n{rc_bytecode.stderr}")
+
+        symbols_out = Path(td) / "desugar.symbols"
+        rc_symbols = subprocess.run(
+            [str(engine), "--no-mods", "symbols", "--desugar", str(src), str(symbols_out)],
+            capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=60)
+        if not (rc_symbols.returncode == 0 and symbols_out.is_file()):
+            raise AssertionError(f"symbols --desugar failed: rc={rc_symbols.returncode}\n{rc_symbols.stdout}\n{rc_symbols.stderr}")
+
+        prof_out = Path(td) / "desugar.prof"
+        rc_profile = subprocess.run(
+            [str(engine), "--no-mods", "profile", "--desugar", str(src), str(prof_out)],
+            capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=60)
+        if not (rc_profile.returncode == 0 and prof_out.is_file()):
+            raise AssertionError(f"profile --desugar failed: rc={rc_profile.returncode}\n{rc_profile.stdout}\n{rc_profile.stderr}")
+
         # Parse errors must report the ORIGINAL source position even though
         # desugaring shifted columns on the same line.
         for label, source, want_line, want_col in ERROR_CASES:
