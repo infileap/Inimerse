@@ -52,15 +52,24 @@ PY_WORKLOAD = (
 PY_EMPTY = "print(1)\n"
 CPP_WORKLOAD = """#include <cstdio>
 #include <cstdlib>
+#include <chrono>
+#include <vector>
+#include <algorithm>
 int main(int argc, char** argv) {
     long long n = argc > 1 ? std::atoll(argv[1]) : 0;
-    volatile long long s = 0;
-    long long i = 0;
-    while (i < n) {
-        s = s + i;
-        i = i + 1;
+    int reps = argc > 2 ? std::atoi(argv[2]) : 1;
+    std::vector<double> times;
+    long long out = 0;
+    for (int r = 0; r < reps; ++r) {
+        volatile long long s = 0;
+        auto t0 = std::chrono::steady_clock::now();
+        for (long long i = 0; i < n; ++i) s = s + i;
+        auto t1 = std::chrono::steady_clock::now();
+        out = (long long)s;
+        times.push_back(std::chrono::duration<double>(t1 - t0).count());
     }
-    std::printf("%lld\\n", (long long)s);
+    std::sort(times.begin(), times.end());
+    std::printf("%lld\\n%.9f\\n", out, times[times.size() / 2]);
     return 0;
 }
 """
@@ -109,6 +118,8 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--runs", type=int, default=5)
     ap.add_argument("--n", type=int, default=2000000, help="loop iterations")
+    ap.add_argument("--cpp-reps", type=int, default=100,
+                    help="in-process C++ repetitions for its median timer")
     ap.add_argument("--write-docs", action="store_true",
                     help="update the Python and C++ -O1/-O2 comparison sections in SELFHOST_BENCHMARK.md")
     args = ap.parse_args()
@@ -166,7 +177,7 @@ def main():
         pfull = statistics.median(timeit([sys.executable, "work.py"], args.runs, root))
         python = pfull - pbase
 
-        # C++ -O1/-O2 reference (same algorithm; n=0 calibrates process startup)
+        # C++ -O1/-O2 reference (same algorithm; timer inside the process)
         compiler = shutil.which("g++") or shutil.which("c++")
         cpp = {}
         cpp_version = ""
@@ -179,14 +190,13 @@ def main():
                 exe = root / f"sumref_{opt}"
                 subprocess.run([compiler, f"-{opt}", "-std=c++17", "sumref.cpp", "-o", str(exe)],
                                cwd=root, check=True, capture_output=True)
-                cr = subprocess.run([str(exe), str(args.n)], cwd=root, capture_output=True,
+                cr = subprocess.run([str(exe), str(args.n), str(args.cpp_reps)], cwd=root, capture_output=True,
                                     text=True, encoding="utf-8", errors="replace")
-                if cr.returncode != 0 or cr.stdout.strip() != en.stdout.strip():
+                cout = cr.stdout.split()
+                if cr.returncode != 0 or len(cout) != 2 or cout[0] != en.stdout.strip():
                     raise SystemExit(f"C++ -{opt} reference mismatch: rc={cr.returncode} "
                                      f"{cr.stdout.strip()!r} != {en.stdout.strip()!r}")
-                cbase = statistics.median(timeit([str(exe), "0"], args.runs, root))
-                cfull = statistics.median(timeit([str(exe), str(args.n)], args.runs, root))
-                cpp[opt] = cfull - cbase
+                cpp[opt] = float(cout[1])
         else:
             cpp_error = "未找到 g++/c++，跳过 C++ -O1/-O2 参考"
 
@@ -227,7 +237,12 @@ def main():
             "## C++ -O1/-O2 参考（roadmap P2）",
             "",
             f"- 同机同工作负载：`sum(1..{args.n})`，`{cpp_version}`，C++17，`-O1`/`-O2`，"
-            f"每次 {args.runs} 次取中位数，各自扣除空运行（n=0）启动开销；输出与 Inimerse 解释器一致。",
+            f"程序内 `steady_clock` 计时 {args.cpp_reps} 次取中位数（不含进程启动），"
+            f"输出与 Inimerse 解释器一致；解释器一侧为进程墙钟减空脚本基线，口径差异见上。",
+            "",
+            f"- 噪声说明：C++ 单次约 0.5–0.7 ms，已远高于进程启动抖动；"
+            f"程序内中位数用于避免把启动噪声计入比值，O1 与 O2 的约 0.1 ms 差异在噪声带内、"
+            f"不据此判定优劣，比值按数量级理解。",
             "",
             "| 编译方式 | 计算耗时（中位） | 相对 Inimerse 解释器 |",
             "|---|---|---|",
