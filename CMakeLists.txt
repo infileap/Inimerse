@@ -2932,11 +2932,11 @@ if(INIMERSE_BUILD_ENGINE)
   add_test(NAME let_scope_runtime
            COMMAND ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/gated_run.py
                    --shape "scope1=1.*scope8=5" --exit 0 --
-                   $<TARGET_FILE:inimerse> --no-mods ${CMAKE_SOURCE_DIR}/vtest/let_scope_v07.im)
+                   $<TARGET_FILE:inimerse> --no-mods ${CMAKE_SOURCE_DIR}/vtest/let_scope_v07.imt)
   set_tests_properties(let_scope_runtime PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR} TIMEOUT 15 LABELS "language;syntax;regression")
   add_test(NAME let_duplicate_runtime
            COMMAND ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/gated_run.py
                    --shape "duplicate binding 'a' in the same block" --exit 1 --
-                   $<TARGET_FILE:inimerse> --no-mods ${CMAKE_SOURCE_DIR}/vtest/let_duplicate_v07.im)
+                   $<TARGET_FILE:inimerse> --no-mods ${CMAKE_SOURCE_DIR}/vtest/let_duplicate_v07.imt)
   set_tests_properties(let_duplicate_runtime PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR} TIMEOUT 15 LABELS "language;syntax;regression")
 endif()
