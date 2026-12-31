@@ -140,6 +140,7 @@ def main():
         for opt in ("--desugar", "--show-markers", "--lang", "--safe",
                     "--limit-mem", "--abi-version", "--aot", "--reproducible"):
             expect(opt in out, f"--help missing {opt}: {out!r}")
+        expect("bytecode <input.im>" in out, f"--help missing bytecode: {out!r}")
 
         after = hashlib.sha256(open(src, "rb").read()).hexdigest()
         expect(before == after, "the source file was modified")

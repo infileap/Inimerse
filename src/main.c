@@ -193,7 +193,7 @@ static void usage(const char *prog) {
     printf("  %s compile <input.im> [output.inim]   [--incremental|--force|--symbols] [--abi-version N] [--abi-target host|wasm|wasm32] [--aot] [--reproducible] [--debug-info] [--desugar] [--show-markers] [--lang en|zh]\n", prog);
     printf("  %s buildc <input.im> [output.inim]    (alias of compile)\n", prog);
     printf("  %s [-O0|-O1|-O2|--opt=0|1|2] <script.im>   optimize bytecode (default -O0)\n", prog);
-    printf("  %s symbols <input.im> [output.symbols]\n", prog);
+    printf("  %s symbols <input.im> [output.symbols]\n  %s bytecode <input.im>   dump bytecode\n", prog, prog);
     printf("  %s profile <script.im> [output.prof]\n", prog);
     printf("  %s debug <script.im>\n", prog);
     printf("  %s build <script.im> [output.exe]\n", prog);
