@@ -150,7 +150,7 @@
 
 ### 3.2 外糖层 `src/desugar_mod.c`（410 行，CLI 与编译器前端共用）
 
-`desugar_mod_register(VM*)` 是空实现（注释：`CLI-only: inimerse --desugar in.im out.im`）。它实际只做 6 类改写。编译器内已把同一改写接成前端阶段：`compiler_desugar_stage_apply`（`src/compiler/frontend.c`）复用 `desugar_source_mapped` 并保留 `DesugarMap`，`compiler_frontend_load` 在 `--desugar` 下先改写再由 `parse_program_mapped` 把 AST 的 `line/col` 映射回原源码；`--desugar`/`--run-desugar` 默认关闭、CLI 字节输出与报错位置不变，由 `tools/desugar.test.py` 断言（阶段字节 == CLI 写出字节、映射后 AST 行列 == 未脱糖解析、内部/外部路径错误行列一致）。显式子命令选项 `--desugar`（写在子命令后、位置参数前）由所有走 `parse_script_or_desugared` 的命令接受：`compile`、`buildc`、`bytecode`、`symbols`、`profile`、`run`；`tools/desugar.test.py` 逐一验证 `compile`/`buildc` 产物与 `--run-desugar compile` 逐字节一致，`bytecode`/`symbols`/`profile` 成功执行。改写如下：
+`desugar_mod_register(VM*)` 是空实现（注释：`CLI-only: inimerse --desugar in.im out.im`）。它实际只做 6 类改写。编译器内已把同一改写接成前端阶段：`compiler_desugar_stage_apply`（`src/compiler/frontend.c`）复用 `desugar_source_mapped` 并保留 `DesugarMap`，`compiler_frontend_load` 在 `--desugar` 下先改写再由 `parse_program_mapped` 把 AST 的 `line/col` 映射回原源码；`--desugar`/`--run-desugar` 默认关闭、CLI 字节输出与报错位置不变，由 `tools/desugar.test.py` 断言（阶段字节 == CLI 写出字节、映射后 AST 行列 == 未脱糖解析、内部/外部路径错误行列一致）。显式子命令选项 `--desugar`（写在子命令后、位置参数前）由所有走 `parse_script_or_desugared` 的命令接受：`compile`、`buildc`、`bytecode`、`symbols`、`profile`、`run`；`tools/desugar.test.py` 验证 `compile`/`buildc` 产物与 `--run-desugar compile` 逐字节一致，`run --desugar` 执行出改写后的输出，`bytecode`/`symbols`/`profile` 在有 `--desugar` 时成功，并以同一 `say@chat` 源文件验证四个命令去掉 `--desugar` 后均拒绝该源（负对照）。改写如下：
 
 | # | 改写 | 证据（`src/desugar_mod.c`） |
 |---|---|---|

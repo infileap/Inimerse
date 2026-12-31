@@ -247,6 +247,14 @@ def main():
         if (compile_desugar.read_bytes() != compile_ref.read_bytes()):
             raise AssertionError("compile --desugar output differs from --run-desugar compile output")
 
+        # The successful run spelling must also execute the rewrite, not just
+        # parse the source.
+        rc_run = subprocess.run(
+            [str(engine), "--no-mods", "run", "--desugar", str(src)],
+            capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=60)
+        if not (rc_run.returncode == 0 and "[chat] hello" in rc_run.stdout and "plain" in rc_run.stdout):
+            raise AssertionError(f"run --desugar failed: rc={rc_run.returncode}\n{rc_run.stdout}\n{rc_run.stderr}")
+
         # The explicit post-subcommand spelling is accepted by every command
         # whose front end calls parse_script_or_desugared: buildc, bytecode,
         # symbols and profile as well as compile/run.
@@ -274,6 +282,11 @@ def main():
             capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=60)
         if not (rc_bytecode.returncode == 0 and rc_bytecode.stdout.strip()):
             raise AssertionError(f"bytecode --desugar failed: rc={rc_bytecode.returncode}\n{rc_bytecode.stdout}\n{rc_bytecode.stderr}")
+        rc_bytecode_no = subprocess.run(
+            [str(engine), "--no-mods", "bytecode", str(src)],
+            capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=60)
+        if (rc_bytecode_no.returncode == 0):
+            raise AssertionError("bytecode without --desugar accepted `say@chat`")
 
         symbols_out = Path(td) / "desugar.symbols"
         rc_symbols = subprocess.run(
@@ -281,6 +294,11 @@ def main():
             capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=60)
         if not (rc_symbols.returncode == 0 and symbols_out.is_file()):
             raise AssertionError(f"symbols --desugar failed: rc={rc_symbols.returncode}\n{rc_symbols.stdout}\n{rc_symbols.stderr}")
+        rc_symbols_no = subprocess.run(
+            [str(engine), "--no-mods", "symbols", str(src), str(Path(td) / "desugar_negative.symbols")],
+            capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=60)
+        if (rc_symbols_no.returncode == 0):
+            raise AssertionError("symbols without --desugar accepted `say@chat`")
 
         prof_out = Path(td) / "desugar.prof"
         rc_profile = subprocess.run(
@@ -288,6 +306,11 @@ def main():
             capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=60)
         if not (rc_profile.returncode == 0 and prof_out.is_file()):
             raise AssertionError(f"profile --desugar failed: rc={rc_profile.returncode}\n{rc_profile.stdout}\n{rc_profile.stderr}")
+        rc_profile_no = subprocess.run(
+            [str(engine), "--no-mods", "profile", str(src), str(Path(td) / "desugar_negative.prof")],
+            capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=60)
+        if (rc_profile_no.returncode == 0):
+            raise AssertionError("profile without --desugar accepted `say@chat`")
 
         # Parse errors must report the ORIGINAL source position even though
         # desugaring shifted columns on the same line.
