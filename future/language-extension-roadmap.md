@@ -21,9 +21,10 @@
 
 - **源码位置**：`span-frontend` 已合入，token/expr/stmt/ident 已带 span，并注册 `parser_span_probe` 回归；后续脱糖、宏展开、class 组合等合成节点必须显式设置 span，否则会破坏诊断、行号与源映射。
 - **标记现状**：现有实现以关键字形式为主（如 `const`/`final`、`tag`、`record` 标签、`type`、标签跳转等）；通用 `@` 前缀标记机制尚未实现。宏/标记设计文档中的 `@use`、`@ban`、`@allow`、`@bits`、`@bytes`、`@frozen`、`@owned`、`@unfold`、`@mixin`、`@inline` 等均不得视为已实现。
-- **脱糖现状**：编译器外的脱糖入口已存在（`--desugar`/`--run-desugar`/`--lint` 与独立脱糖模块/工具），但还没有作为“带源映射的编译器展开阶段”接入完整流水线。`--desugar` 相关行为当前也不是用户要求的默认自动脱糖语义。
-- **class 现状**：`eidos` 仅见于工具/设计文档，引擎尚无 class/eidos 语义；class 组合的形式化模型与计划报告已完成，但规则仍有待拍板的歧义（见 §6），不是已实现功能。
-- **宏现状**：仅有调研与设计草案，无实现；不存在可以宣称为“已定案”的宏语法或展开器。
+- **脱糖现状**：编译器内的显式脱糖阶段已经接入：`--desugar` 走 `compiler_desugar_stage_apply`（`src/compiler/frontend.c`），改写前保留 `DesugarMap`，再由 `parse_program_mapped` 把 AST 行列映回原源码；字节输出与诊断位置由 `tools/desugar.test.py` 断言（见 `docs/API.md`）。默认仍关闭，不是用户要求的默认自动脱糖语义；普通 `@` 前缀标记仍不经过该阶段。
+- **class 现状**：C 侧已有 class 形状前端 P0（`src/parser/parser.c` 的 `parse_class_decl`、`src/compiler/class_shape.c`、`docs/CLASS_PROTOTYPE.md`），支持 `class C = A & B - C | D { ... }` 形状表达式和成员 `class <shape>` 注解；自举 parser 也解析 class 声明。仍没有运行时构造器、实例、分派或动态 class 组合语义；`eidos` 仍只作为旧工具/设计文档名称存在。规则歧义见 §6 与 `docs/CLASS_PROTOTYPE.md`。
+- **宏现状**：候选设计见 `future/macro-design.md`，仍无实现；不存在可以宣称为“已定案”的宏语法或展开器。
+- **`let`/遮蔽现状**：C 前端与自举 parser/compiler 已实现 `let` 绑定与遮蔽，以及重复、遮蔽、参数重复的负例；`let` 的类型注解仍不支持。细节以 `docs/SYNTAX.md`、`docs/STATUS.md` 与 `vtest/let_*.im` 为准。
 - **已有目标/后端选项**（设计新选项前必须复用/兼容，范围以 `src/main.c` 与 `--help` 为准）：
   - `--abi-version`、`--abi-target`（例如 `wasm|wasm32`）、`--aot`、`--incremental`；
   - compile 子命令已有 `--incremental`、`--force`、`--symbols`、`--reproducible`、`--debug-info`；
