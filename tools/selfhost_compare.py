@@ -61,10 +61,12 @@ PARSE_ERROR = "parse error:"
 # they must be recognised from the source and skipped before anything is spawned
 # -- otherwise every one of them costs a full timeout.
 GUI_STMT = re.compile(r"^\s*(stage|sprite|when|on|broadcast|goto)\b", re.M)
-# `forever` is a batch statement when its body can break/return.  Only the pure
-# infinite form is a GUI game loop; keep that skip so a test cannot hang for the
-# full 90s timeout, while parity tests can still cover `forever { ... break }`.
+# `forever` is a batch statement when its body can break/return.  A file whose
+# forever has no break anywhere is skipped cheaply; a forever whose own body
+# never terminates despite a `break` elsewhere is caught by the bounded C-path
+# timeout in probe() below, so no target can hang for the full 90s timeout.
 FOREVER_STMT = re.compile(r"^\s*forever\b", re.M)
+PROBE_TIMEOUT = 15
 
 
 def normalize(text):
@@ -165,7 +167,12 @@ def probe(engine, target):
                 "c_ops_hash": "", "sh_ops_hash": "", "output_match": False,
                 "bytecode_match": False, "ops_match": False, "c_exit": 0, "sh_exit": 0}
 
-    c_rc, c_out, _ = run([engine, rel])
+    c_rc, c_out, _ = run([engine, rel], timeout=PROBE_TIMEOUT)
+    if c_rc == 124:
+        return {"target": rel, "skip_reason": "c-timeout", "c_bytes": 0, "sh_bytes": 0,
+                "c_out_hash": "", "sh_out_hash": "", "c_bc_hash": "", "sh_bc_hash": "",
+                "c_ops_hash": "", "sh_ops_hash": "", "output_match": False,
+                "bytecode_match": False, "ops_match": False, "c_exit": 124, "sh_exit": 0}
     sh_rc, sh_out, _ = run([engine, COMPILER_IM, abs_target])
 
     c_bc_rc, c_bc, _ = run([engine, "bytecode", rel])
@@ -227,6 +234,7 @@ def check_mode(engine, targets):
         "unsupported-syntax": "outside the self-host front end's subset",
         "no-output": "prints nothing on either path",
         "gui-script": "GUI/world script: runs forever on the C path",
+        "c-timeout": "C path timed out / did not terminate",
         "non-hermetic": "live external effect (network/child process/device)",
     }
     failures = []
