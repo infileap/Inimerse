@@ -490,8 +490,34 @@ func parse_elif_chain(p) {
     }
     return {"t": "if", "c": cond, "a": a, "b": b}
 }
+# `let name = expr` (no type annotation yet).  The C frontend reports
+# "let type annotations are not supported yet" instead of silently ignoring
+# the annotation; keep the same diagnostic here.
+func parse_let_stmt(p) {
+    line = pk(p)["line"]
+    adv(p)
+    name = expect_ident(p)
+    if is_op(pk(p), ":") {
+        say "Error at line " + str(line) + ": let type annotations are not supported yet"
+        adv(p)
+        while pk(p)["k"] != "eof" and !is_op(pk(p), "=") and !is_op(pk(p), "}") and !is_op(pk(p), ";") {
+            adv(p)
+        }
+        if is_op(pk(p), "=") {
+            adv(p)
+            parse_expr(p)
+        }
+        return {"t": "nil"}
+    }
+    if !expect_op(p, "=") {
+        return {"t": "nil"}
+    }
+    v = parse_expr(p)
+    return {"t": "let", "n": name, "v": v, "line": line}
+}
 func parse_stmt(p) {
     t = pk(p)
+    if is_kw(t, "let") { return parse_let_stmt(p) }
     if is_kw(t, "case") { return parse_case_stmt(p) } elif is_kw(t, "class") { return parse_class_decl(p) }
     if is_kw(t, "int") or is_kw(t, "float") or is_kw(t, "str") or is_kw(t, "bool") or is_kw(t, "array") {
         adv(p)
@@ -1097,7 +1123,7 @@ func class_reserved(v) {
            "broadcast", "clone", "declare", "case", "record", "recorded",
            "with", "const", "autosave", "quit_on_escape", "fullscreen",
            "fixed", "ghost", "clickable", "drag", "secret", "tag", "forever",
-           "when", "be", "type", "class", "min", "max", "try", "final",
+           "when", "be", "type", "class", "min", "max", "let", "try", "final",
            "finally", "catch", "match", "throw", "continue", "to"]
     for k in kws {
         if v == k { return true }

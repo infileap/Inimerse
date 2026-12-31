@@ -1,0 +1,5 @@
+# let 类型标注暂未实现，必须报错而不是静默忽略（负例）。期望包含:
+#   Error at line 3: let type annotations are not supported yet
+let x: int = 1
+say "unreachable"
+stop all
