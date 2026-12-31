@@ -3,6 +3,9 @@ say N
 say Z
 say Z+
 say Float1
+say 空
+变量 = 7
+say 变量
 x = 5
 say x
 say N

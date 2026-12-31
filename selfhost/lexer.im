@@ -12,7 +12,7 @@ func is_digit(c) {
 }
 
 func is_alpha(c) {
-    return (c >= "a" and c <= "z") or (c >= "A" and c <= "Z") or c == "_"
+    return (c >= "a" and c <= "z") or (c >= "A" and c <= "Z") or c == "_" or ord(c) >= 128
 }
 
 func is_alnum(c) {
