@@ -13,7 +13,9 @@ reported delta is workload compute time.  Honest expectation: the AOT
 MVP backend is a straightforward translation without optimization — the
 >=2x target belongs to the optimizing AOT backend (v0.5 -> v0.6 follow-up).
 
-Results are appended to docs/archive/SELFHOST_BENCHMARK.md with --write-docs.
+Only the Python comparison section is appended to
+docs/archive/SELFHOST_BENCHMARK.md with --write-docs, so repeated runs do not
+duplicate the legacy channel table.
 """
 import argparse
 import datetime
@@ -38,6 +40,16 @@ WORKLOAD = ('func sum(n) {\n'
             '}\n'
             'say sum(N_ITERS)\n').replace('N_ITERS', '{n}')
 EMPTY = 'say 1\n'
+PY_WORKLOAD = (
+    "n = {n}\n"
+    "s = 0\n"
+    "i = 0\n"
+    "while i < n:\n"
+    "    s += i\n"
+    "    i += 1\n"
+    "print(s)\n"
+)
+PY_EMPTY = "print(1)\n"
 
 
 def find_engine():
@@ -69,7 +81,8 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--runs", type=int, default=5)
     ap.add_argument("--n", type=int, default=2000000, help="loop iterations")
-    ap.add_argument("--write-docs", action="store_true")
+    ap.add_argument("--write-docs", action="store_true",
+                    help="append only the Python comparison section to SELFHOST_BENCHMARK.md")
     args = ap.parse_args()
     import shutil
     engine = find_engine()
@@ -107,6 +120,24 @@ def main():
         afull = statistics.median(timeit([str(root / "work_aot.exe")], args.runs, root))
         aot = afull - abase
 
+        # Python comparison (same algorithm, same calibration)
+        (root / "work.py").write_text(PY_WORKLOAD.replace('{n}', str(args.n)), encoding="utf-8")
+        (root / "empty.py").write_text(PY_EMPTY, encoding="utf-8")
+        en = subprocess.run([str(engine), "run", "work.im"], cwd=root, capture_output=True,
+                            text=True, encoding="utf-8", errors="replace")
+        pn = subprocess.run([sys.executable, "work.py"], cwd=root, capture_output=True,
+                            text=True, encoding="utf-8", errors="replace")
+        if en.returncode != 0 or pn.returncode != 0:
+            raise SystemExit("Python comparison workload failed: "
+                             f"inimerse rc={en.returncode} {en.stderr}; "
+                             f"python rc={pn.returncode} {pn.stderr}")
+        if en.stdout.strip() != pn.stdout.strip():
+            raise SystemExit("Python comparison output mismatch: "
+                             f"{en.stdout.strip()!r} != {pn.stdout.strip()!r}")
+        pbase = statistics.median(timeit([sys.executable, "empty.py"], args.runs, root))
+        pfull = statistics.median(timeit([sys.executable, "work.py"], args.runs, root))
+        python = pfull - pbase
+
     def ms(v): return f"{v * 1000:.0f} ms"
     lines = [
         "## 通道性能对比（roadmap §2.3 验收：以测量数据为依据）",
@@ -127,12 +158,24 @@ def main():
         "- ≥2x 目标属于优化型 AOT 后端（原生代码生成），为 v0.5→v0.6 后续迭代。",
         "",
     ]
-    report = "\n".join(lines)
+    python_lines = [
+        "## 解释器 vs Python（roadmap P2：可重复基准）",
+        "",
+        f"- 同机同工作负载：`sum(1..{args.n})`，Python {platform.python_version()}（`sys.executable`），"
+        f"每次 {args.runs} 个样本取中位数，各自扣除空脚本启动开销；两通道输出已断言一致。",
+        "",
+        "| 引擎 | 计算耗时（中位） | 相对 Python |",
+        "|---|---|---|",
+        f"| Inimerse 解释器 | {ms(interp)} | {python / interp if interp > 0 else float('nan'):.2f}x |",
+        f"| CPython {platform.python_version()} | {ms(python)} | 1.00x |",
+        "",
+    ]
+    report = "\n".join(lines + python_lines)
     print(report)
     if args.write_docs:
         doc = REPO / "docs" / "archive" / "SELFHOST_BENCHMARK.md"
         with open(doc, "a", encoding="utf-8") as f:
-            f.write("\n" + report)
+            f.write("\n" + "\n".join(python_lines))
         print(f"appended: {doc}")
 
 
