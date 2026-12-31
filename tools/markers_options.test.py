@@ -134,6 +134,13 @@ def main():
         expect(rc == 2 and "--lang expects en|zh" in err,
                f"invalid lang: rc={rc} err={err!r}")
 
+        # 6. Help text lists the documented run/compile controls.
+        rc, out, err = run(exe, ["--help"], tmp)
+        expect(rc == 0 and "Usage:" in out, f"--help: rc={rc} out={out!r}")
+        for opt in ("--desugar", "--show-markers", "--lang", "--safe",
+                    "--limit-mem", "--abi-version", "--aot", "--reproducible"):
+            expect(opt in out, f"--help missing {opt}: {out!r}")
+
         after = hashlib.sha256(open(src, "rb").read()).hexdigest()
         expect(before == after, "the source file was modified")
 

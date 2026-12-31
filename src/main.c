@@ -189,8 +189,8 @@ static void usage(const char *prog) {
     printf("Inimerse command line\n\n");
     printf("Usage:\n");
     printf("  %s <script.im>\n", prog);
-    printf("  %s run <script.im|script.inim> [args...]\n", prog);
-    printf("  %s compile <input.im> [output.inim]   [--incremental|--force|--symbols] [--abi-version N] [--reproducible] [--debug-info]\n", prog);
+    printf("  %s run <script.im|script.inim> [args...]  [--safe] [--no-mods] [--lint] [--limit-mem MB] [--limit-vram MB] [--limit-time SEC] [--desugar] [--show-markers] [--lang en|zh]\n", prog);
+    printf("  %s compile <input.im> [output.inim]   [--incremental|--force|--symbols] [--abi-version N] [--abi-target host|wasm|wasm32] [--aot] [--reproducible] [--debug-info] [--desugar] [--show-markers] [--lang en|zh]\n", prog);
     printf("  %s buildc <input.im> [output.inim]    (alias of compile)\n", prog);
     printf("  %s [-O0|-O1|-O2|--opt=0|1|2] <script.im>   optimize bytecode (default -O0)\n", prog);
     printf("  %s symbols <input.im> [output.symbols]\n", prog);
