@@ -525,6 +525,13 @@ WALK_CASES = [
                        ("refused", "OP_DECLARE kind 2")),
     ("OP_DECLARE",     "declare { inst 1000 }\nsay 1\n",
                        ("refused", "OP_DECLARE kind 3")),
+    # OP_RECORD with gidx == -1 only sets vm->record_default_store, which no
+    # source path reads today, so it is observably a no-op here.  A record
+    # declaration writes record metadata and must stay refused by name.
+    ("OP_RECORD",      'record default store = "server"\nsay "after-record"\n',
+                       "after-record"),
+    ("OP_RECORD",      "record x = 1\nsay x\n",
+                       ("refused", "OP_RECORD names script global")),
 ]
 
 

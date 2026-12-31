@@ -3693,6 +3693,21 @@ static int mir_emit_one(MirCtx *c, const IrInsn *in) {
         }
         return 0;
     }
+    case OP_RECORD: {
+        /* VM L_RECORD handles two forms.  The script-global form writes
+           record metadata (and may read a loaded record), so it is refused.
+           The gidx == -1 form only stores the default persistence store in
+           vm->record_default_store; no source path reads that field today,
+           so accepting it as a no-op preserves every observable result. */
+        if (in->dst != -1) {
+            snprintf(g_err, sizeof(g_err),
+                     "wasm mir: OP_RECORD names script global %d; this path "
+                     "only accepts the unobservable record default store",
+                     in->dst);
+            return 3;
+        }
+        return 0;
+    }
     default:
         return 1;
     }
@@ -3702,7 +3717,7 @@ static int mir_emit_one(MirCtx *c, const IrInsn *in) {
    reads it from here instead of restating the list in its own file: two copies
    of "what can this lowering emit" is the defect this batch is about. */
 static const char *kMirCases =
-    "OP_LOADK_INT,OP_LOADK_BOOL,OP_LOADK_FLOAT,OP_LOADK_I64,OP_LOADK_STRING,OP_MOV,OP_NEG,OP_NOT,OP_EQ,OP_NEQ,OP_EQK,OP_NEQK,OP_LT,OP_GT,OP_LE,OP_GE,OP_AND,OP_OR,OP_ADD,OP_SUB,OP_MUL,OP_DIV,OP_MOD,OP_LOAD_GLOBAL,OP_STORE_GLOBAL,OP_IS_NIL,OP_JUMP,OP_JUMP_IF_FALSE,OP_JUMP_IF_TRUE,OP_SAY,OP_CONCAT,OP_INDEX_GET,OP_STOP,OP_RETURN,OP_MIN,OP_MAX,OP_NEW_ARRAY,OP_NEW_DICT,OP_HALT,OP_DECLARE,OP_IN,OP_YIELD,OP_WAIT";
+    "OP_LOADK_INT,OP_LOADK_BOOL,OP_LOADK_FLOAT,OP_LOADK_I64,OP_LOADK_STRING,OP_MOV,OP_NEG,OP_NOT,OP_EQ,OP_NEQ,OP_EQK,OP_NEQK,OP_LT,OP_GT,OP_LE,OP_GE,OP_AND,OP_OR,OP_ADD,OP_SUB,OP_MUL,OP_DIV,OP_MOD,OP_LOAD_GLOBAL,OP_STORE_GLOBAL,OP_IS_NIL,OP_JUMP,OP_JUMP_IF_FALSE,OP_JUMP_IF_TRUE,OP_SAY,OP_CONCAT,OP_INDEX_GET,OP_STOP,OP_RETURN,OP_MIN,OP_MAX,OP_NEW_ARRAY,OP_NEW_DICT,OP_HALT,OP_DECLARE,OP_IN,OP_YIELD,OP_WAIT,OP_RECORD";
 
 const char *wasm_mir_cases(void) { return kMirCases; }
 
@@ -3918,7 +3933,7 @@ int wasm_compile_mir(const IrModule *m, const char *output_path) {
             if (in->op == OP_JUMP || in->op == OP_JUMP_IF_FALSE ||
                 in->op == OP_JUMP_IF_TRUE || in->op == OP_STORE_GLOBAL ||
                 in->op == OP_DECLARE || in->op == OP_YIELD ||
-                in->op == OP_WAIT)
+                in->op == OP_WAIT || in->op == OP_RECORD)
                 continue;
             if (d < 0 || d >= MIR_MAX_REGS) continue;
             if (assigned[d]) continue;
