@@ -13,9 +13,9 @@ reported delta is workload compute time.  Honest expectation: the AOT
 MVP backend is a straightforward translation without optimization — the
 >=2x target belongs to the optimizing AOT backend (v0.5 -> v0.6 follow-up).
 
-Only the Python comparison section is appended to
-docs/archive/SELFHOST_BENCHMARK.md with --write-docs, so repeated runs do not
-duplicate the legacy channel table.
+--write-docs updates the Python and C++ -O1/-O2 comparison sections in
+docs/archive/SELFHOST_BENCHMARK.md in place, so repeated runs do not duplicate
+the legacy channel table or the comparison sections.
 """
 import argparse
 import datetime
@@ -50,6 +50,20 @@ PY_WORKLOAD = (
     "print(s)\n"
 )
 PY_EMPTY = "print(1)\n"
+CPP_WORKLOAD = """#include <cstdio>
+#include <cstdlib>
+int main(int argc, char** argv) {
+    long long n = argc > 1 ? std::atoll(argv[1]) : 0;
+    volatile long long s = 0;
+    long long i = 0;
+    while (i < n) {
+        s = s + i;
+        i = i + 1;
+    }
+    std::printf("%lld\\n", (long long)s);
+    return 0;
+}
+"""
 
 
 def find_engine():
@@ -77,12 +91,26 @@ def timeit(cmd, runs, cwd):
     return samples
 
 
+def upsert_section(doc, heading, lines):
+    """Replace `heading` up to the next `## ` heading, or append it once."""
+    block = "\n".join(lines).rstrip() + "\n"
+    text = doc.read_text(encoding="utf-8")
+    start = text.find(heading)
+    if start == -1:
+        with open(doc, "a", encoding="utf-8") as f:
+            f.write("\n" + block)
+        return
+    end = text.find("\n## ", start + len(heading))
+    tail = text[end:] if end != -1 else ""
+    doc.write_text(text[:start] + block + tail, encoding="utf-8")
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--runs", type=int, default=5)
     ap.add_argument("--n", type=int, default=2000000, help="loop iterations")
     ap.add_argument("--write-docs", action="store_true",
-                    help="append only the Python comparison section to SELFHOST_BENCHMARK.md")
+                    help="update the Python and C++ -O1/-O2 comparison sections in SELFHOST_BENCHMARK.md")
     args = ap.parse_args()
     import shutil
     engine = find_engine()
@@ -138,6 +166,30 @@ def main():
         pfull = statistics.median(timeit([sys.executable, "work.py"], args.runs, root))
         python = pfull - pbase
 
+        # C++ -O1/-O2 reference (same algorithm; n=0 calibrates process startup)
+        compiler = shutil.which("g++") or shutil.which("c++")
+        cpp = {}
+        cpp_version = ""
+        cpp_error = ""
+        if compiler:
+            (root / "sumref.cpp").write_text(CPP_WORKLOAD, encoding="utf-8")
+            cpp_version = subprocess.run([compiler, "--version"], capture_output=True,
+                                         text=True, encoding="utf-8", errors="replace").stdout.splitlines()[0]
+            for opt in ("O1", "O2"):
+                exe = root / f"sumref_{opt}"
+                subprocess.run([compiler, f"-{opt}", "-std=c++17", "sumref.cpp", "-o", str(exe)],
+                               cwd=root, check=True, capture_output=True)
+                cr = subprocess.run([str(exe), str(args.n)], cwd=root, capture_output=True,
+                                    text=True, encoding="utf-8", errors="replace")
+                if cr.returncode != 0 or cr.stdout.strip() != en.stdout.strip():
+                    raise SystemExit(f"C++ -{opt} reference mismatch: rc={cr.returncode} "
+                                     f"{cr.stdout.strip()!r} != {en.stdout.strip()!r}")
+                cbase = statistics.median(timeit([str(exe), "0"], args.runs, root))
+                cfull = statistics.median(timeit([str(exe), str(args.n)], args.runs, root))
+                cpp[opt] = cfull - cbase
+        else:
+            cpp_error = "未找到 g++/c++，跳过 C++ -O1/-O2 参考"
+
     def ms(v): return f"{v * 1000:.0f} ms"
     lines = [
         "## 通道性能对比（roadmap §2.3 验收：以测量数据为依据）",
@@ -170,13 +222,29 @@ def main():
         f"| CPython {platform.python_version()} | {ms(python)} | 1.00x |",
         "",
     ]
-    report = "\n".join(lines + python_lines)
+    if cpp:
+        cpp_lines = [
+            "## C++ -O1/-O2 参考（roadmap P2）",
+            "",
+            f"- 同机同工作负载：`sum(1..{args.n})`，`{cpp_version}`，C++17，`-O1`/`-O2`，"
+            f"每次 {args.runs} 次取中位数，各自扣除空运行（n=0）启动开销；输出与 Inimerse 解释器一致。",
+            "",
+            "| 编译方式 | 计算耗时（中位） | 相对 Inimerse 解释器 |",
+            "|---|---|---|",
+        ]
+        for opt in ("O1", "O2"):
+            v = cpp[opt]
+            cpp_lines.append(f"| C++17 -{opt} | {v * 1000:.2f} ms | {interp / v if v > 0 else float('nan'):.2f}x |")
+        cpp_lines.append("")
+    else:
+        cpp_lines = ["## C++ -O1/-O2 参考（roadmap P2）", "", f"- {cpp_error}。", ""]
+    report = "\n".join(lines + python_lines + cpp_lines)
     print(report)
     if args.write_docs:
         doc = REPO / "docs" / "archive" / "SELFHOST_BENCHMARK.md"
-        with open(doc, "a", encoding="utf-8") as f:
-            f.write("\n" + "\n".join(python_lines))
-        print(f"appended: {doc}")
+        upsert_section(doc, "## 解释器 vs Python（roadmap P2：可重复基准）", python_lines)
+        upsert_section(doc, "## C++ -O1/-O2 参考（roadmap P2）", cpp_lines)
+        print(f"updated: {doc}")
 
 
 if __name__ == "__main__":

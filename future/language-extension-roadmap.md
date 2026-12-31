@@ -90,7 +90,7 @@
 ### P2：宏与性能
 
 - 基于 §5 的决策实现最小宏（优先选择带卫生、带 span 的 AST/token-tree 方案，禁止无约束文本替换）。
-- 解释运行对标 Python 的可重复基准已落地：`python3 tools/perf_compare.py --runs 5 --write-docs` 在同机同工作负载 `sum(1..2000000)`、同空脚本校准口径下追加 Python 对照表，断言两通道输出一致，并把输入、平台、Python 版本、采样次数、耗时与比值写入 `docs/archive/SELFHOST_BENCHMARK.md`；AOT 编译器对标 C++ `-O1`/`-O2` 的基准仍待建立。
+- 解释运行对标 Python 的可重复基准已落地：`python3 tools/perf_compare.py --runs 5 --write-docs` 在同机同工作负载 `sum(1..2000000)`、同空脚本校准口径下原地更新 Python 与 C++17 `-O1`/`-O2` 对照章节，断言各通道输出一致，并把输入、平台、Python/编译器版本、采样次数、耗时与比值写入 `docs/archive/SELFHOST_BENCHMARK.md`；C++ 参考使用 `volatile` 累加避免闭合式优化，空运行（n=0）校准进程启动开销。
 - 优化开关只改变后端/IR 策略，不改变语言语义；每个优化阶段都要有等价性测试。
 
 ## 5. 宏机制：调研结论与待选方案
