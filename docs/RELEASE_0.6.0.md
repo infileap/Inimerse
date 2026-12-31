@@ -1,6 +1,6 @@
 # Inimerse 0.6.0
 
-0.6.0 是自 `v0.5.2` 以来的累积发布：语言前端、编译器优化与脱糖阶段、自举工具链和 Wasm/MIR 子集都完成了多轮增量；本版**不新增语言功能**（`let`、`class` 解析、脱糖选项、优化器级别等均已在发布前合入并由门禁验证）。
+0.6.0 是自 `v0.5.2` 以来的累积发布：语言前端、编译器优化与脱糖阶段、自举工具链和 Wasm/MIR 子集都完成了多轮增量；发布冻结时不再追加新功能（`let`、`class` 解析、脱糖选项、优化器级别等均已在发布前合入并由门禁验证）。
 
 > 本版冻结的是已合入的 0.6 功能集，不把设计草案算作实现。尚未实现的 `class` 运行时组合语义、宏、类型元格式、iasm 与隐式指针等仍保持设计状态。
 
@@ -49,6 +49,7 @@
 
 - `tools/selfhost_bench.py` 与基准页现在同时记录解释器/AOT/Wasm 与 Python、C++ `-O1/-O2` 参考通道；基准只作为参考，不宣称 `≥2x` 性能目标已达成（见 [docs/archive/SELFHOST_BENCHMARK.md](archive/SELFHOST_BENCHMARK.md)）。
 - 文档门禁继续扩展并对齐：基线计数、引用/观察标记、发布 tag、文档路径/链接/标题/引用读取等；本轮发布同时更新了版本与基线读数。
+- 完整教程 [website/tutorial-full/index.html](../website/tutorial-full/index.html) 已更新为 0.6.0：补充 `let` 块级遮蔽、`class` 前端、脱糖/优化/标记选项，并刷新版本与 CLI 说明；本地发布同时替换桌面旧版副本。
 - 设计文档（**未实现，不代表发布能力**）：类型集合/元格式（[future/type-metaformat-design.md](../future/type-metaformat-design.md)）、位操作与安全指针、iasm、class 组合语义、宏调研、Infiverse 2D/L2.5 与 Inim OS 能力分级等，见 `future/` 与 `docs/streams/`。
 
 ## 平台与资产
