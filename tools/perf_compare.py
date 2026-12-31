@@ -69,7 +69,8 @@ int main(int argc, char** argv) {
         times.push_back(std::chrono::duration<double>(t1 - t0).count());
     }
     std::sort(times.begin(), times.end());
-    std::printf("%lld\\n%.9f\\n", out, times[times.size() / 2]);
+    std::printf("%lld\\n%.9f\\n%.9f\\n%.9f\\n", out, times[times.size() / 2],
+                times.front(), times.back());
     return 0;
 }
 """
@@ -193,10 +194,10 @@ def main():
                 cr = subprocess.run([str(exe), str(args.n), str(args.cpp_reps)], cwd=root, capture_output=True,
                                     text=True, encoding="utf-8", errors="replace")
                 cout = cr.stdout.split()
-                if cr.returncode != 0 or len(cout) != 2 or cout[0] != en.stdout.strip():
+                if cr.returncode != 0 or len(cout) != 4 or cout[0] != en.stdout.strip():
                     raise SystemExit(f"C++ -{opt} reference mismatch: rc={cr.returncode} "
                                      f"{cr.stdout.strip()!r} != {en.stdout.strip()!r}")
-                cpp[opt] = float(cout[1])
+                cpp[opt] = (float(cout[1]), float(cout[2]), float(cout[3]))
         else:
             cpp_error = "未找到 g++/c++，跳过 C++ -O1/-O2 参考"
 
@@ -237,19 +238,21 @@ def main():
             "## C++ -O1/-O2 参考（roadmap P2）",
             "",
             f"- 同机同工作负载：`sum(1..{args.n})`，`{cpp_version}`，C++17，`-O1`/`-O2`，"
-            f"程序内 `steady_clock` 计时 {args.cpp_reps} 次取中位数（不含进程启动），"
+            f"程序内 `steady_clock` 计时 {args.cpp_reps} 次，输出中位数与实测最小/最大值（不含进程启动），"
             f"输出与 Inimerse 解释器一致；解释器一侧为进程墙钟减空脚本基线，口径差异见上。",
             "",
-            f"- 噪声说明：C++ 单次约 0.5–0.7 ms，已远高于进程启动抖动；"
-            f"程序内中位数用于避免把启动噪声计入比值，O1 与 O2 的约 0.1 ms 差异在噪声带内、"
-            f"不据此判定优劣，比值按数量级理解。",
+            f"- 口径说明：C++ 用程序内中位数避开进程启动抖动（这些亚毫秒样本若用启动差值会被抖动淹没）；"
+            f"表中给出程序实测的最小–最大范围，O1/O2 差异在观测范围内波动、不据此判定优劣，"
+            f"相对解释器的比值按数量级理解。",
             "",
-            "| 编译方式 | 计算耗时（中位） | 相对 Inimerse 解释器 |",
-            "|---|---|---|",
+            "| 编译方式 | 计算耗时（中位） | 单次观测范围 | 相对 Inimerse 解释器 |",
+            "|---|---|---|---|",
         ]
         for opt in ("O1", "O2"):
-            v = cpp[opt]
-            cpp_lines.append(f"| C++17 -{opt} | {v * 1000:.2f} ms | {interp / v if v > 0 else float('nan'):.2f}x |")
+            v, lo, hi = cpp[opt]
+            cpp_lines.append(
+                f"| C++17 -{opt} | {v * 1000:.2f} ms | {lo * 1000:.2f}–{hi * 1000:.2f} ms | "
+                f"{interp / v if v > 0 else float('nan'):.2f}x |")
         cpp_lines.append("")
     else:
         cpp_lines = ["## C++ -O1/-O2 参考（roadmap P2）", "", f"- {cpp_error}。", ""]
