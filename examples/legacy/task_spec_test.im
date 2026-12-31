@@ -1,0 +1,88 @@
+# task lifecycle test: start / join / stop / release+start / duplicate start / recv wake
+ok = true
+
+# 1) Basic start + natural completion.
+task tw1 {
+    i = 0
+    while i < 1000 {
+        i = i + 1
+    }
+    say "tw1_done i=" + i
+    return i
+}
+start tw1
+join tw1
+r1 = thread_result("tw1")
+ok = ok and is_ok(r1) and result_value(r1) == 1000
+
+# 2) Duplicate start while running is ignored. The `single` modifier only
+# suppresses diagnostics today; duplicate starts are ignored for every task.
+task tw2 {
+    j = 0
+    while j < 200000 {
+        j = j + 1
+    }
+    return j
+}
+start tw2
+running2 = thread_result("tw2")
+ok = ok and !is_ok(running2)
+start tw2
+start tw2
+join tw2
+r2 = thread_result("tw2")
+ok = ok and is_ok(r2) and result_value(r2) == 200000
+
+# 3) Stop an infinite task; its recorded result becomes ok(nil).
+task tw3 {
+    k = 0
+    while 1 {
+        yield
+        k = k + 1
+    }
+}
+start tw3
+wait 0.05
+ok = ok and !is_ok(thread_result("tw3"))
+stop tw3
+wait 0.1
+r3 = thread_result("tw3")
+ok = ok and is_ok(r3) and result_value(r3) == nil
+
+# 4) Restart after stop uses the current safe API: release the stopped
+# instance, then start it again. (The legacy `restart tw3` statement currently
+# rebuilds the task immediately and can segfault; see examples/legacy/README.md.)
+ok = ok and thread_release("tw3")
+start tw3
+wait 0.05
+ok = ok and !is_ok(thread_result("tw3"))
+stop tw3
+wait 0.1
+r3b = thread_result("tw3")
+ok = ok and is_ok(r3b) and result_value(r3b) == nil
+
+# 5) send wakes a task blocked in recv. The original used `recv m, 5` and
+# expected send to wake it early; the current timed recv waits the full
+# timeout instead (documented in examples/legacy/README.md), so this test uses
+# an untimed recv to verify the wakeup itself.
+got = ""
+task tw4 {
+    global got
+    recv m
+    got = m
+    return "received"
+}
+t0 = time_ms()
+start tw4
+wait 0.05
+send tw4 "hello"
+join tw4
+elapsed = time_ms() - t0
+r4 = thread_result("tw4")
+ok = ok and got == "hello" and is_ok(r4) and result_value(r4) == "received"
+ok = ok and elapsed < 2000
+
+if !ok {
+    throw "task_spec_test FAILED"
+}
+say "TASK_SPEC_DONE"

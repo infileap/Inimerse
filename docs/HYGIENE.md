@@ -471,6 +471,15 @@ icon_spec.md
 6. **本批没跑**：没有删除任何文件、没有触碰 `.gitattributes`、没有 `git add --renormalize`、
    没有 push、没有合 `main`、没有动 `src/verse/`、`src/common/`、`src/mod/verse_dist_mod.c`。
 
+**后续迁移（不计入本批 30 个移动）**：§4/§6.2 当时仍留根的 15 个旧测试
+`task8.im`、`task9.im`、`task_spec_test.im`、`taskgc.im`、`test_cmd.im`、
+`test_mech.im`、`test_mech2.im`、`test_room.im`、`test_safe.im`、`test_server.im`、
+`timeout_test.im`、`try_bare_test.im`、`try_dbg_test.im`、`try_dbgvar_test.im`、
+`try_edge_test.im` 已 `git mv` 到 `examples/legacy/`，并更新到当前语法/API；
+它们来自提交 `8248e08e`（Release Infiverse 0.2.0）。这次不是逐字节移动，
+逐文件说明、运行方法与 Linux/Windows 边界见
+[examples/legacy/README.md](../examples/legacy/README.md)。本节此前“留根”的记载保留为迁移前历史。
+
 ---
 
 ## 11. 裁决：桶 A **不删**（`hygiene-bucket-a`，已否决）

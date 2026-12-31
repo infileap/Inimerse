@@ -1,0 +1,7 @@
+# task9.im - two statements on one source line (semicolon tolerance)
+a = "a"
+b = "b"
+say a; say b
+ok = a + b == "ab"
+if !ok { throw "task9 FAILED" }
+say "TASK9_DONE"
