@@ -42,7 +42,7 @@ def run_c(engine, fixture):
     )
 
 
-def run_selfhost(engine, fixture):
+def run_compiler_im(engine, fixture):
     return subprocess.run(
         [str(engine), "selfhost/compiler.im", str(fixture), "--dump"],
         cwd=ROOT,
@@ -88,7 +88,7 @@ def main():
     failures = []
     for fixture in positives:
         c = run_c(engine, fixture)
-        sh = run_selfhost(engine, fixture)
+        sh = run_compiler_im(engine, fixture)
         if c.returncode != 0:
             failures.append(f"{fixture}: C rejected positive fixture:\n{output(c)}")
         if sh.returncode != 0:
@@ -98,7 +98,7 @@ def main():
 
     for fixture in negatives:
         c = run_c(engine, fixture)
-        sh = run_selfhost(engine, fixture)
+        sh = run_compiler_im(engine, fixture)
         rel = fixture.relative_to(ROOT)
         if c.returncode == 0:
             failures.append(f"{rel}: C accepted negative fixture")
