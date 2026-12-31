@@ -31,7 +31,7 @@
    复核：`grep -rn 'scene::\|window::\|verse::\|audio::\|thread::' src/ selfhost/ mods/ examples/` → 无输出。
 
 2. **不存在的 CLI 子命令同样不得引用**：`inim os …`、`inim package …`、`inim verse …`、`inim bundle …`
-   均不在 `src/main.c:174-190` 的 `usage()` 中。实际存在的子命令以 §10.2 为准。
+   均不在 `src/main.c:188-205` 的 `usage()` 中。实际存在的子命令以 §10.2 为准。
 
 ---
 
@@ -462,7 +462,7 @@ inimerse <script.inim> [参数]
 
 ### 10.3 编译期选项
 
-`src/main.c:934-954`（可置于子命令前或后）：`--abi-version N`、`--abi-target host|wasm|wasm32`、`--aot`、`--profile`、`--symbols`、`--incremental`、`--reproducible`、`--debug-info`、`--force|-f`、`-O0|-O1|-O2`、`--opt=0|1|2`。
+`src/main.c:1072-1109`（可置于子命令前或后）：`--abi-version N`、`--abi-target host|wasm|wasm32`、`--aot`、`--profile`、`--symbols`、`--incremental`、`--reproducible`、`--debug-info`、`--force|-f`、`-O0|-O1|-O2`、`--opt=0|1|2`。`inimerse --help` 的用法文本列出这些 run/compile/通用选项。
 
 | 选项 | 实际行为 | 证据 |
 |---|---|---|
