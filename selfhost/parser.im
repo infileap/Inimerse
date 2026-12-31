@@ -621,9 +621,7 @@ func parse_stmt(p) {
     }
     if is_kw(t, "main") {
         adv(p)
-        while is_kw(pk(p), "endless") or is_kw(pk(p), "daemon") or is_kw(pk(p), "restart") or is_kw(pk(p), "single") {
-            adv(p)
-        }
+        skip_modifiers(p)
         b = parse_block(p)
         return {"t": "main", "b": b}
     }
@@ -691,9 +689,7 @@ func parse_stmt(p) {
     }
     if is_kw(t, "thread") or is_kw(t, "task") {
         adv(p)
-        while is_kw(pk(p), "endless") or is_kw(pk(p), "daemon") or is_kw(pk(p), "restart") or is_kw(pk(p), "single") {
-            adv(p)
-        }
+        skip_modifiers(p)
         name = expect_ident(p)
         eat_op(p, ":")
         params = []
@@ -1346,4 +1342,10 @@ func parse_class_decl(p) {
         adv(p)
     }
     return {"t": "class"}
+}
+
+func skip_modifiers(p) {
+    while is_kw(pk(p), "endless") or is_kw(pk(p), "daemon") or is_kw(pk(p), "restart") or is_kw(pk(p), "single") {
+        adv(p)
+    }
 }

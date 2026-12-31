@@ -7,3 +7,4 @@ thread restart worker3: { say "never" }
 thread single worker4: { say "never" }
 task endless helper: { say "never" }
 main single { say "main" }
+thread single endless restart daemon worker5: { say "never" }
