@@ -356,4 +356,6 @@ do { i = i + 1 } until i < 3  # 至少一次:同上
 - 自举 `forever` 语法补齐：`selfhost/parser.im` 把 C 的 GUI 语句 `forever { body }` 解析为 `while true`，沿用现有循环/break 代码生成；新增 `selfhost/tests/forever.im`（3 次迭代后 break，输出 3）。`selfhost_compare.py --check` 为 22 targets byte-identical / 23 skipped（本 fixture 不再被 GUI 启发式跳过），自举 CTest 6/6；`dec_selfcompile_probe.py` 定点通过（文本 sha256 `de598c07...`、镜像 sha256 `2d80dd34...`，18,504 行 / 320,759 B；7,991 行 / 279,869 B）；`selfhost/` 60 个 `.im` / 5,901 行，仓库 `.im` 414 个。 [obs: cd803748]
 
 - 字符串字面量负索引折叠：`src/compiler/optimize.c` 扩展 `OP_INDEX_GET` peephole，除直接相邻的字符串+整数字面量外，也识别负数字面量经 `NEG` 折叠后留下的“字符串装载 + 死整数字面量装载 + 负索引装载”形态（`len + idx`，死装载与索引装载均不得为控制流入口）；`tools/compile_opt.test.py` 相应调整优化级别下 `OP_INDEX_GET` 的期望（仅越界保留，条数由两条降为一条），三级运行输出仍为 `a`/`b`/`c`/`nil`。`python3 tools/compile_opt.test.py build/inimerse` → `compile opt: ok`；`ctest -R compile_opt` 通过。 [obs: 1845a99a]
-- 自举 class 形状校验端口：把 C `class_shape_check` 的语义移植到自举前端，继承/mixin、形状代数、重复与 restate、字段方法冲突、可构造性等负例与 C 一样拒绝，正例 class 解析不变；新增自举 class 形状测试工具与 fixtures，并避开自检普查对 helper 名的词法误报。合并后 `selfhost_compare.py --check` 二十三个 target 逐字一致，自举陈测试全过，全量 CTest 三百一十项通过。 [obs: c964af96]
+- 自举 class 形状校验端口：把 C `class_shape_check` 的语义移植到自举前端，继承/mixin、形状代数、重复与 restate、字段方法冲突、可构造性等负例与 C 一样拒绝，正例 class 解析不变；新增自举 class 形状测试工具与 fixtures，并避开自检普查对 helper 名的词法误报。合并后 `selfhost_compare.py --check` 与定向自举 CTest 实测输出见下；全量 CTest 三百一十项通过。 [obs: c964af96]
+
+  `selfhost parity OK: 23 target(s) byte-identical, 23 skipped`；`ctest --test-dir build -R 'selfhost|class_shape'` 输出 `100% tests passed, 0 tests failed out of 13`。
