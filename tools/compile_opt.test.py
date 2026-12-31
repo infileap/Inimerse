@@ -822,8 +822,8 @@ def main():
         for level in (1, 2):
             expect(len(foldable_str_index_patterns(sidx_ins[level])) == 1 and
                    sum(1 for ins in sidx_ins[level]
-                       if ins[0] == OP_INDEX_GET) == 2,
-                   f"-O{level} should fold only directly adjacent in-range string indexing")
+                       if ins[0] == OP_INDEX_GET) == 1,
+                   f"-O{level} should fold adjacent and folded-negative in-range string indexing")
         cat_src = os.path.join(tmp, "fold_int_concat.im")
         with open(cat_src, "w", encoding="utf-8") as f:
             f.write(CONCAT_FOLD_SOURCE)

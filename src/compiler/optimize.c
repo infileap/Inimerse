@@ -323,18 +323,38 @@ static int optimize_code(Bytecode *bc, int level,
                     continue;
                 }
             }
-            if (ins->op == OP_INDEX_GET && i >= 2 && !incoming[i - 1]) {
-                RegInstruction *la = &bc->code[i - 2];
+            if (ins->op == OP_INDEX_GET && i >= 1 && !incoming[i - 1]) {
                 RegInstruction *lb = &bc->code[i - 1];
+                long long idx64 = 0;
                 const char *s = NULL;
-                if (la->r1 != lb->r1 && la->r1 == ins->r2 &&
-                    lb->r1 == ins->r3 &&
-                    loadk_string_value(bc, la, &s) &&
-                    lb->op == OP_LOADK_INT) {
-                    int idx = lb->r2;
+                if (lb->r1 == ins->r3 && loadk_int_value(lb, &idx64) &&
+                    i >= 2) {
+                    RegInstruction *la = &bc->code[i - 2];
+                    if (la->r1 != lb->r1 && la->r1 == ins->r2 &&
+                        loadk_string_value(bc, la, &s)) {
+                        /* positive / zero literal: directly adjacent form */
+                    }
+                    if (s == NULL && idx64 < 0 && i >= 3 &&
+                        !incoming[i - 2]) {
+                        /* negative literal: LOADK_STRING, dead LOADK_INT(abs),
+                           then the folded NEG result overwriting the same
+                           register; fold only when that dead load is not a
+                           control-flow entry. */
+                        RegInstruction *ls = &bc->code[i - 3];
+                        RegInstruction *dead = &bc->code[i - 2];
+                        if (ls->r1 != lb->r1 && ls->r1 == ins->r2 &&
+                            dead->r1 == lb->r1 &&
+                            (dead->op == OP_LOADK_INT ||
+                             dead->op == OP_LOADK_I64) &&
+                            loadk_string_value(bc, ls, &s)) {
+                            /* s is the literal, idx64 is the folded -n */
+                        }
+                    }
+                }
+                if (s != NULL) {
                     int len = (int)strlen(s);
-                    /* negative literal index compiles as two loads, so idx here is never negative */
-                    if (idx >= 0 && idx < len) {
+                    if (idx64 >= -len && idx64 < len) {
+                        int idx = idx64 < 0 ? len + (int)idx64 : (int)idx64;
                         char buf[2] = { s[idx], '\0' };
                         set_string_const(bc, ins, buf);
                         local.const_ops_folded++;
