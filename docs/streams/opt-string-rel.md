@@ -12,7 +12,7 @@
 ## 安全边界
 
 - 外层循环的入口点守卫 `src/compiler/optimize.c:307`（`i >= 2 && !incoming[i - 1]`）与比较块入口守卫 `incoming[i]` 会跳过跳转目标、TRY 边界和标签进入的比较；因此跳到第二条字面量装载或比较指令上时不会折叠。 [obs: 3fc3de62]
-- 比较结果由 `strcmp(sa, sb)` 得到（`src/compiler/optimize.c:315`），与 VM `val_cmp` 对两个字符串使用 `strcmp` 的语义一致。
+- 比较结果由 `strcmp(sa, sb)` 得到（`src/compiler/optimize.c:315`），与 VM `val_cmp` 对两个字符串使用 `strcmp` 的语义一致。 [obs: 3fc3de62]
 - 只折两个字符串字面量操作数；浮点、整数、动态字符串与混合类型路径保留原指令，不改变 VM 的类型规则或错误语义。
 - 不新增字符串池条目，不删除或移动指令，不改变 try 表、标签、调试行偏移；不触碰 wasm 后端、MIR 或 AOT 原生代码，也不声称运行速度提升。
 
