@@ -1,0 +1,35 @@
+# class declarations are static; the C frontend accepts them and emits no
+# bytecode, so both front ends must parse the shape and skip the declaration.
+class A {
+    x;
+    label: class A = "a";
+    ping();
+}
+
+class B {
+    y;
+    x: class A;
+    pong(p: class A) -> class A {
+        return p
+    }
+}
+
+# intersection plus a body: restate x to resolve the inherited conflict.
+class C = A & B {
+    x: class A;
+    extra;
+    init() { }
+    run(p: class A) -> class A {
+        return p
+    }
+}
+
+# union, difference and precedence forms.
+class D = (A | B) - B;
+class E = A | B;
+class F = A - B;
+class G = A | B - C;
+
+n = 3
+say "class-parse:" + str(n)
+say "ok"
