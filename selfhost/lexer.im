@@ -213,6 +213,29 @@ func lex(src) {
                     break
                 }
             }
+            if c == "$" and pos + 1 < n and src[pos + 1] == quote {
+                # $"..." f-string: raw text to the next double quote, no escape
+                # processing, matching C lexer TOK_FSTRING.
+                fstart = pos + 2
+                tline = line
+                pos = pos + 2
+                while pos < n and src[pos] != quote {
+                    if src[pos] == cr and pos + 1 < n and src[pos + 1] == nl {
+                        line = line + 1
+                        pos = pos + 2
+                    } elif src[pos] == nl or src[pos] == cr {
+                        line = line + 1
+                        pos = pos + 1
+                    } else {
+                        pos = pos + 1
+                    }
+                }
+                push(tokens, {"k": "fstr", "v": substr(src, fstart, pos - fstart), "line": tline})
+                if pos < n {
+                    pos = pos + 1
+                }
+                matched = 1
+            }
             if matched == 0 {
                 say "lexer error: 无法识别的字符 [" + c + "] 第 " + str(line) + " 行"
                 break

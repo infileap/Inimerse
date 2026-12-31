@@ -1,0 +1,9 @@
+name = "world"
+n = 3
+say $"hello {name}"
+say $"n={n}!"
+say $""
+say $"plain"
+say $"{name}{n}"
+say $"closing } brace"
+say $"it's {name}"

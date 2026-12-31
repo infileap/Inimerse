@@ -377,9 +377,9 @@ func parse_atom(p) {
         }
         return {"t": "num", "v": int(t["v"])}
     }
-    if t["k"] == "str" {
+    if t["k"] == "str" or t["k"] == "fstr" {
         adv(p)
-        return {"t": "str", "v": t["v"]}
+        return parse_str_or_fstr(t)
     }
     if is_kw(t, "true") {
         adv(p)
@@ -1019,4 +1019,56 @@ func parse_body(p) {
     # 单语句体：不是 `{` 时只解析一条语句，与 C 前端 parse_body 一致。
     if pk(p)["k"] == "op" and pk(p)["v"] == "{" { return parse_block(p) }
     return [parse_stmt(p)]
+}
+
+func parse_str_or_fstr(t) {
+    if t["k"] == "str" { return {"t": "str", "v": t["v"]} }
+    return parse_fstring_text(t["v"])
+}
+
+func parse_fstring_text(sval) {
+    n = len(sval)
+    s = 0
+    acc = nil
+    seg = ""
+    while s < n {
+        if sval[s] == "{" {
+            if len(seg) > 0 {
+                part = {"t": "str", "v": seg}
+                if acc == nil { acc = part } else { acc = {"t": "bin", "op": "+", "l": acc, "r": part} }
+                seg = ""
+            }
+            s = s + 1
+            name = ""
+            while s < n and sval[s] != "}" {
+                name = name + sval[s]
+                s = s + 1
+            }
+            if s < n { s = s + 1 }
+            ok = len(name) > 0
+            i = 0
+            while i < len(name) {
+                ch = name[i]
+                if !((ch >= "a" and ch <= "z") or (ch >= "A" and ch <= "Z") or (ch >= "0" and ch <= "9") or ch == "_") {
+                    ok = false
+                }
+                i = i + 1
+            }
+            if !ok {
+                say "parse error: f-string interpolation only supports plain identifiers inside {} (got '" + name + "')"
+                return {"t": "nil"}
+            }
+            part = {"t": "ident", "v": name}
+            if acc == nil { acc = part } else { acc = {"t": "bin", "op": "+", "l": acc, "r": part} }
+        } else {
+            seg = seg + sval[s]
+            s = s + 1
+        }
+    }
+    if len(seg) > 0 {
+        part = {"t": "str", "v": seg}
+        if acc == nil { acc = part } else { acc = {"t": "bin", "op": "+", "l": acc, "r": part} }
+    }
+    if acc == nil { return {"t": "str", "v": ""} }
+    return acc
 }
