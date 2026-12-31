@@ -1,0 +1,10 @@
+# C accepts both double- and single-quoted string literals.
+say 'abc'
+say 'say "hi"'
+say "it's"
+say 'it\'s'
+say "a\"b"
+say 'a\'b'
+say "a'b"
+say 'a"b'
+say str(len('abc'))

@@ -119,15 +119,17 @@ func lex(src) {
                 }
             }
             push(tokens, {"k": "num", "v": substr(src, bpos, pos - bpos), "line": line})
-        } elif c == quote {
+        } elif c == quote or c == chr(39) {
             # 字符串:解转义,与 C 前端(src/lexer/lexer.c)一致
             # 支持 \n \t \r \\ \" \0 \xNN;其余反斜杠序列保持字面(反斜杠+字符)
             pos = pos + 1
             buf = ""
             bs = chr(92)
             dq = chr(34)
+            sq = chr(39)
+            qc = c
             trunc = 0
-            while pos < n and src[pos] != quote and trunc == 0 {
+            while pos < n and src[pos] != qc and trunc == 0 {
                 ch = src[pos]
                 if ch == bs and pos + 1 < n {
                     nxt = src[pos + 1]
@@ -144,6 +146,8 @@ func lex(src) {
                         esc = bs
                     } elif nxt == dq {
                         esc = dq
+                    } elif nxt == sq {
+                        esc = sq
                     } elif nxt == "0" {
                         # 运行时字符串是 C 字符串:\\0 之后的内容源码跑也看不到,
                         # 这里直接截断,与 C 前端同观感
@@ -190,7 +194,7 @@ func lex(src) {
                 }
             }
             if trunc == 1 {
-                while pos < n and src[pos] != quote {
+                while pos < n and src[pos] != qc {
                     pos = pos + 1
                 }
             }
