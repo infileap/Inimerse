@@ -1,0 +1,9 @@
+# Thread/task modifiers accepted by both front ends.  THREAD_FLAG_* is
+# memory-only in Bytecode and is not serialized into INIMBC, so the two paths
+# must agree on the wire bytes and the program output.
+thread endless worker: { say "never" }
+thread daemon worker2: { say "never" }
+thread restart worker3: { say "never" }
+thread single worker4: { say "never" }
+task endless helper: { say "never" }
+main single { say "main" }
