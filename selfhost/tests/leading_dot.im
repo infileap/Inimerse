@@ -1,0 +1,4 @@
+say .5
+say .25 + 1
+say .5e1
+say 0.5

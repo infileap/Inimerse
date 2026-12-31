@@ -89,7 +89,7 @@ func lex(src) {
                 }
             }
             push(tokens, {"k": "id", "v": word, "line": line})
-        } elif is_digit(c) {
+        } elif is_digit(c) or (c == "." and pos + 1 < n and is_digit(src[pos + 1])) {
             # 数字
             bpos = pos
             if c == "0" and pos + 1 < n and (src[pos + 1] == "x" or src[pos + 1] == "X") {
