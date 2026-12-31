@@ -11,6 +11,11 @@ jobs:
       contents: write
     steps:
       - uses: actions/checkout@v7
+        with:
+          # The regression suite compares against the commit its case counts
+          # were last decided in; a shallow tag checkout cannot resolve that
+          # base and fails aot_native_regression before packaging.
+          fetch-depth: 0
       - uses: actions/setup-node@v7
         with:
           node-version: 20
