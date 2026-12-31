@@ -19,7 +19,7 @@
 | [multi-agent-coordination-bridge.md](multi-agent-coordination-bridge.md) | 设计草案（624 行，**design only**） | 「多智能体协调桥接层设计：Slipstream / G²CP ↔ CRP · Verse Layer · UPP」——把 G²CP 的言语行为信封与社会承诺**投影**到既有的 CRP（能力令牌 / 会话 / 事件环）、Verse Layer（哈希链 / 外部锚点）、UPP（宿主生命周期）之上，用 SLIP 作线上词法。**不新增第五套机制、不含引擎代码改动**；状态 = `设计未实现` / E1，路线图条目见 [`docs/STATUS.md`](../docs/STATUS.md) §9.3 |
 | [language-extension-roadmap.md](language-extension-roadmap.md) | 设计草案（2026-12-29，**design only**，E1） | 语言/编译器扩展路线图：标记与标签、带位置映射的脱糖/展开、编译选项、`eidos`→`class` 与 `&`/`|`/`-` 复杂组合、宏机制调研与性能目标；记录已核实事实、分阶段计划与未决决策。**不代表已实现**，不替代 `docs/STATUS.md` |
 | [infiverse-2d-edition.md](infiverse-2d-edition.md) | 设计草案（2026-12-30，**design only**，E1） | Infiverse 2D 版的图形/游戏等级路线；新增 **L2.5（2.5D）**：2D 逻辑权威 + 等距/斜 45°/俯视投影 + 存档/回放/多人同步，面向经典网游、MOBA、战棋。给出当前 2D 基线、P0–P2 验收口径与待决问题；不代表已实现 |
-| [type-metaformat-design.md](type-metaformat-design.md) | 设计草案（2026-12-31，**design only**，E1） | 类型=集合与元格式：语义集合、表示格式、运算符表三层模型；Z/Q/R 与 int/dec/float 的关系、小数位谓词替代 floatx、位段布局与用户运算、元格式位操作能力表、安全指针/不继承 iasm 不安全部分、iasm 安全精华映射；列出实现差距与待决问题；不代表已实现 |
+| [type-metaformat-design.md](type-metaformat-design.md) | 设计草案（2026-12-31，**design only**，E1） | 类型=集合与元格式：语义集合、表示格式、运算符表三层模型；Z/Q/R 与 int/dec/float 的关系、小数位谓词替代 floatx、位段布局与用户运算、元格式位操作能力表、安全指针（裸指针/指针逃逸删除）、iasm 安全精华与 `@unsafe` 命名保证机制；列出实现差距与待决问题；不代表已实现 |
 
 ## 已归档
 
