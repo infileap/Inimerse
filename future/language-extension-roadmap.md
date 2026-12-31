@@ -152,7 +152,7 @@
 - 语义：在当前词法块创建**新绑定**，遮蔽任何外层同名变量/参数；离开该块后外层绑定恢复。普通 `x = expr` 仍只写入最近可见绑定，**绝不**创建新遮蔽或新绑定。`let` 本身不隐含不可变；不可变仍由 `const`/`final` 或后续规则表达。
 - 同一块内同名再次 `let` 报错；确需再次遮蔽时使用嵌套块或新名字。闭包按声明点捕获具体绑定；循环体每轮执行 `let` 时创建新的逐轮绑定。
 - 只有 `let` 可以有意遮蔽；参数、模式绑定、循环变量、闭包捕获等隐式同名不得静默遮蔽外层，其诊断/错误口径另行裁定。
-- 兼容性与实现：当前 `let` 不是关键字，审计显示仓库 `.im` 文件未以 `let` 作变量名（`grep -R -n '\blet\b' --include='*.im'` 仅命中 `selfhost/eval.im` 中一条注释里的英文单词）；加入关键字需要 C 与 selfhost 的词法/语法/编译路径成对一致，并补 `let_shadow` 回归：内层遮蔽、离开块恢复、同块重复报错、闭包捕获、普通赋值不创建新绑定。当前状态仍是设计，未实现。
+- 兼容性与实现：`let` 现已实现为 C 与 selfhost 前端的关键字，并按块做显式遮蔽（C 侧词法/解析/编译器改在 `src/lexer/lexer.c`、`src/parser/parser.c`、`src/compiler/compiler.c` 的 `lower_lets`，自举侧在 `selfhost/parser.im`/`selfhost/compiler.im`）；同块重复、参数同名与类型标注拒绝，`for` 体每轮新作用域、右侧读取外层、`while` 条件读取外层、普通赋值不创建新绑定。回归：`vtest/let_scope_v07.imt`、`vtest/let_duplicate_v07.imt` 与 `selfhost/tests/let_shadow.im`/`selfhost/tests/negative/let_shadow_*.imt`；证据见 `docs/streams/dec-progress.md` 的 let 两条记录。
 - 待裁：是否允许遮蔽内建函数/全局绑定、`let` 是否默认要求类型标注、模式绑定是否也允许显式 `let`、以及现有未声明变量求值 `nil`（`docs/SYNTAX.md` §7 D5）是否随安全基线收紧。
 
 ### 9.2 安全优先原则
