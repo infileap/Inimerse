@@ -3697,8 +3697,9 @@ static int mir_emit_one(MirCtx *c, const IrInsn *in) {
         /* VM L_RECORD handles two forms.  The script-global form writes
            record metadata (and may read a loaded record), so it is refused.
            The gidx == -1 form only stores the default persistence store in
-           vm->record_default_store; no source path reads that field today,
-           so accepting it as a no-op preserves every observable result. */
+           vm->record_default_store; the tracked tree has no reader today
+           (see git grep record_default_store), so accepting it as a no-op
+           preserves every currently observable result. */
         if (in->dst != -1) {
             snprintf(g_err, sizeof(g_err),
                      "wasm mir: OP_RECORD names script global %d; this path "
