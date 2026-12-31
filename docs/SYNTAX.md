@@ -375,7 +375,7 @@ case [try] subject { ... }
 ### 4.5 并发
 
 ```im
-main [endless|daemon|restart|single] { }
+main [endless|daemon|restart|single] { }   // 修饰符可任意顺序/重复；C 与 selfhost parser 同等接受
 task [endless|daemon|restart|single] name[(params)][:] { }
 thread [endless|daemon|restart|single] name[(params)][:] { }
 on start { }                       // 经 GUI 通路
