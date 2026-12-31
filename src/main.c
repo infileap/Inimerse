@@ -1102,7 +1102,7 @@ unsigned long timeout_ms = 0;
             fprintf(stderr, "error: unknown optimization level '%s' (use -O0, -O1, -O2 or --opt=0|1|2)\n", o);
             return 2;
         }
-        else if (strcmp(o, "--force") == 0 || strcmp(o, "-f") == 0) { force_build = 1; delta = 1; } else if (strcmp(o, "--show-markers") == 0) { markers_enable(); delta = 1; } else if (v && strcmp(o, "--lang") == 0) { int lrc = markers_set_lang(v); if (lrc) { fprintf(stderr, "markers: --lang expects en|zh\n"); return lrc; } delta = 2; } else if (strcmp(o, "--lang") == 0) { fprintf(stderr, "markers: --lang expects en|zh\n"); return 2; }
+        else if (strcmp(o, "--desugar") == 0) { g_desugar = 1; delta = 1; } else if (strcmp(o, "--force") == 0 || strcmp(o, "-f") == 0) { force_build = 1; delta = 1; } else if (strcmp(o, "--show-markers") == 0) { markers_enable(); delta = 1; } else if (v && strcmp(o, "--lang") == 0) { int lrc = markers_set_lang(v); if (lrc) { fprintf(stderr, "markers: --lang expects en|zh\n"); return lrc; } delta = 2; } else if (strcmp(o, "--lang") == 0) { fprintf(stderr, "markers: --lang expects en|zh\n"); return 2; }
         else break;
         for (int i = base; i < argc - delta; i++) argv[i] = argv[i + delta];
         argc -= delta;

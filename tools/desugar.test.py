@@ -227,6 +227,26 @@ def main():
         if not (rc2.returncode != 0): raise AssertionError("the engine ran `say@chat` without --desugar; the rewrite is no longer "
             f"the only path\n{rc2.stdout}\n{rc2.stderr}")
 
+        # `compile --desugar` is the post-subcommand spelling of the same
+        # explicit front-end stage; it must match the long-standing
+        # `--run-desugar compile` path byte for byte.
+        compile_desugar = Path(td) / "compile_desugar.inim"
+        rc3 = subprocess.run(
+            [str(engine), "--no-mods", "compile", "--desugar", str(src), str(compile_desugar)],
+            capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=60)
+        if not (rc3.returncode == 0):
+            raise AssertionError(f"compile --desugar exited {rc3.returncode}\n{rc3.stdout}\n{rc3.stderr}")
+        if not (compile_desugar.is_file()):
+            raise AssertionError(f"compile --desugar wrote no output file\n{rc3.stderr}")
+        compile_ref = Path(td) / "compile_desugar_ref.inim"
+        rc4 = subprocess.run(
+            [str(engine), "--no-mods", "--run-desugar", "compile", str(src), str(compile_ref)],
+            capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=60)
+        if not (rc4.returncode == 0):
+            raise AssertionError(f"--run-desugar compile exited {rc4.returncode}\n{rc4.stdout}\n{rc4.stderr}")
+        if (compile_desugar.read_bytes() != compile_ref.read_bytes()):
+            raise AssertionError("compile --desugar output differs from --run-desugar compile output")
+
         # Parse errors must report the ORIGINAL source position even though
         # desugaring shifted columns on the same line.
         for label, source, want_line, want_col in ERROR_CASES:
