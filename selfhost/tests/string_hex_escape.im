@@ -1,0 +1,12 @@
+# \xNN string escapes must match the C lexer byte for byte.
+say "A" + "\x42" + "C"
+say str(len("\x42"))
+say "\x4"
+say str(len("\x4"))
+say "\x"
+say str(len("\x"))
+say "\x00"
+say str(len("\x00"))
+b = "\x00"
+say "A" + b + "B"
+say str(len("A" + b + "B"))

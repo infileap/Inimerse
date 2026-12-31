@@ -1,7 +1,7 @@
 # lexer.im — inimerse 词法分析器(自举解释器第一部分)
 # Token = {"k": "id"|"num"|"str"|"op"|"eof", "v": 文本, "line": 行号}
 # 注意:
-#   1. 字符串解转义(与 C 前端一致):支持 \n \t \r \\ \" \0;其余反斜杠序列
+#   1. 字符串解转义(与 C 前端一致):支持 \n \t \r \\ \" \0 \xNN;其余反斜杠序列
 #      保持字面(反斜杠+字符);\0 之后截断,因为运行时字符串是 C 字符串
 #   2. 支持 # 行注释和 #[...] 块注释; 也支持 // 行注释(与 C 前端一致,
 #      见 selfhost/compiler.im 里那六行 // 注释:自举词法器必须读得进自己的源码)
@@ -121,7 +121,7 @@ func lex(src) {
             push(tokens, {"k": "num", "v": substr(src, bpos, pos - bpos), "line": line})
         } elif c == quote {
             # 字符串:解转义,与 C 前端(src/lexer/lexer.c)一致
-            # 支持 \n \t \r \\ \" \0;其余反斜杠序列保持字面(反斜杠+字符)
+            # 支持 \n \t \r \\ \" \0 \xNN;其余反斜杠序列保持字面(反斜杠+字符)
             pos = pos + 1
             buf = ""
             bs = chr(92)
@@ -133,6 +133,7 @@ func lex(src) {
                     nxt = src[pos + 1]
                     known = 1
                     esc = ch
+                    adv = 2
                     if nxt == "n" {
                         esc = chr(10)
                     } elif nxt == "t" {
@@ -148,14 +149,37 @@ func lex(src) {
                         # 这里直接截断,与 C 前端同观感
                         trunc = 1
                         known = 2
+                    } elif nxt == "x" {
+                        v = 0
+                        if pos + 2 < n and is_hex(src[pos + 2]) {
+                            hc = src[pos + 2]
+                            v = ord(hc) - 48
+                            if hc >= "a" { v = ord(hc) - 87 }
+                            elif hc >= "A" { v = ord(hc) - 55 }
+                            adv = 3
+                            if pos + 3 < n and is_hex(src[pos + 3]) {
+                                hc = src[pos + 3]
+                                d = ord(hc) - 48
+                                if hc >= "a" { d = ord(hc) - 87 }
+                                elif hc >= "A" { d = ord(hc) - 55 }
+                                v = v * 16 + d
+                                adv = 4
+                            }
+                        }
+                        if v == 0 {
+                            trunc = 1
+                            known = 2
+                        } else {
+                            esc = chr(v)
+                        }
                     } else {
                         known = 0
                     }
                     if known == 1 {
                         buf = buf + esc
-                        pos = pos + 2
+                        pos = pos + adv
                     } elif known == 2 {
-                        pos = pos + 2
+                        pos = pos + adv
                     } else {
                         buf = buf + ch
                         pos = pos + 1
