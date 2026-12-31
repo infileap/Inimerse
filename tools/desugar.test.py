@@ -254,6 +254,11 @@ def main():
             capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=60)
         if not (rc_run.returncode == 0 and "[chat] hello" in rc_run.stdout and "plain" in rc_run.stdout):
             raise AssertionError(f"run --desugar failed: rc={rc_run.returncode}\n{rc_run.stdout}\n{rc_run.stderr}")
+        rc_run_no = subprocess.run(
+            [str(engine), "--no-mods", "run", str(src)],
+            capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=60)
+        if (rc_run_no.returncode == 0):
+            raise AssertionError("run without --desugar accepted `say@chat`")
 
         # The explicit post-subcommand spelling is accepted by every command
         # whose front end calls parse_script_or_desugared: buildc, bytecode,
