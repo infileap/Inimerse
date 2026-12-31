@@ -5,7 +5,7 @@
 #include <string.h>
 #include "mir.h"   /* P1: IrInsn / IrModule -- the wiring helpers at the end of this file */
 static int next_register = 1; void class_shape_check(Program *prog);
-static int lambda_counter = 0;
+static int lambda_counter = 0; static void lower_lets(Program *);
 static int reg_peak = 0;
 static const char **lambda_outer_names = NULL;
 static int lambda_outer_count = 0;
@@ -3196,7 +3196,7 @@ static void collect_decls(Compiler *comp, Program *prog) {
                 fprintf(stderr, "閿欒: 鏃犳硶璇诲彇鏂囦欢 '%s'\n", ref.full);
                 exit(1);
             }
-            Program *sub = parse_program(src);
+            Program *sub = parse_program(src); lower_lets(sub);
             if (!sub) {
                 fprintf(stderr, "閿欒: 鏃犳硶瑙ｆ瀽鏂囦欢 '%s'\n", ref.full);
                 exit(1);
@@ -3221,7 +3221,7 @@ static void collect_decls(Compiler *comp, Program *prog) {
 }
 
 void compiler_compile(Compiler *comp, Program *prog) {
-    im_typeset_named_types_clear();
+    im_typeset_named_types_clear(); lower_lets(prog);
     collect_decls(comp, prog); class_shape_check(prog);
     reset_regs();
     comp->curBC = comp->mainBC;
@@ -3494,4 +3494,425 @@ static void wire_finish(Compiler *comp) {
     free(g_wires);
     g_wires = NULL;
     g_nwire = g_wcap = 0;
+}
+
+/* ---- let lowering -------------------------------------------------------
+   `let name = init` is lowered to an ordinary assignment to a fresh unique
+   identifier.  A lexical-scope pass rewrites every later reference to that
+   identifier, so shadowing and block exit need no VM changes.  The unique
+   names are process-lifetime allocations because the AST keeps StringViews
+   into them through compilation. */
+typedef struct {
+    char **src;
+    char **dst;
+    int count;
+    int cap;
+} LetMap;
+
+typedef struct {
+    LetMap *maps;
+    int depth;
+    int cap;
+    int serial;
+} LetCtx;
+
+static char *let_svdup(StringView sv) {
+    char *s = malloc((size_t)sv.length + 1);
+    if (!s) { fprintf(stderr, "out of memory\n"); exit(1); }
+    memcpy(s, sv.start, (size_t)sv.length);
+    s[sv.length] = '\0';
+    return s;
+}
+
+static void let_push(LetCtx *c) {
+    if (c->depth == c->cap) {
+        c->cap = c->cap ? c->cap * 2 : 8;
+        c->maps = realloc(c->maps, (size_t)c->cap * sizeof(*c->maps));
+        if (!c->maps) { fprintf(stderr, "out of memory\n"); exit(1); }
+    }
+    memset(&c->maps[c->depth], 0, sizeof(LetMap));
+    c->depth++;
+}
+
+static void let_pop(LetCtx *c) {
+    LetMap *m = &c->maps[--c->depth];
+    free(m->src);
+    free(m->dst);
+    memset(m, 0, sizeof(*m));
+}
+
+static const char *let_lookup(LetCtx *c, StringView name) {
+    for (int d = c->depth - 1; d >= 0; d--) {
+        LetMap *m = &c->maps[d];
+        for (int i = m->count - 1; i >= 0; i--) {
+            if (strlen(m->src[i]) == (size_t)name.length &&
+                strncmp(m->src[i], name.start, (size_t)name.length) == 0)
+                return m->dst[i];
+        }
+    }
+    return NULL;
+}
+
+static void let_add(LetCtx *c, StringView name, char *dst, int line) {
+    LetMap *m = &c->maps[c->depth - 1];
+    for (int i = 0; i < m->count; i++) {
+        if (strlen(m->src[i]) == (size_t)name.length &&
+            strncmp(m->src[i], name.start, (size_t)name.length) == 0) {
+            fprintf(stderr, "Error at line %d: duplicate binding '%.*s' in the same block\n",
+                    line, (int)name.length, name.start);
+            exit(1);
+        }
+    }
+    if (m->count == m->cap) {
+        m->cap = m->cap ? m->cap * 2 : 8;
+        m->src = realloc(m->src, (size_t)m->cap * sizeof(char *));
+        m->dst = realloc(m->dst, (size_t)m->cap * sizeof(char *));
+        if (!m->src || !m->dst) { fprintf(stderr, "out of memory\n"); exit(1); }
+    }
+    m->src[m->count] = let_svdup(name);
+    m->dst[m->count] = dst;
+    m->count++;
+}
+
+static void let_bind_identity(LetCtx *c, StringView name, int line) {
+    let_add(c, name, let_svdup(name), line);
+}
+
+static char *let_fresh(LetCtx *c, StringView name) {
+    char buf[512];
+    snprintf(buf, sizeof(buf), "__let_%d_%.*s", ++c->serial,
+             (int)name.length, name.start);
+    char *s = strdup(buf);
+    if (!s) { fprintf(stderr, "out of memory\n"); exit(1); }
+    return s;
+}
+
+static void let_expr(LetCtx *c, Expr *e);
+static void let_stmt(LetCtx *c, Stmt *s);
+
+static void let_tags(LetCtx *c, Tag *tags, int count) {
+    for (int i = 0; i < count; i++) let_expr(c, tags[i].value);
+}
+
+static void let_record_tags(LetCtx *c, RecordTag *tags, int count) {
+    for (int i = 0; i < count; i++) let_expr(c, tags[i].value);
+}
+
+static void let_list(LetCtx *c, Stmt **stmts, int count) {
+    for (int i = 0; i < count; i++) let_stmt(c, stmts[i]);
+}
+
+static void let_block(LetCtx *c, Stmt **stmts, int count) {
+    let_push(c);
+    let_list(c, stmts, count);
+    let_pop(c);
+}
+
+static void let_expr(LetCtx *c, Expr *e) {
+    if (!e) return;
+    switch (e->type) {
+    case EXPR_IDENT: {
+        const char *dst = let_lookup(c, e->identName);
+        if (dst) e->identName = sv_from_cstr(dst);
+        break;
+    }
+    case EXPR_BINARY:
+        let_expr(c, e->binary.left);
+        let_expr(c, e->binary.right);
+        break;
+    case EXPR_UNARY:
+        let_expr(c, e->unary.operand);
+        break;
+    case EXPR_CALL:
+        let_expr(c, e->call.callee);
+        for (int i = 0; i < e->call.argCount; i++) let_expr(c, e->call.args[i]);
+        break;
+    case EXPR_MEMBER:
+        let_expr(c, e->member.object);
+        break;
+    case EXPR_INDEX:
+        let_expr(c, e->index.object);
+        let_expr(c, e->index.index);
+        break;
+    case EXPR_LIST:
+        for (int i = 0; i < e->list.count; i++) let_expr(c, e->list.items[i]);
+        break;
+    case EXPR_DICT:
+        for (int i = 0; i < e->dict.count * 2; i++) let_expr(c, e->dict.items[i]);
+        break;
+    case EXPR_TAG_ACCESS:
+        let_expr(c, e->tagAccess.obj);
+        break;
+    case EXPR_SETLIT:
+        for (int i = 0; i < e->setlit.count; i++) let_expr(c, e->setlit.items[i]);
+        break;
+    case EXPR_SETINTERVAL:
+        let_expr(c, e->setinterval.lo);
+        let_expr(c, e->setinterval.hi);
+        break;
+    case EXPR_SETCOMP:
+        let_expr(c, e->setcomp.set);
+        let_push(c);
+        let_bind_identity(c, e->setcomp.varName, e->span.line);
+        let_expr(c, e->setcomp.cond);
+        let_pop(c);
+        break;
+    case EXPR_ARROW_CAST:
+        let_expr(c, e->arrowCast.object);
+        break;
+    case EXPR_LAMBDA:
+        let_push(c);
+        for (int i = 0; i < e->lambda.paramCount; i++)
+            let_bind_identity(c, e->lambda.params[i], e->span.line);
+        let_expr(c, e->lambda.body);
+        let_pop(c);
+        break;
+    case EXPR_CHAIN_COMPARE:
+        for (int i = 0; i < e->chain.count; i++) let_expr(c, e->chain.operands[i]);
+        break;
+    case EXPR_PROPAGATE:
+        let_expr(c, e->propagate.value);
+        break;
+    case EXPR_NUMBER:
+    case EXPR_FLOAT:
+    case EXPR_STRING:
+    case EXPR_BOOL:
+        break;
+    }
+}
+
+static void let_stmt(LetCtx *c, Stmt *s) {
+    if (!s) return;
+    switch (s->type) {
+    case STMT_LET: {
+        if (s->letStmt.type) {
+            fprintf(stderr, "Error at line %d: let type annotations are not supported yet\n",
+                    s->line);
+            exit(1);
+        }
+        let_expr(c, s->letStmt.init);
+        char *dst = let_fresh(c, s->letStmt.name);
+        let_add(c, s->letStmt.name, dst, s->line);
+        Expr *target = calloc(1, sizeof(Expr));
+        target->type = EXPR_IDENT;
+        target->identName = sv_from_cstr(dst);
+        target->span = s->span;
+        s->type = STMT_ASSIGN;
+        s->assignStmt.target = target;
+        s->assignStmt.value = s->letStmt.init;
+        s->assignStmt.tags = NULL;
+        s->assignStmt.tagCount = 0;
+        break;
+    }
+    case STMT_ASSIGN:
+        let_expr(c, s->assignStmt.target);
+        let_expr(c, s->assignStmt.value);
+        let_record_tags(c, s->assignStmt.tags, s->assignStmt.tagCount);
+        break;
+    case STMT_WITH:
+        let_record_tags(c, s->withStmt.tags, s->withStmt.tagCount);
+        let_block(c, s->withStmt.body, s->withStmt.bodyCount);
+        break;
+    case STMT_NEW:
+        let_expr(c, s->newStmt.prototype);
+        let_expr(c, s->newStmt.x);
+        let_expr(c, s->newStmt.y);
+        let_expr(c, s->newStmt.z);
+        let_tags(c, s->newStmt.tags, s->newStmt.tagCount);
+        let_block(c, s->newStmt.initStmts, s->newStmt.initCount);
+        break;
+    case STMT_BLOCK_DEF:
+        for (int i = 0; i < s->blockDef.propCount; i++)
+            let_expr(c, s->blockDef.propertyValues[i]);
+        let_tags(c, s->blockDef.tags, s->blockDef.tagCount);
+        break;
+    case STMT_THREAD_DEF:
+        let_push(c);
+        for (int i = 0; i < s->threadDef.paramCount; i++)
+            let_bind_identity(c, s->threadDef.params[i], s->line);
+        let_list(c, s->threadDef.body, s->threadDef.bodyCount);
+        let_pop(c);
+        break;
+    case STMT_ON:
+        let_expr(c, s->onStmt.arg);
+        let_block(c, s->onStmt.body, s->onStmt.bodyCount);
+        break;
+    case STMT_IF:
+        let_expr(c, s->ifStmt.condition);
+        let_block(c, s->ifStmt.thenBody, s->ifStmt.thenCount);
+        let_block(c, s->ifStmt.elseBody, s->ifStmt.elseCount);
+        break;
+    case STMT_WHILE:
+        let_expr(c, s->whileStmt.condition);
+        let_block(c, s->whileStmt.body, s->whileStmt.bodyCount);
+        break;
+    case STMT_FOR:
+        let_expr(c, s->forStmt.rangeStart);
+        let_expr(c, s->forStmt.rangeEnd);
+        let_expr(c, s->forStmt.rangeStep);
+        let_expr(c, s->forStmt.iterExpr);
+        let_push(c);
+        let_bind_identity(c, s->forStmt.var, s->line);
+        let_block(c, s->forStmt.body, s->forStmt.bodyCount);
+        let_pop(c);
+        break;
+    case STMT_REPEAT:
+        let_expr(c, s->repeatStmt.count);
+        let_block(c, s->repeatStmt.body, s->repeatStmt.bodyCount);
+        break;
+    case STMT_DO_UNTIL:
+        let_block(c, s->doUntilStmt.body, s->doUntilStmt.bodyCount);
+        let_expr(c, s->doUntilStmt.condition);
+        break;
+    case STMT_WAIT_UNTIL:
+        let_expr(c, s->waitUntilStmt.condition);
+        break;
+    case STMT_WAIT:
+        let_expr(c, s->waitStmt.duration);
+        break;
+    case STMT_SAY:
+        let_expr(c, s->sayStmt.message);
+        break;
+    case STMT_CURSOR:
+        let_expr(c, s->cursorStmt.imagePath);
+        break;
+    case STMT_EXPR:
+        let_expr(c, s->exprStmt.expr);
+        break;
+    case STMT_DELETE:
+        let_expr(c, s->deleteStmt.target);
+        break;
+    case STMT_FUNC:
+        let_push(c);
+        for (int i = 0; i < s->funcDef.paramCount; i++)
+            let_bind_identity(c, s->funcDef.params[i], s->line);
+        let_list(c, s->funcDef.body, s->funcDef.bodyCount);
+        let_pop(c);
+        break;
+    case STMT_RETURN:
+        let_expr(c, s->returnStmt.value);
+        break;
+    case STMT_MAIN:
+        let_block(c, s->mainStmt.body, s->mainStmt.bodyCount);
+        break;
+    case STMT_START:
+        for (int i = 0; i < s->startStmt.argCount; i++)
+            let_expr(c, s->startStmt.args[i]);
+        break;
+    case STMT_JOIN:
+        let_expr(c, s->joinStmt.timeout);
+        break;
+    case STMT_THREAD_WAIT:
+        let_expr(c, s->threadWaitStmt.arg);
+        let_expr(c, s->threadWaitStmt.timeout);
+        break;
+    case STMT_LOCK:
+        let_block(c, s->lockStmt.body, s->lockStmt.bodyCount);
+        break;
+    case STMT_SEND:
+        let_expr(c, s->sendStmt.msg);
+        break;
+    case STMT_RECV:
+        let_expr(c, s->recvStmt.target);
+        let_expr(c, s->recvStmt.timeout);
+        break;
+    case STMT_GUI:
+        for (int i = 0; i < s->guiStmt.argCount; i++)
+            let_expr(c, s->guiStmt.args[i]);
+        let_block(c, s->guiStmt.body, s->guiStmt.bodyCount);
+        break;
+    case STMT_CASE:
+        let_expr(c, s->caseStmt.subject);
+        for (int i = 0; i < s->caseStmt.branchCount; i++) {
+            CaseBranch *b = &s->caseStmt.branches[i];
+            let_push(c);
+            if (b->hasAlias) let_bind_identity(c, b->alias, s->line);
+            let_expr(c, b->cmpExpr);
+            let_expr(c, b->matchExpr);
+            let_expr(c, b->guard);
+            let_block(c, b->body, b->bodyCount);
+            let_pop(c);
+        }
+        break;
+    case STMT_RECORD:
+        let_expr(c, s->recordStmt.value);
+        let_record_tags(c, s->recordStmt.tags, s->recordStmt.tagCount);
+        break;
+    case STMT_CONST:
+        let_expr(c, s->constStmt.value);
+        break;
+    case STMT_BIND:
+        let_expr(c, s->bindStmt.set);
+        let_expr(c, s->bindStmt.init);
+        break;
+    case STMT_TYPE:
+        let_expr(c, s->typeStmt.set);
+        break;
+    case STMT_TRY:
+        let_block(c, s->tryStmt.body, s->tryStmt.bodyCount);
+        let_push(c);
+        if (s->tryStmt.varName.length > 0)
+            let_bind_identity(c, s->tryStmt.varName, s->line);
+        let_list(c, s->tryStmt.handler, s->tryStmt.handlerCount);
+        let_pop(c);
+        let_block(c, s->tryStmt.finallyBody, s->tryStmt.finallyCount);
+        break;
+    case STMT_THROW:
+        let_expr(c, s->throwStmt.expr);
+        break;
+    case STMT_LABEL:
+        let_block(c, s->labelStmt.body, s->labelStmt.bodyCount);
+        break;
+    case STMT_WINDOW:
+        let_expr(c, s->windowStmt.width);
+        let_expr(c, s->windowStmt.height);
+        let_expr(c, s->windowStmt.title);
+        break;
+    case STMT_SHOW:
+        let_expr(c, s->showStmt.x);
+        let_expr(c, s->showStmt.y);
+        let_expr(c, s->showStmt.layer);
+        let_tags(c, s->showStmt.tags, s->showStmt.tagCount);
+        break;
+    case STMT_HIDE:
+        let_expr(c, s->hideStmt.imageExpr);
+        break;
+    case STMT_CLASS:
+        for (int i = 0; i < s->classStmt.memberCount; i++) {
+            ClassMember *m = &s->classStmt.members[i];
+            let_expr(c, m->defaultValue);
+            if (m->kind == CLASS_MEMBER_METHOD) {
+                let_push(c);
+                for (int j = 0; j < m->paramCount; j++)
+                    let_bind_identity(c, m->params[j].name, m->span.line);
+                let_list(c, m->body, m->bodyCount);
+                let_pop(c);
+            }
+        }
+        break;
+    case STMT_USING:
+    case STMT_BREAK:
+    case STMT_IMPORT:
+    case STMT_GLOBAL:
+    case STMT_THREAD_CTRL:
+    case STMT_DECLARE:
+    case STMT_TAG:
+    case STMT_STOP:
+    case STMT_YIELD:
+    case STMT_INCLUDE:
+    case STMT_CONTINUE:
+    case STMT_GOTO_LABEL:
+    case STMT_THREAD_GOTO:
+        break;
+    }
+}
+
+static void lower_lets(Program *prog) {
+    if (!prog) return;
+    LetCtx c;
+    memset(&c, 0, sizeof(c));
+    let_push(&c);
+    let_list(&c, prog->stmts, prog->count);
+    let_pop(&c);
+    free(c.maps);
 }

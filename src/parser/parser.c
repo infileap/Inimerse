@@ -1351,7 +1351,7 @@ static Stmt *parse_throw(Parser *p) {
     return s;
 }
 
-static Stmt *parse_stmt_impl(Parser *p); static Stmt *parse_class_decl(Parser *p);
+static Stmt *parse_stmt_impl(Parser *p); static Stmt *parse_class_decl(Parser *p); static Stmt *parse_let(Parser *p);
 
 /* parse_stmt: records the source line of the statement's first token for the
    debug line table (--debug-info sidecar), and records its full span. */
@@ -1371,7 +1371,7 @@ static Stmt *parse_stmt_impl(Parser *p) {
     if (t.type == TOK_CASE) return parse_case(p);
     if (t.type == TOK_TYPE) return parse_type_stmt(p); if (t.type == TOK_CLASS) return parse_class_decl(p);
     if (t.type == TOK_RECORD) return parse_record_stmt(p);
-    if (t.type == TOK_CONST || t.type == TOK_FINAL) return parse_const_stmt(p);
+    if (t.type == TOK_CONST || t.type == TOK_FINAL) return parse_const_stmt(p); if (t.type == TOK_LET) return parse_let(p);
     if (t.type == TOK_TAG) return parse_tag_stmt(p);
     if (t.type == TOK_WITH) return parse_with_tags_stmt(p);
 
@@ -2139,5 +2139,19 @@ static Stmt *parse_class_decl(Parser *p) {
     if (!s->classStmt.shape && !s->classStmt.hasBody)
         parse_class_error(p, "expected '=' shape expression or '{' class body");
     match(p, TOK_SEMI); /* optional terminator */
+    return s;
+}
+
+static Stmt *parse_let(Parser *p) {
+    advance(p); /* let */
+    Token name = consume(p, TOK_IDENT, "let variable name");
+    if (match(p, TOK_COLON))
+        parse_class_error(p, "let type annotations are not supported yet");
+    consume(p, TOK_EQ, "'='");
+    Stmt *s = calloc(1, sizeof(Stmt));
+    s->type = STMT_LET;
+    s->letStmt.name = name.text;
+    s->letStmt.type = NULL;
+    s->letStmt.init = parse_expr(p);
     return s;
 }

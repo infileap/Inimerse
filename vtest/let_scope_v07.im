@@ -1,0 +1,23 @@
+let x = 1
+say "scope1=" + str(x)
+if true {
+  let x = 2
+  say "scope2=" + str(x)
+  let y = x + 1
+  say "scope3=" + str(y)
+}
+say "scope4=" + str(x)
+if true {
+  let x = x + 10
+  say "scope5=" + str(x)
+}
+say "scope6=" + str(x)
+func f() {
+  let x = 5
+  if true {
+    let x = x + 1
+    say "scope7=" + str(x)
+  }
+  say "scope8=" + str(x)
+}
+f()

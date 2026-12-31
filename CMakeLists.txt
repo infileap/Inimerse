@@ -2924,3 +2924,19 @@ if(INIMERSE_PYTHON)
 add_test(NAME selfhost_negative_zero_parity COMMAND ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/gated_run.py --shape "NEGZERO\\|C=ok\\|SH=ok\\|verdict=PASS" --exit 0 -- ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/dec_paired_probe.py --negzero-selftest --interp $<TARGET_FILE:inimerse>)
 set_tests_properties(selfhost_negative_zero_parity PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR} TIMEOUT 60 LABELS "selfhost;regression")
 endif()
+
+# `let` lexical shadowing in the C front end: lower each binding to a unique
+# identifier, restore the outer binding after the block, and refuse a duplicate
+# in the same block.  Appended at the end so earlier CTest numbering is stable.
+if(INIMERSE_BUILD_ENGINE)
+  add_test(NAME let_scope_runtime
+           COMMAND ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/gated_run.py
+                   --shape "scope1=1.*scope8=5" --exit 0 --
+                   $<TARGET_FILE:inimerse> --no-mods ${CMAKE_SOURCE_DIR}/vtest/let_scope_v07.im)
+  set_tests_properties(let_scope_runtime PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR} TIMEOUT 15 LABELS "language;syntax;regression")
+  add_test(NAME let_duplicate_runtime
+           COMMAND ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/gated_run.py
+                   --shape "duplicate binding 'a' in the same block" --exit 1 --
+                   $<TARGET_FILE:inimerse> --no-mods ${CMAKE_SOURCE_DIR}/vtest/let_duplicate_v07.im)
+  set_tests_properties(let_duplicate_runtime PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR} TIMEOUT 15 LABELS "language;syntax;regression")
+endif()
