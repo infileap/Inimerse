@@ -70,7 +70,7 @@ static Bytecode *bc_from_data(VM *vm, Value data) {
     Value funcs = vm_dict_get(vm, data.ival - 1, &key);
     if (funcs.type == VAL_ARRAY) {
         int n = vm_array_len(vm, funcs.ival - 1);
-        for (int i = 0; i < n && bc->func_count < 64; i++) {
+        for (int i = 0; i < n && bc->func_count < 1024; i++) {
             Value f = vm_array_get(vm, funcs.ival - 1, i);
             if (f.type != VAL_DICT) continue;
             Bytecode *fb = bc_from_data(vm, f);

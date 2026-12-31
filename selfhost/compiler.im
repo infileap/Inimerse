@@ -1053,7 +1053,7 @@ func compile_stmt(ctx, s) {
         release_temps(ctx)
         return
     }
-    if t == "using" {
+    if t == "using" or t == "class" {
         return
     }
 
