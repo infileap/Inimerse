@@ -19,6 +19,7 @@ language and API, as described in [legacy/README.md](legacy/README.md).
 | [bench/](bench/) | measurement entry points plus the `.im` inputs they drive | HYGIENE.md §4, §6.2 |
 | [assets/](assets/) | `monster8.bmp`, the shared texture used by the entity-stress benchmarks | HYGIENE.md §6.2 |
 | [legacy/](legacy/) | 15 updated legacy test scripts formerly in the repository root (task, debugger, try, server and capability tests) | commit `8248e08e`; see [legacy/README.md](legacy/README.md) |
+| [inim_os/](inim_os/) | Inim OS P0 Scratch-style desktop GUI prototype (`desktop.im`) | see [docs/streams/inim-os-p0.md](../docs/streams/inim-os-p0.md) |
 
 Run a script with the engine binary at the repository root:
 

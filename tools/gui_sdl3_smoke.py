@@ -257,6 +257,32 @@ def main() -> int:
         if not basic_ok:
             failures.append("basic window test failed: " + "; ".join(errors))
 
+        # 4) Inim OS P0 desktop prototype: pure .im Scratch-style shell on the
+        #    same GUI full path (icons, windows, taskbar, click routing, drag).
+        env = base_env(lib_dir)
+        env["SDL_VIDEODRIVER"] = "dummy"
+        env["INIMERSE_OS_P0_SECONDS"] = "1"
+        rc, out = run_case(
+            inimerse,
+            REPO / "examples/inim_os/desktop.im",
+            env,
+            args.timeout,
+            "inim_os_p0 (dummy)",
+            args.verbose,
+        )
+        if (
+            rc != 0
+            or "INIM_OS_P0_READY" not in out
+            or "INIM_OS_P0_FEATURES" not in out
+            or "INIM_OS_P0_EXIT" not in out
+        ):
+            failures.append(
+                "inim_os_p0 desktop prototype failed (exit %s, missing "
+                "READY/FEATURES/EXIT markers)" % rc
+            )
+        else:
+            print("PASS inim_os_p0 (dummy)")
+
         if failures:
             print("\nSmoke test FAILED:")
             for f in failures:

@@ -1,0 +1,241 @@
+# Inim OS P0 - Scratch-style desktop prototype
+# Runs on the existing Inimerse GUI builtins (Windows Win32 or Linux SDL3).
+# It is intentionally a pure .im program: no native window manager yet.
+# Click the desktop icons or Start menu to open apps; drag a title bar.
+# Close the window (or set INIMERSE_GUI_AUTOCLOSE_MS) to exit.
+
+window(800, 520, "Inim OS P0 - Scratch-style Desktop")
+
+open_app = 0
+wx = 230
+wy = 76
+ww = 530
+wh = 356
+dragging = 0
+drag_dx = 0
+drag_dy = 0
+menu_open = 0
+stop_after = 0
+stop_env = env("INIMERSE_OS_P0_SECONDS")
+if stop_env != "" {
+    stop_after = int(stop_env)
+}
+
+say "INIM_OS_P0_READY"
+say "INIM_OS_P0_INTERACTION: click Files / Notes / About or Start; drag title bar"
+say "INIM_OS_P0_FEATURES: desktop icons, taskbar, windows, close button, start menu"
+
+forever {
+    # ---- input: one click event per frame (consume it) ----
+    if clicked() != 0 {
+        cx = click_x()
+        cy = click_y()
+
+        # Start menu is drawn last, so test it first.
+        if menu_open != 0 {
+            if cx >= 8 {
+                if cx <= 198 {
+                    if cy >= 348 {
+                        if cy <= 462 {
+                            if cy >= 358 {
+                                if cy <= 392 {
+                                    open_app = 1
+                                    menu_open = 0
+                                } elif cy >= 396 {
+                                    if cy <= 430 {
+                                        open_app = 2
+                                        menu_open = 0
+                                    } elif cy >= 434 {
+                                        if cy <= 460 {
+                                            open_app = 3
+                                            menu_open = 0
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        # Window close button / title bar drag.
+        if open_app > 0 {
+            if cx >= wx + ww - 32 {
+                if cx <= wx + ww - 8 {
+                    if cy >= wy + 7 {
+                        if cy <= wy + 29 {
+                            open_app = 0
+                            dragging = 0
+                        }
+                    }
+                }
+            }
+            if cx >= wx {
+                if cx <= wx + ww {
+                    if cy >= wy {
+                        if cy <= wy + 32 {
+                            dragging = 1
+                            drag_dx = cx - wx
+                            drag_dy = cy - wy
+                        }
+                    }
+                }
+            }
+        } else {
+            # Desktop icons (left column).
+            if cx >= 30 {
+                if cx <= 98 {
+                    if cy >= 94 {
+                        if cy <= 158 {
+                            open_app = 1
+                        } elif cy >= 196 {
+                            if cy <= 260 {
+                                open_app = 2
+                            } elif cy >= 298 {
+                                if cy <= 362 {
+                                    open_app = 3
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        # Taskbar Start button.
+        if cx >= 8 {
+            if cx <= 98 {
+                if cy >= 476 {
+                    if cy <= 512 {
+                        if menu_open == 0 {
+                            menu_open = 1
+                        } else {
+                            menu_open = 0
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    # Drag the open window while the mouse button is held.
+    if dragging != 0 {
+        if mouse_down() != 0 {
+            wx = mouse_x() - drag_dx
+            wy = mouse_y() - drag_dy
+            if wx < 170 { wx = 170 }
+            if wx > 555 { wx = 555 }
+            if wy < 40 { wy = 40 }
+            if wy > 410 { wy = 410 }
+        } else {
+            dragging = 0
+        }
+    }
+
+    # ---- draw: rebuild the frame ----
+    gui_clear_shapes()
+    gui_clear_text()
+
+    # Desktop wallaper as horizontal bands (pure vector, no assets).
+    band = 0
+    while band < 10 {
+        col = 0x0B1220 + band * 0x010813
+        gui_rect(0, band * 52, 800, 52, col)
+        band = band + 1
+    }
+    gui_text(300, 190, "Inim OS", 42, 0x93C5FD)
+    gui_text(282, 242, "P0 / Scratch-style shell", 18, 0x64748B)
+
+    # Top panel.
+    gui_rect(0, 0, 800, 34, 0x111827)
+    gui_text(12, 7, "Inim OS P0", 18, 0xE5E7EB)
+    if open_app == 1 { gui_text(200, 7, "Files", 18, 0x93C5FD) }
+    if open_app == 2 { gui_text(200, 7, "Notes", 18, 0x93C5FD) }
+    if open_app == 3 { gui_text(200, 7, "About", 18, 0x93C5FD) }
+
+    # Desktop icons.
+    gui_rect(30, 94, 66, 64, 0x2563EB)
+    gui_rect(38, 102, 50, 48, 0xDBEAFE)
+    gui_text(42, 116, "F", 30, 0x1D4ED8)
+    gui_text(34, 162, "Files", 18, 0xE2E8F0)
+
+    gui_rect(30, 196, 66, 64, 0x059669)
+    gui_rect(38, 204, 50, 48, 0xD1FAE5)
+    gui_text(42, 218, "N", 30, 0x047857)
+    gui_text(32, 264, "Notes", 18, 0xE2E8F0)
+
+    gui_rect(30, 298, 66, 64, 0xD97706)
+    gui_rect(38, 306, 50, 48, 0xFEF3C7)
+    gui_text(42, 320, "?", 30, 0xB45309)
+    gui_text(31, 366, "About", 18, 0xE2E8F0)
+
+    # Open window.
+    if open_app > 0 {
+        gui_rect(wx + 5, wy + 5, ww, wh, 0x020617)
+        gui_rect(wx, wy, ww, wh - 32, 0xF8FAFC)
+        gui_rect(wx, wy, ww, 32, 0x2563EB)
+        if open_app == 1 { gui_text(wx + 10, wy + 7, "Files", 18, 0xFFFFFF) }
+        if open_app == 2 { gui_text(wx + 10, wy + 7, "Notes", 18, 0xFFFFFF) }
+        if open_app == 3 { gui_text(wx + 10, wy + 7, "About Inim OS", 18, 0xFFFFFF) }
+        gui_rect(wx + ww - 30, wy + 7, 22, 20, 0xDC2626)
+        gui_text(wx + ww - 24, wy + 7, "x", 18, 0xFFFFFF)
+
+        if open_app == 1 {
+            gui_text(wx + 16, wy + 48, "Inimerse workspace", 20, 0x0F172A)
+            gui_text(wx + 16, wy + 82, "examples/inim_os/desktop.im", 18, 0x334155)
+            gui_text(wx + 16, wy + 108, "docs/  -  streams and design notes", 18, 0x334155)
+            gui_text(wx + 16, wy + 134, "selfhost/  -  self-hosted compiler", 18, 0x334155)
+            gui_text(wx + 16, wy + 160, "website/  -  tutorial and docs", 18, 0x334155)
+            gui_text(wx + 16, wy + 206, "P0: read-only visual file view", 18, 0x64748B)
+        } elif open_app == 2 {
+            gui_text(wx + 16, wy + 48, "Scratch-style desktop prototype", 20, 0x0F172A)
+            gui_text(wx + 16, wy + 82, "This window is a pure .im program", 18, 0x334155)
+            gui_text(wx + 16, wy + 108, "on top of the Scratch-like GUI builtins.", 18, 0x334155)
+            gui_text(wx + 16, wy + 140, "Next milestones:", 18, 0x0F172A)
+            gui_text(wx + 16, wy + 166, "1. taskbar + click routing", 18, 0x334155)
+            gui_text(wx + 16, wy + 192, "2. draggable windows", 18, 0x334155)
+            gui_text(wx + 16, wy + 218, "3. launcher / VFS bridge", 18, 0x334155)
+        } else {
+            gui_text(wx + 16, wy + 48, "Inim OS P0", 24, 0x0F172A)
+            gui_text(wx + 16, wy + 88, "A Scratch-style desktop shell in .im", 18, 0x334155)
+            gui_text(wx + 16, wy + 120, "GUI backend: Windows Win32 / Linux SDL3", 18, 0x334155)
+            gui_text(wx + 16, wy + 152, "No native window manager yet.", 18, 0x334155)
+            gui_text(wx + 16, wy + 184, "Every pixel here is vector GUI state.", 18, 0x334155)
+            gui_text(wx + 16, wy + 222, "Drag the title bar; click x to close.", 18, 0x64748B)
+        }
+    }
+
+    # Taskbar.
+    gui_rect(0, 470, 800, 50, 0x0F172A)
+    gui_rect(8, 476, 90, 36, 0x1D4ED8)
+    gui_text(30, 483, "Start", 18, 0xFFFFFF)
+    if open_app == 1 { gui_rect(110, 476, 90, 36, 0x334155) }
+    if open_app == 2 { gui_rect(204, 476, 90, 36, 0x334155) }
+    if open_app == 3 { gui_rect(298, 476, 90, 36, 0x334155) }
+    gui_text(126, 483, "Files", 18, 0xE2E8F0)
+    gui_text(220, 483, "Notes", 18, 0xE2E8F0)
+    gui_text(314, 483, "About", 18, 0xE2E8F0)
+    gui_text(680, 483, "uptime " + int(timer()) + "s", 18, 0x94A3B8)
+
+    # Start menu (drawn over the desktop).
+    if menu_open != 0 {
+        gui_rect(8, 342, 190, 124, 0x1E293B)
+        gui_frame(8, 342, 190, 124, 0x60A5FA)
+        gui_text(20, 348, "Applications", 18, 0x93C5FD)
+        gui_text(24, 368, "Files", 18, 0xE2E8F0)
+        gui_text(24, 406, "Notes", 18, 0xE2E8F0)
+        gui_text(24, 444, "About", 18, 0xE2E8F0)
+    }
+
+    if stop_after > 0 {
+        if timer() >= stop_after {
+            break
+        }
+    }
+
+    # 60 FPS-ish; wait pumps GUI events.
+    wait 0.016
+}
+
+say "INIM_OS_P0_EXIT"

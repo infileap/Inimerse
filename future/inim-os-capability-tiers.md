@@ -1,7 +1,7 @@
 # Inim OS 虚拟化与能力分层（设计草案）
 
 > 状态：设计草案，未实现（design only，E1）。2026-12-29 按用户裁定写入。
-> 本文规范“四层能力分级（V0–V3）”与“受限层向上一级借力”的规则；不表示当前引擎、Inim OS 或 Infiverse 已实现这些能力。实现状态以 [`docs/STATUS.md`](../docs/STATUS.md) 为准。
+> 本文规范“四层能力分级（V0–V3）”与“受限层向上一级借力”的规则；不表示当前引擎、Inim OS 或 Infiverse 已实现这些能力。实现状态以 [`docs/STATUS.md`](../docs/STATUS.md) 为准。可运行的 P0 GUI 原型见 [`docs/streams/inim-os-p0.md`](../docs/streams/inim-os-p0.md)（只是 Scratch 风格 GUI 层演示，不是 V0–V3 能力实现）。
 > 背景与完整概念见 [概念白皮书](infiverse-inim-os-summary.md) §1、§3.1、§27.5、§41.1、§41.3。
 
 ## 1. 三个正交的轴
