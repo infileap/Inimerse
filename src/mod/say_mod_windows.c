@@ -73,7 +73,7 @@ void say_mod_register(VM *vm) {
     say_stream_register(vm);
     vm_register_builtin(vm, "say.console", say_console); vm_register_builtin(vm, "say_console", say_console);
     vm_register_builtin(vm, "say_target", say_target);
-    /* Windows gui_say is registered by gui_mod_register (builtin_gui_say); POSIX still registers it in say_mod_posix.c (say_console). This platform split is intentional. */
+    /* Windows gui_say has gui_mod_register as its sole registration (builtin_gui_say), so main.c module order no longer matters; POSIX still registers it in say_mod_posix.c (say_console). This platform split is intentional. */
     vm_register_builtin(vm, "say.log", say_log); vm_register_builtin(vm, "say_log", say_log);
     vm_register_builtin(vm, "say.chat", say_chat); vm_register_builtin(vm, "say_chat", say_chat);
     vm_register_builtin(vm, "say.ui", say_ui); vm_register_builtin(vm, "say_ui", say_ui);

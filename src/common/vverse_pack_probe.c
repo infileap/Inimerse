@@ -20,7 +20,7 @@
  * detection in both directions of the digest table, and path-escape refusal
  * for a hand-built hostile package.
  *
- * Pure unit probe: it only touches a temporary directory next to CWD.
+ * Pure unit probe: it only touches a temporary directory under the system temp root.
  *
  * Run with no arguments it is the self-test.  Run with `--pack <dir> <out>
  * [seed-hex]`, `--unpack <pkg> <dir>`, `--validate <dir>` or `--sha256 <file>`
@@ -550,12 +550,30 @@ static int cli(int argc, char **argv) {
 
 int main(int argc, char **argv) {
     if (argc > 1) return cli(argc, argv);
-    snprintf(TMP, sizeof TMP, "vverse_probe_tmp_%ld", PROBE_PID);
-    snprintf(OUT, sizeof OUT, "vverse_probe_out_%ld", PROBE_PID);
+    /* Keep scratch trees out of the repository root: this probe runs in
+       parallel with build_orphans_regression, which walks top-level entries.
+       Putting vverse_probe_* here used to race that hygiene scan (and a killed
+       probe left the directories behind).  Prefer TMPDIR/TEMP/TMP, and fall
+       back to /tmp on POSIX. */
+    char base[200];
+    base[0] = '\0';
+    if (im_platform_getenv("TMPDIR", base, sizeof base) != 0 &&
+        im_platform_getenv("TEMP", base, sizeof base) != 0 &&
+        im_platform_getenv("TMP", base, sizeof base) != 0) {
+#ifdef _WIN32
+        strcpy(base, ".");
+#else
+        strcpy(base, "/tmp");
+#endif
+    }
+    snprintf(TMP, sizeof TMP, "%s/vverse_probe_tmp_%ld", base, PROBE_PID);
+    snprintf(OUT, sizeof OUT, "%s/vverse_probe_out_%ld", base, PROBE_PID);
     rm_rf(TMP);
     rm_rf(OUT);
     if (im_platform_mkdirs(OUT)) {
         printf("vverse_pack_probe: FAILED to create the output directory\n");
+        rm_rf(TMP);
+        rm_rf(OUT);
         return 1;
     }
 
@@ -566,6 +584,8 @@ int main(int argc, char **argv) {
 
     if (build_tree() != 0) {
         printf("vverse_pack_probe: FAILED to build the fixture tree\n");
+        rm_rf(TMP);
+        rm_rf(OUT);
         return 1;
     }
 
