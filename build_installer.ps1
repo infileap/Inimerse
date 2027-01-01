@@ -22,4 +22,4 @@ finally { Pop-Location }
 
 & $iscc (Join-Path $root 'installer.iss')
 if ($LASTEXITCODE -ne 0) { throw 'Installer build failed.' }
-Write-Host 'Installer ready: D:\Infiverse_release\InfiverseSetup-0.6.0.exe'
+Write-Host 'Installer ready: D:\Infiverse_release\InfiverseSetup-0.7.0.exe'

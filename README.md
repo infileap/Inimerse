@@ -4,7 +4,7 @@ Inimerse is the scripting engine and Infiverse is its Tauri desktop client.
 
 > **状态、路线图与版本裁定**：[docs/STATUS.md](docs/STATUS.md) —— 唯一权威。
 > **语言、API 与平台事实**：[docs/API.md](docs/API.md) —— 唯一权威。
-> 当前发布基线：**0.6.0**（git tag `v0.6.0`）。发布说明见 [docs/RELEASE_0.6.0.md](docs/RELEASE_0.6.0.md)；历史发布说明见 [docs/STATUS.md](docs/STATUS.md) §3.2。
+> 当前发布基线：**0.7.0**（git tag `v0.7.0`）。发布说明见 [docs/RELEASE_0.7.0.md](docs/RELEASE_0.7.0.md)；历史发布说明见 [docs/STATUS.md](docs/STATUS.md) §3.2。
 
 ## Layout
 

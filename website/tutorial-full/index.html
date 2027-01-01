@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="description" content="Inimerse 语言与引擎全量中文教程（引擎自报 0.6.0；Linux/POSIX 实测），覆盖词法、类型、语句、表达式、闭包、错误处理、模块、并发、GUI、内建函数、危险语法与示例。">
-<title>Inimerse 语言与引擎全量教程 · 0.6.0 实测版</title>
+<meta name="description" content="Inimerse 语言与引擎全量中文教程（引擎自报 0.7.0；Linux/POSIX 实测），覆盖词法、类型、语句、表达式、闭包、错误处理、模块、并发、GUI、内建函数、危险语法与示例。">
+<title>Inimerse 语言与引擎全量教程 · 0.7.0 实测版</title>
 <style>
 :root{
   --bg:#f4f6fa; --panel:#ffffff; --ink:#1e293b; --muted:#64748b; --line:#e2e8f0;
@@ -225,7 +225,7 @@ body.nav-open{overflow:hidden}
 <a class="skip" href="#main">跳到正文</a>
 <header class="topbar">
   <button class="menu-btn" id="menuBtn" type="button" aria-label="打开目录" aria-controls="sidebar" aria-expanded="false">☰</button>
-  <a class="brand" href="#top"><span class="brand-mark">Ini</span><span class="brand-text">Inimerse 教程</span><span class="ver">v0.6.0</span></a>
+  <a class="brand" href="#top"><span class="brand-mark">Ini</span><span class="brand-text">Inimerse 教程</span><span class="ver">v0.7.0</span></a>
   <nav class="topnav" aria-label="快捷跳转">
     <a href="#ch1">入门</a><a href="#ch2">语法</a><a href="#ch3">类型</a><a href="#ch4">语句</a><a href="#ch6">函数</a><a href="#ch7">错误</a><a href="#ch8">模块</a><a href="#ch9">并发</a><a href="#ch10">GUI</a><a href="#ch11">内建</a><a href="#ch12">危险语法</a><a href="#ch13">示例</a><a href="#ch14">速查</a>
   </nav>
@@ -255,28 +255,28 @@ body.nav-open{overflow:hidden}
 <div class="page">
 
 <section class="hero" id="top">
-  <div class="kicker">Inimerse 0.6.0 · 语言与引擎参考</div>
+  <div class="kicker">Inimerse 0.7.0 · 语言与引擎参考</div>
   <h1>Inimerse 全量中文教程<br><em>语法、运行时与实测清单</em></h1>
   <p class="sub">从词法、类型、语句、表达式、闭包、错误处理，到模块、并发、GUI、内建函数、已移除语法与危险写法——按当前文档与实现整理，并用 Linux 构建逐条实跑。它既是教程，也是一份可以逐项打勾的语言审查底稿。</p>
   <div class="meta">
     <span class="m-strong">依据 docs/SYNTAX.md · API.md · TYPESET_V06.md · THREADS_V06.md · ERROR_CODES_V06.md · WASM.md</span>
-    <span>验证环境：Linux x86_64/POSIX · <code style="background:rgba(255,255,255,.16);border-color:rgba(255,255,255,.25);color:#ecfeff">./build/inimerse --no-mods</code> · 引擎自报版本 <code>inimerse 0.6.0</code></span>
+    <span>验证环境：Linux x86_64/POSIX · <code style="background:rgba(255,255,255,.16);border-color:rgba(255,255,255,.25);color:#ecfeff">./build/inimerse --no-mods</code> · 引擎自报版本 <code>inimerse 0.7.0</code></span>
     <span>离线自包含：CSS 与 JS 全部内联</span>
   </div>
 </section>
 
 <section class="frontmatter" id="about">
   <h2 id="about-title">阅读说明</h2>
-  <p class="lead">本页面向需要<strong>学习、审查或检验 Inimerse</strong> 的读者。引擎自报版本为 0.6.0，本页实测基于当前 0.6.0 构建（见下）；文档中同时存在“已实现”“部分实现”“设计未实现”和“历史已修复”几类事实，本页把它们分开呈现，避免把设计意图当成现实行为。</p>
+  <p class="lead">本页面向需要<strong>学习、审查或检验 Inimerse</strong> 的读者。引擎自报版本为 0.7.0，本页实测基于当前 0.7.0 构建（见下）；文档中同时存在“已实现”“部分实现”“设计未实现”和“历史已修复”几类事实，本页把它们分开呈现，避免把设计意图当成现实行为。</p>
 
   <div class="callout info">
     <span class="ct">本页的依据</span>
-    <p>文档：<code>docs/SYNTAX.md</code>（语法、优先级、关键字与危险语法）、<code>docs/API.md</code>（语言/内建/平台）、<code>docs/TYPESET_V06.md</code>、<code>docs/THREADS_V06.md</code>、<code>docs/ERROR_CODES_V06.md</code>、<code>docs/WASM.md</code>、<code>docs/STATUS.md</code>（当前实现状态与验证记录）、<code>docs/CLASS_PROTOTYPE.md</code>（class 前端原型）、<code>docs/streams/let-shadowing.md</code> 与 <code>docs/streams/opt-*.md</code>（0.6 的 let 与优化实现记录）、<code>README.md</code>。实现：引擎自报 0.6.0 的 Linux/POSIX 构建、源码中实际注册的内建函数（去重后 474 个名字）、CLI 子命令与 <code>inimerse errors</code> 的现场输出。示例片段的输出尽量以实跑为准。</p>
+    <p>文档：<code>docs/SYNTAX.md</code>（语法、优先级、关键字与危险语法）、<code>docs/API.md</code>（语言/内建/平台）、<code>docs/TYPESET_V06.md</code>、<code>docs/THREADS_V06.md</code>、<code>docs/ERROR_CODES_V06.md</code>、<code>docs/WASM.md</code>、<code>docs/STATUS.md</code>（当前实现状态与验证记录）、<code>docs/CLASS_PROTOTYPE.md</code>（class 前端原型）、<code>docs/streams/let-shadowing.md</code> 与 <code>docs/streams/opt-*.md</code>（0.6 的 let 与优化实现记录）、<code>README.md</code>。实现：引擎自报 0.7.0 的 Linux/POSIX 构建、源码中实际注册的内建函数（去重后 483 个名字）、CLI 子命令与 <code>inimerse errors</code> 的现场输出。示例片段的输出尽量以实跑为准。</p>
   </div>
 
   <div class="callout info">
     <span class="ct">版本与实测环境</span>
-    <p>页面标题里的 “0.6.0” 是引擎自报版本：<code>./build/inimerse --version</code> 输出 <code>inimerse 0.6.0</code>（rc=0）。本页所有“实测/运行结果/退出码”均来自 Linux x86_64/POSIX 上的当前 0.6.0 构建，使用 <code>--no-mods</code> 运行。0.6 系列仍在迭代：旧文档、旧快照与当前构建不符时，以本页实测与“当前实现”标注为准；0.5.2 时代已修复的问题在 §12.4 单独说明，0.6 新增特性在 §1.9、§4.8、§4.10 与第 12 章标注。</p>
+    <p>页面标题里的 “0.7.0” 是引擎自报版本：<code>./build/inimerse --version</code> 输出 <code>inimerse 0.7.0</code>（rc=0）。本页所有“实测/运行结果/退出码”均来自 Linux x86_64/POSIX 上的当前 0.7.0 构建，使用 <code>--no-mods</code> 运行。0.7 系列仍在迭代：旧文档、旧快照与当前构建不符时，以本页实测与“当前实现”标注为准；0.5.2 时代已修复的问题在 §12.4 单独说明，0.6 新增特性在 §1.9、§4.8、§4.10 与第 12 章标注，0.7 新增与修正见 §1.10 与 docs/RELEASE_0.7.0.md。</p>
   </div>
 
   <div class="callout ok">
@@ -286,7 +286,7 @@ body.nav-open{overflow:hidden}
 
   <div class="legend-grid">
     <div class="legend-item"><span class="badge b-ok">实测</span><span>本页“运行结果”默认就是 <code>--no-mods</code> 下的 stdout（错误信息在 stderr）；未特别说明时均为 Linux 结果。</span></div>
-    <div class="legend-item"><span class="badge b-win">仅 Windows</span><span>包括 io_mod、gui_mod 的大部分内建、<code>file_exists</code>、<code>timer_ms</code>、<code>rand</code>、<code>key</code>、<code>window</code>、<code>build</code> 打包等。</span></div>
+    <div class="legend-item"><span class="badge b-win">仅 Windows</span><span>包括 io_mod、gui_mod 的大部分内建、<code>file_exists</code>、<code>timer_ms</code>、<code>rand</code>、<code>key</code>、<code>window</code>、<code>build</code> 打包等；Linux 可选 SDL3 构建会注册 72 个 GUI 内建。</span></div>
     <div class="legend-item"><span class="badge b-doc">文档</span><span>以 <code>docs/</code> 为准的行为说明或当前平台无法验证的特性（GUI 指令、WASM 后端、打包等）。</span></div>
     <div class="legend-item"><span class="badge b-part">部分实现</span><span>例如集合生成式仅支持筛选形式、<code>case try</code> 的集合守卫有边界。</span></div>
     <div class="legend-item"><span class="badge b-hist">历史</span><span>仅作背景：例如 <code>be</code> 语句已被移除，旧版 <code>?.a</code>、<code>case … as</code> 曾有缺陷。</span></div>
@@ -325,7 +325,7 @@ body.nav-open{overflow:hidden}
 
 <section class="sec" id="s1-1">
 <h3>1.1 引擎定位与版本</h3>
-<p>Inimerse 是一个自带解释器、字节码格式、模块系统与工具链的脚本语言与引擎。脚本扩展名是 <code>.im</code>；引擎可执行文件是 <code>build/inimerse</code>（Windows 下为 <code>inimerse.exe</code>）。引擎自报版本为 <strong>0.6.0</strong>（本页实测基于当前 0.6.0 构建，见阅读说明），Python 风格的高层语法与命令式运行时是它的外表，集合（set）与区间（interval）是它最有辨识度的内建数据模型。</p>
+<p>Inimerse 是一个自带解释器、字节码格式、模块系统与工具链的脚本语言与引擎。脚本扩展名是 <code>.im</code>；引擎可执行文件是 <code>build/inimerse</code>（Windows 下为 <code>inimerse.exe</code>）。引擎自报版本为 <strong>0.7.0</strong>（本页实测基于当前 0.7.0 构建，见阅读说明），Python 风格的高层语法与命令式运行时是它的外表，集合（set）与区间（interval）是它最有辨识度的内建数据模型。</p>
 <div class="callout info"><span class="ct">权威材料</span>
 <p>语法以 <code>docs/SYNTAX.md</code> 为准，语言与平台以 <code>docs/API.md</code> 为准，类型系统设计见 <code>docs/TYPESET_V06.md</code>，错误码见 <code>docs/ERROR_CODES_V06.md</code>，并发见 <code>docs/THREADS_V06.md</code>，WASM 后端见 <code>docs/WASM.md</code>。本页的故事线是「文档说明 + 当前 Linux 构建实测」；文档与实测不一致处会单独标注。</p></div>
 <p>仓库里同时存在“已实现”“部分实现”“仅设计”几类特性。阅读任何二手材料时都要先问一句：这是文档里的意图，还是当前构建的行为？本页已经把这个问题当作组织内容的主线。</p>
@@ -341,9 +341,9 @@ ctest --test-dir build --output-on-failure -j4
 <p>Windows 使用仓库自带的 PowerShell 脚本（参见 <code>README.md</code>）：</p>
 <div class="code" data-lang="powershell"><pre><code>powershell -ExecutionPolicy Bypass -File .\build.ps1</code></pre></div>
 <p>构建完成后请始终使用 <code>build/inimerse</code> 这个明确路径，而不是可能过期的旧副本。<code>./build/inimerse --version</code> 的输出为：</p>
-<div class="code output" data-lang="输出"><pre><code>inimerse 0.6.0</code></pre></div>
+<div class="code output" data-lang="输出"><pre><code>inimerse 0.7.0</code></pre></div>
 <div class="callout warn"><span class="ct">构建选项</span>
-<p>常见 CMake 开关包括 <code>-DINIMERSE_BUILD_ENGINE=ON</code> 与 <code>-DCMAKE_BUILD_TYPE=Release</code>。Windows 构建会额外编译 <code>io_mod</code>、<code>gui_mod</code> 等平台模组；Linux/POSIX 构建不编译这些模组，因此对应内建函数在 POSIX 上不存在，详见 <a href="#s1-7">§1.7</a>。</p></div>
+<p>常见 CMake 开关包括 <code>-DINIMERSE_BUILD_ENGINE=ON</code> 与 <code>-DCMAKE_BUILD_TYPE=Release</code>。Windows 构建会额外编译 <code>io_mod</code>、<code>gui_mod</code> 等平台模组；Linux/POSIX 默认构建不编译这些模组，但 0.7.0 起可用 <code>-DINIMERSE_GUI_SDL3=ON</code> 启用 SDL3 GUI 后端（见 §1.10、§10.5 与 docs/streams/gui-sdl3.md）。</p></div>
 </section>
 
 <section class="sec" id="s1-3">
@@ -361,11 +361,11 @@ ctest --test-dir build --output-on-failure -j4
 <div class="table-wrap"><table>
 <thead><tr><th>选项</th><th>作用</th><th>备注</th></tr></thead>
 <tbody>
-<tr><td><code>--version</code> / <code>-V</code></td><td>打印 <code>inimerse 0.6.0</code> 并退出</td><td>实测</td></tr>
+<tr><td><code>--version</code> / <code>-V</code></td><td>打印 <code>inimerse 0.7.0</code> 并退出</td><td>实测</td></tr>
 <tr><td><code>--help</code> / <code>-h</code></td><td>打印命令行用法并退出（0）</td><td>实测；0.6 新增，仅作首个参数时识别</td></tr>
 <tr><td><code>--no-mods</code></td><td>不装载模组</td><td>得到干净输出的关键，见 §1.6</td></tr>
 <tr><td><code>--lint</code></td><td>静态检查模式</td><td>退出码 0=无发现、1=有发现、2=无法读取；它不是“能否解析”的判定</td></tr>
-<tr><td><code>--err-json</code></td><td>以 JSON 形式输出错误</td><td>当前 0.6.0 构建可在脚本前正常使用（不再被当成脚本路径）；JSON 写到 stderr，见 §7.7 与 §12.5 E32</td></tr>
+<tr><td><code>--err-json</code></td><td>以 JSON 形式输出错误</td><td>当前 0.7.0 构建可在脚本前正常使用（不再被当成脚本路径）；JSON 写到 stderr，见 §7.7 与 §12.5 E32</td></tr>
 <tr><td><code>--safe</code></td><td>安全模式开关</td><td>具体限制以 <code>docs/API.md</code> 为准</td></tr>
 <tr><td><code>--time-limit N</code></td><td>运行时限（秒）</td><td>超时触发 <code>timeout</code> 类错误</td></tr>
 <tr><td><code>--limit-mem MB</code> / <code>--limit-vram MB</code> / <code>--limit-time SEC</code></td><td>资源上限</td><td>内存 / 显存 / 时间</td></tr>
@@ -374,7 +374,7 @@ ctest --test-dir build --output-on-failure -j4
 <tr><td><code>--run-desugar</code></td><td>全局脱糖开关</td><td>放在脚本/子命令前打开脱糖；见 <a href="#s1-9">§1.9</a></td></tr>
 <tr><td><code>-O0</code> / <code>-O1</code> / <code>-O2</code>、<code>--opt=0|1|2</code></td><td>VM 字节码优化等级</td><td>默认 <code>-O0</code>；可放在 <code>run</code>/<code>compile</code>/<code>buildc</code> 等之前或之后；见 <a href="#s1-9">§1.9</a></td></tr>
 <tr><td><code>--show-markers</code>、<code>--lang en|zh</code></td><td>显示源码注释中的语言标记</td><td>纯诊断，不执行宏；<code>--lang</code> 只影响标记标签的语言；见 <a href="#s1-9">§1.9</a></td></tr>
-<tr><td><code>--gui</code> / <code>--headless</code></td><td>强制 GUI / 无窗口模式</td><td>GUI 仅 Windows 构建有实现</td></tr>
+<tr><td><code>--gui</code> / <code>--headless</code></td><td>强制 GUI / 无窗口模式</td><td>默认 Windows 构建有完整 GUI；Linux 可选 SDL3 构建实现 72 个 GUI 内建</td></tr>
 <tr><td><code>--port N</code> / <code>--http-port N</code></td><td>服务端口</td><td>默认 11440 / 11470</td></tr>
 <tr><td><code>--params FILE</code></td><td>加载参数文件</td><td>格式见 §8.7</td></tr>
 <tr><td><code>--jit[=off|template|optimized]</code></td><td>JIT 选择</td><td>当前无加速；非法值退出码 2</td></tr>
@@ -466,7 +466,7 @@ say "你好，世界！"</code></pre></div>
 
 <section class="sec" id="s1-9">
 <h3>1.9 0.6 新增的编译与诊断开关</h3>
-<p>0.6 增加了显式脱糖、VM 字节码优化和语言标记显示。三者都<strong>默认关闭</strong>，不改变已有程序的行为；启用的方式都是在命令行上显式给出选项。它们不是新的运行模式，也不是把设计稿接入语言。以下命令与输出均在本页的 Linux 0.6.0 构建上实测（除特别注明“文档/测试”者）。</p>
+<p>0.6 增加了显式脱糖、VM 字节码优化和语言标记显示。三者都<strong>默认关闭</strong>，不改变已有程序的行为；启用的方式都是在命令行上显式给出选项。它们不是新的运行模式，也不是把设计稿接入语言。以下命令与输出均在本页的 Linux 0.7.0 构建上实测（除特别注明“文档/测试”者）。</p>
 
 <h4>1.9.1 显式脱糖：<code>--desugar</code> 与 <code>--run-desugar</code></h4>
 <p>脱糖器对源码做 6 类文本改写，可归成三组：</p>
@@ -489,7 +489,7 @@ say "你好，世界！"</code></pre></div>
 <thead><tr><th>级别</th><th>当前实现（依据 <code>src/compiler/optimize.c</code> 与 <code>tools/compile_opt.test.py</code>）</th></tr></thead>
 <tbody>
 <tr><td><code>-O0</code></td><td>不优化（默认）。</td></tr>
-<tr><td><code>-O1</code></td><td>折叠相邻字面量上的整数算术/比较与一元负/非（布尔按 intlike 参与）、有限浮点算术/比较/除法与一元负、布尔比较、字符串 <code>==</code>/<code>!=</code> 与关系比较、字符串拼接、可直接定址的字符串字面量索引（负索引与越界保留）、非 nil 字面量的 <code>is_nil</code> 判定，以及字面量 <code>and</code>/<code>or</code>。整数除法/取模按可判定的紧邻字面量折叠：精确整除得 int、非整除得浮点商，取模按 int 语义（<code>b=-1</code> 得 0）；零除数、溢出、非有限或零结果保留原指令。相邻的全整数字面量 <code>OP_CONCAT</code> 链（3–69 项，按 int64 加法）与全有限浮点链（每步非零）也可折叠。另折叠常量条件跳转并删除不可达分支。</td></tr>
+<tr><td><code>-O1</code></td><td>折叠相邻字面量上的整数算术/比较与一元负/非（布尔按 intlike 参与）、有限浮点算术/比较/除法与一元负、布尔比较、字符串 <code>==</code>/<code>!=</code> 与关系比较、字符串拼接、可直接定址的字符串字面量索引（可判定的负字面量索引折叠，越界保留）、非 nil 字面量的 <code>is_nil</code> 判定，以及字面量 <code>and</code>/<code>or</code>。整数除法/取模按可判定的紧邻字面量折叠：精确整除得 int、非整除得浮点商，取模按 int 语义（<code>b=-1</code> 得 0）；零除数、溢出、非有限或零结果保留原指令。相邻的全整数字面量 <code>OP_CONCAT</code> 链（3–69 项，按 int64 加法）与全有限浮点链（每步非零）也可折叠。另折叠常量条件跳转并删除不可达分支。</td></tr>
 <tr><td><code>-O2</code></td><td>包含 <code>-O1</code>，再加跳转串接（jump threading）与删除无条件跳转之后的不可达落空代码。</td></tr>
 </tbody></table></div>
 <p>示例（输出与未优化时一致）：</p>
@@ -515,6 +515,19 @@ say 1</code></pre></div>
 <div class="callout ok"><span class="ct">本节核对点</span>
 <p>□ 知道脱糖默认关闭及三类改写　□ 能说出 <code>--desugar</code> 独立形式与子命令形式的差别　□ 知道 <code>-O2</code> 只折叠相邻字面量并清理常量控制流　□ 知道 <code>--show-markers</code> 只打印注释标记、不执行宏</p></div>
 </section>
+</section>
+
+<section class="sec" id="s1-10">
+<h3>1.10 0.7 新增与修正</h3>
+<p>0.7.0 在 0.6 之后合入的已实现/已修复变化如下（设计稿仍见 <code>future/</code>）：</p>
+<ul>
+<li><strong>自举语句与修饰符对齐</strong>：<code>forever { ... }</code> 在自举前端降级为 <code>while true</code>；<code>thread</code>/<code>task</code>/<code>main</code> 修饰符按与 C 一致的规则接受任意顺序与重复。</li>
+<li><strong>POSIX/Linux 可选 SDL3 GUI 后端</strong>：默认仍不编译 GUI；<code>-DINIMERSE_GUI_SDL3=ON</code> 时注册 72 个窗口/图元/图像/画布/输入/<code>im2d_*</code> 内建，使用 SDL3 + SDL3_ttf + SDL3_image。不是 Win32 GUI 的全量移植，也不含音频/菜单等（见 <code>docs/streams/gui-sdl3.md</code> 与 §10.5）。</li>
+<li><strong>优化器</strong>：<code>-O1</code> 现在也折叠可判定的负数字面量字符串索引（越界保留）。</li>
+<li><strong>class 前端形状校验</strong>：C 与自举前端都按同一规则拒绝继承/mixin、非法 shape 组合、重复字段/方法等；仍没有运行时对象系统。</li>
+<li><strong>CLI 与 CI</strong>：<code>--help</code> 列出文档化的 run/compile 选项与 <code>bytecode</code> 子命令；Windows CI 修复 UTF-8 输出、frontend span 临时文件与 Git Bash 解析。</li>
+</ul>
+<p>完整变更、验证与诚实边界见 <code>docs/RELEASE_0.7.0.md</code>；自举去 C 化、类型元格式、宏与 class 运行时仍在推进。</p>
 </section>
 
 <section class="chapter" id="ch2" data-num="2" data-title="词法与基础语法">
@@ -946,14 +959,14 @@ false
 nil
 nil</code></pre></div>
 <div class="callout warn"><span class="ct">集合减法在当前构建中不可用</span>
-<p>文档把 <code>-</code> 列为集合差，但本次实测（Linux/POSIX，当前 0.6.0 构建）中 <code>say Z[1~3] - Z[1~1]</code> 得到 <code>nil</code>，不是新的集合。需要差集时请用 <code>case</code>/循环/推导式过滤，或等待实现补齐。<span class="badge b-part">部分实现</span></p></div>
+<p>文档把 <code>-</code> 列为集合差，但本次实测（Linux/POSIX，当前 0.7.0 构建）中 <code>say Z[1~3] - Z[1~1]</code> 得到 <code>nil</code>，不是新的集合。需要差集时请用 <code>case</code>/循环/推导式过滤，或等待实现补齐。<span class="badge b-part">部分实现</span></p></div>
 <p><code>count</code> 只对离散、有界的集合返回具体基数；对 <code>Z</code>、实数区间返回 <code>nil</code>。不要用 <code>size</code> 求集合基数：<code>size</code> 是弃用别名，且对非容器有强转（<code>size(42)</code> 为 42、<code>size(3.7)</code> 为 3、<code>size(-5)</code> 为 nil）。<code>count</code> 无这些兜底：<code>count(42)</code> 为 <code>nil</code>，<code>count("hello")</code> 为 5。</p>
 <p><strong>不要用 for 遍历集合来取元素</strong>：<code>for x in Z[1~3]</code> 会三次得到 <code>nil</code>，而不是 1、2、3。区间用于成员判断、集合运算和类型约束；枚举整数请用 <code>for i in 1..3</code> 或 <code>range(1, 3)</code>。</p>
 </section>
 
 <section class="sec" id="s3-10">
 <h3>3.10 类型标注：name: set [= init]</h3>
-<p>本页实测（引擎自报 0.6.0，当前构建）：类型标注只对“命名绑定”这一种写法真正生效：</p>
+<p>本页实测（引擎自报 0.7.0，当前构建）：类型标注只对“命名绑定”这一种写法真正生效：</p>
 <div class="code" data-lang="Inimerse"><pre><code>type Byte = [0~255]
 b: Byte = 42
 say b
@@ -1649,7 +1662,7 @@ always2</code></pre></div>
 <div class="code" data-lang="Inimerse"><pre><code>say 1 / 0</code></pre></div>
 <div class="code output" data-lang="stderr / rc=1"><pre><code>[exception] uncaught: division_by_zero
   at ip=3 frames=0</code></pre></div>
-<p>输出格式是 <code>[exception] uncaught: &lt;名字或值&gt;</code>，下一行以 <code>at ip=… frames=…</code> 给出字节码位置；经过函数调用时可能追加 <code>-&gt; ip=…</code>（见 §7.7 的实测）。调试时 <code>--err-json</code> 可输出机器可读错误（当前 0.6.0 构建可用，输出到 stderr），见 §7.7。</p>
+<p>输出格式是 <code>[exception] uncaught: &lt;名字或值&gt;</code>，下一行以 <code>at ip=… frames=…</code> 给出字节码位置；经过函数调用时可能追加 <code>-&gt; ip=…</code>（见 §7.7 的实测）。调试时 <code>--err-json</code> 可输出机器可读错误（当前 0.7.0 构建可用，输出到 stderr），见 §7.7。</p>
 <div class="callout info"><span class="ct">这些名字是运行时错误名</span>
 <p>实测见过的未捕获名字包括 <code>division_by_zero</code>、<code>type_mismatch</code>、<code>Result unwrap failed: &lt;message&gt;</code>；未知内建则是 <code>unknown builtin function '&lt;name&gt;'</code>。对非可调用值实测输出是 <code>error: value is not callable</code>。完整的符号名目录见 §7.3。</p></div>
 </section>
@@ -1763,7 +1776,7 @@ try {
 <div class="callout warn"><span class="ct">catch 变量是字符串</span>
 <p><code>e.code</code>、<code>e.message</code>、<code>e.kind</code> 这类字段不存在；实测对字符串取成员得到 <code>nil</code>（本构建里 <code>e.code</code> 为 <code>nil</code>）。需要结构化信息请自己在 <code>throw</code> 时抛 JSON 字符串，或使用 Result。</p></div>
 <div class="callout warn"><span class="ct">--err-json 在本构建的实测行为</span>
-<p>当前 0.6.0 构建中 <code>--err-json</code> 能在脚本前正常使用，不再被当成脚本路径；错误 JSON 写到 <strong>stderr</strong> 并以非 0 退出，成功程序的 stdout 不受影响。实测脚本缺失时输出 <code>{"error":"io","detail":"missing.im","fix":"check that the script path exists"}</code>（rc=1）；解析错误输出 <code>{"error":"parse","line":2,"col":1,"expect":"expression","got":"","fix":"check the syntax around this token"}</code>（rc=1）。它只改变错误呈现，不改变错误本身。参见 <a href="#s1-3">§1.3</a> 的选项表。</p></div>
+<p>当前 0.7.0 构建中 <code>--err-json</code> 能在脚本前正常使用，不再被当成脚本路径；错误 JSON 写到 <strong>stderr</strong> 并以非 0 退出，成功程序的 stdout 不受影响。实测脚本缺失时输出 <code>{"error":"io","detail":"missing.im","fix":"check that the script path exists"}</code>（rc=1）；解析错误输出 <code>{"error":"parse","line":2,"col":1,"expect":"expression","got":"","fix":"check the syntax around this token"}</code>（rc=1）。它只改变错误呈现，不改变错误本身。参见 <a href="#s1-3">§1.3</a> 的选项表。</p></div>
 <div class="callout tip"><span class="ct">异常测试约定</span>
 <p>本章所有“输出（rc=…）”都来自 <code>./build/inimerse --no-mods</code> 的实跑。未捕获异常写到 stderr，stdout 的已打印内容会先/后交错出现；写回归测试时建议把 stdout 与 stderr 分开采集，并检查退出码。</p></div>
 </section>
@@ -1771,7 +1784,7 @@ try {
 
 <section class="chapter" id="ch8" data-num="8" data-title="模块与工程结构">
 <h2><span class="ch-k">第 8 章</span>模块与工程结构<a class="anchor" href="#ch8">#</a></h2>
-<p class="lead">Inimerse 没有<strong>模块声明、导出表或私有作用域</strong>。多文件项目的实际机制是：<code>include</code> 和不带别名的 <code>import</code> 在编译期把另一个文件的定义并入同一个全局环境；<code>import "path" as ns</code> 是唯一的命名空间写法，可正常读取成员与调用函数（§8.3）；<code>using</code> 虽被解析，当前却不参与模组装载。本章主体实测于 Linux/POSIX 当前 0.6.0 构建（模组相关命令注明是否加 <code>--no-mods</code>）；Windows 专属内容会明确标注“文档/源码”。</p>
+<p class="lead">Inimerse 没有<strong>模块声明、导出表或私有作用域</strong>。多文件项目的实际机制是：<code>include</code> 和不带别名的 <code>import</code> 在编译期把另一个文件的定义并入同一个全局环境；<code>import "path" as ns</code> 是唯一的命名空间写法，可正常读取成员与调用函数（§8.3）；<code>using</code> 虽被解析，当前却不参与模组装载。本章主体实测于 Linux/POSIX 当前 0.7.0 构建（模组相关命令注明是否加 <code>--no-mods</code>）；Windows 专属内容会明确标注“文档/源码”。</p>
 
 <section class="sec" id="s8-1">
 <h3>8.1 单全局环境：include / import / using 的现状</h3>
@@ -1962,7 +1975,7 @@ nil</code></pre></div>
 
 <section class="chapter" id="ch9" data-num="9" data-title="并发与运行时">
 <h2><span class="ch-k">第 9 章</span>并发与运行时<a class="anchor" href="#ch9">#</a></h2>
-<p class="lead">Inimerse 的运行时自带协作/线程原语：<code>thread</code> 定义、<code>start</code>/<code>join</code>、<code>atomic_*</code>、<code>lock</code>、<code>send</code>/<code>recv</code>。本章以 Linux/POSIX 当前 0.6.0 构建的实测为骨架，先讲线程与共享状态的<strong>真实行为</strong>，再讲运行时服务（GC、profile、调试、限制）、文件/网络/进程，最后给出平台能力对照。</p>
+<p class="lead">Inimerse 的运行时自带协作/线程原语：<code>thread</code> 定义、<code>start</code>/<code>join</code>、<code>atomic_*</code>、<code>lock</code>、<code>send</code>/<code>recv</code>。本章以 Linux/POSIX 当前 0.7.0 构建的实测为骨架，先讲线程与共享状态的<strong>真实行为</strong>，再讲运行时服务（GC、profile、调试、限制）、文件/网络/进程，最后给出平台能力对照。</p>
 
 <section class="sec" id="s9-1">
 <h3>9.1 运行时与并发能力概览</h3>
@@ -2109,22 +2122,22 @@ removed</code></pre></div>
 <tr><td>字节码/构建</td><td><code>compile</code>/<code>buildc</code> 可用；<code>inimerse build</code> 打包子命令不可用（文档称 POSIX 上会报 capability 不可用）</td><td>完整工具链含 <code>build</code></td></tr>
 </tbody></table></div>
 <div class="callout danger"><span class="ct">本页验证边界</span>
-<p>本页在 Linux/POSIX、当前 0.6.0 构建下实测了错误处理、线程基础、原子槽、锁、消息、文件 IO、进程探测标志；<strong>没有</strong>在 Windows 上实跑，也没有联网测试网络/服务器 API。所有标 b-doc 或“文档”的条目都请以对应仓库文档与 Windows 实机结果为准；不要把本页的 POSIX 输出当作 Windows 行为。</p></div>
+<p>本页在 Linux/POSIX、当前 0.7.0 构建下实测了错误处理、线程基础、原子槽、锁、消息、文件 IO、进程探测标志；<strong>没有</strong>在 Windows 上实跑，也没有联网测试网络/服务器 API。所有标 b-doc 或“文档”的条目都请以对应仓库文档与 Windows 实机结果为准；不要把本页的 POSIX 输出当作 Windows 行为。</p></div>
 </section>
 </section>
 
 <section class="chapter" id="ch10" data-num="10" data-title="GUI、游戏与多媒体">
 <h2><span class="ch-k">第 10 章</span>GUI、游戏与多媒体<a class="anchor" href="#ch10">#</a></h2>
-<p class="lead">Inimerse 把图形界面、游戏精灵、声音与部分多媒体能力放在 <code>gui_mod</code> 里。按仓库文档，这一整块由 Windows 构建注册，POSIX/Linux 构建不编译 <code>gui_mod</code>；因此本章以文档语法和已注册的 <code>gui_*</code> 内建清单为主，<strong>未在 Linux 上验证</strong>。本章同时说明它背后的调用机制和已知的“不校验”风险——这一点比具体某个按钮函数更重要。</p>
+<p class="lead">Inimerse 把图形界面、游戏精灵、声音与部分多媒体能力放在 <code>gui_mod</code> 里。Windows 构建注册完整 <code>gui_mod</code>；Linux/POSIX 默认构建不编译 <code>gui_mod</code>，但 0.7.0 起可用 <code>-DINIMERSE_GUI_SDL3=ON</code> 构建可选的 SDL3 后端（72 个内建）。本章的 GUI 语法与清单仍以文档/源码记录为主，<strong>Windows 效果未在本页实跑</strong>；Linux SDL3 可用的验证方式见 §10.5。本章同时说明它背后的调用机制和已知的“不校验”风险——这一点比具体某个按钮函数更重要。</p>
 
 <section class="sec" id="s10-1">
 <h3>10.1 能力范围与调用机制</h3>
 <div class="table-wrap"><table>
 <thead><tr><th>能力</th><th>实现位置</th><th>平台与验证状态</th></tr></thead>
 <tbody>
-<tr><td>窗口、精灵、绘制、输入、声音、编辑器控件</td><td><code>gui_mod</code>（129 个 <code>gui_*</code> 名字，另有输入/鼠标/窗口等命名）</td><td><span class="badge b-win">仅 Windows</span> 文档说明；Linux 实测见 §10.5</td></tr>
+<tr><td>窗口、精灵、绘制、输入、声音、编辑器控件</td><td><code>gui_mod</code>（Windows）；Linux 可选 SDL3 子集 72 个内建</td><td><span class="badge b-win">Windows</span> 完整 GUI（文档）；Linux SDL3 部分实现（§10.5）</td></tr>
 <tr><td>2D 场景辅助</td><td><code>im2d_*</code> 10 个内建</td><td><span class="badge b-doc">文档</span></td></tr>
-<tr><td>窗口/游戏语句（<code>window</code>、<code>show</code>、<code>sprite</code> 等）</td><td>解析器把语句送进 GUI 语句路径</td><td><span class="badge b-win">仅 Windows</span> 文档；Linux 上部分语句解析失败</td></tr>
+<tr><td>窗口/游戏语句（<code>window</code>、<code>show</code>、<code>sprite</code> 等）</td><td>解析器把语句送进 GUI 语句路径</td><td><span class="badge b-win">仅 Windows</span> 文档；默认 Linux 构建中部分语句解析失败，SDL3 构建提供降级钩子</td></tr>
 </tbody></table></div>
 <p>文档给出的机制是：GUI 关键字开头的语句被解析成“动词 + 逗号分隔的参数”，编译时变成对名为 <code>gui_&lt;动词&gt;</code> 的内建调用（例如 <code>sprite "x"</code> 对应 <code>gui_sprite</code> 一类注册名）。这意味着它<strong>不走普通函数调用的静态检查</strong>：文档 §4.8 明确写着 GUI 语句的参数个数与类型都不检查，参数不足、精灵名写错等常常不会报错而是静默失败；部分“精灵名”参数靠参数个数来猜（例如搬移/尺寸类命令在至少两个参数时把第一个当精灵名），所以少写一个参数会让第一个参数被当成别的含义，甚至被当成变量求值为 <code>nil</code>。</p>
 <div class="callout danger"><span class="ct">最需要记住的 GUI 风险</span>
@@ -2133,11 +2146,11 @@ removed</code></pre></div>
 
 <section class="sec" id="s10-2">
 <h3>10.2 基础语句与语法</h3>
-<p>下列是文档 §4.8 覆盖的 GUI 语句形式。方括号表示可选项；参数是逗号分隔的表达式。本页无法在 Linux 上执行这些语句，所以标为<span class="badge b-doc">文档</span>、<span class="badge b-win">仅 Windows</span>。</p>
+<p>下列是文档 §4.8 覆盖的 GUI 语句形式。方括号表示可选项；参数是逗号分隔的表达式。本页的 GUI 示例未在 Windows 上实跑，因此标为<span class="badge b-doc">文档</span>、<span class="badge b-win">仅 Windows</span>；Linux SDL3 构建支持其中一部分语句所需的钩子。</p>
 <div class="table-wrap"><table>
 <thead><tr><th>语句</th><th>文档形式</th><th>说明</th></tr></thead>
 <tbody>
-<tr><td>窗口</td><td><code>window(宽, 高[, 标题])</code></td><td>创建/显示窗口。Linux 实测调用的是同名的 <code>window</code> 内建并报“unknown builtin function 'window'”（见 §10.5）</td></tr>
+<tr><td>窗口</td><td><code>window(宽, 高[, 标题])</code></td><td>创建/显示窗口。默认 Linux 构建会报“unknown builtin function 'window'”（见 §10.5）；SDL3 构建注册该内建</td></tr>
 <tr><td>显示图片</td><td><code>show "路径.png" [at x, y] [layer n]</code></td><td><code>at</code>、<code>layer</code> 是关键字</td></tr>
 <tr><td>隐藏</td><td><code>hide 表达式</code></td><td>按名字/对象隐藏</td></tr>
 <tr><td>新建对象</td><td><code>new 原型 [at x, y] [height h] [ { 初始化块 } ]</code></td><td>原型如精灵名；初始化块可选</td></tr>
@@ -2158,7 +2171,7 @@ removed</code></pre></div>
 
 <section class="sec" id="s10-3">
 <h3>10.3 <code>gui_*</code> 内建按功能分组</h3>
-<p>以下名字来自对 <code>src/</code> 与 <code>mods/</code> 注册点的扫描（§11.14 有完整 474 个名字清单）。<strong>仅 Windows 注册</strong>；在 Linux 上调用它们会得到 <code>unknown builtin function '…'</code>。表中每一格是代表性名字，完整名单见 §11.14。</p>
+<p>以下名字来自对 <code>src/</code> 与 <code>mods/</code> 注册点的扫描（§11.14 有完整 483 个名字清单）。<strong>仅 Windows 注册</strong>（Linux 可选 SDL3 构建注册其中一个 72 项子集）；默认 Linux 构建调用它们会得到 <code>unknown builtin function '…'</code>。表中每一格是代表性名字，完整名单见 §11.14。</p>
 <div class="table-wrap"><table>
 <thead><tr><th>类别</th><th>代表名字</th><th>用途</th></tr></thead>
 <tbody>
@@ -2185,35 +2198,35 @@ removed</code></pre></div>
 <section class="sec" id="s10-5">
 <h3>10.5 平台差异、现有边界与验证方法</h3>
 <ul>
-<li><span class="badge b-win">仅 Windows</span>仓库文档把 <code>gui_mod</code> 计为 162 处注册（含 <code>gui_*</code> 与输入/窗口名字），并说明 POSIX 构建不编译 <code>gui_mod</code>、<code>io_mod</code>、<code>social_mod</code>、<code>ai_mod</code>、<code>identity_mod</code>、<code>build_mod</code>；网络与服务器能力在 POSIX 侧只有较少的注册名（平台表见 §9.9）。</li>
-<li><span class="badge b-ok">实测</span>Linux 上 <code>window(800, 600)</code> 的结果是未捕获异常 <code>unknown builtin function 'window'</code>（rc=1）；顶层写 <code>show "x.png"</code> 则先撞上解析错误 <code>Error: expected 'expression', but got 'show' (type 2)</code>。这两条行为说明“文档语法可用”与“当前平台可用”是两回事。</li>
-<li>GUI 语句没有静态参数检查，也没有足够多的公开测试可作保证（文档 §7.1 的 D2 条目、§7.2 的 M7 条目）。本页所有 GUI 示例都只作语法示例，界面效果需 Windows 实机验证。</li>
+<li><span class="badge b-win">仅 Windows</span>仓库文档把 Win32 <code>gui_mod</code> 计为 162 处注册（含 <code>gui_*</code> 与输入/窗口名字）。POSIX 默认构建不编译 <code>gui_mod</code>、<code>io_mod</code>、<code>social_mod</code>、<code>ai_mod</code>、<code>identity_mod</code>、<code>build_mod</code>；0.7.0 的 Linux SDL3 可选构建只包含 72 个 GUI 内建（窗口/事件/图元/图像/画布/stage/输入/部分 <code>im2d_*</code>），不含音频、菜单、全部控件；网络能力在该构建同样有限（平台表见 §9.9）。</li>
+<li><span class="badge b-ok">实测</span>默认 Linux 构建上 <code>window(800, 600)</code> 的结果是未捕获异常 <code>unknown builtin function 'window'</code>（rc=1）；顶层写 <code>show "x.png"</code> 则先撞上解析错误 <code>Error: expected 'expression', but got 'show' (type 2)</code>。要启用 Linux GUI，需要 <code>cmake -S . -B build-gui -DINIMERSE_BUILD_ENGINE=ON -DINIMERSE_GUI_SDL3=ON</code> 并准备 SDL3/SDL3_ttf/SDL3_image；无头验证用 <code>SDL_VIDEODRIVER=dummy python3 tools/gui_sdl3_smoke.py --inimerse build-gui/inimerse</code>（见 docs/streams/gui-sdl3.md）。</li>
+<li>GUI 语句没有静态参数检查，也没有足够多的公开测试可作保证（文档 §7.1 的 D2 条目、§7.2 的 M7 条目）。本页所有 GUI 示例都只作语法示例，界面效果需 Windows 实机或已配置 SDL3 的 Linux 构建验证。</li>
 <li>若要在 Windows 上自测，建议先建最小脚本逐个验证窗口、精灵、文本与关闭流程，再用 <code>gui_vram_used</code> 查询显存状态，而不是一次性写大段脚本凭猜测调试。</li>
 </ul>
 </section>
 
 <section class="sec" id="s10-6">
-<h3>10.6 GUI 示例（仅 Windows，本页未运行）</h3>
+<h3>10.6 GUI 示例（Windows；Linux 需 SDL3 构建，本页未运行）</h3>
 <div class="code" data-lang="Inimerse"><pre><code>window(800, 600, "Hello Inimerse")
 show "hero.png" at 120, 160
 sprite "hero"
 say "GUI ready"</code></pre></div>
-<div class="code output" data-lang="输出"><pre><code>（Windows GUI 构建；本页无法在 Linux 上运行，输出未验证）
+<div class="code output" data-lang="输出"><pre><code>（Windows GUI 构建；本页未在 Windows 或 SDL3 Linux 构建上运行，输出未验证）
 预期在窗口内显示 hero.png 与文本 "GUI ready"。</code></pre></div>
 <div class="callout warn"><span class="ct">不要把这个示例当可移植代码</span>
-<p>在 Linux/POSIX（当前 0.6.0 构建）上，<code>window(800, 600, "...")</code> 会因找不到内建而抛异常，<code>show ...</code> 会在解析期报错（实测）。如需编写跨平台脚本，请把 GUI 部分隔离到只在 Windows 执行的文件或分支里，并对 POSIX 提供无 GUI 的回退。</p></div>
+<p>默认 Linux/POSIX 构建中，<code>window(800, 600, "...")</code> 会因找不到内建而抛异常，<code>show ...</code> 会在解析期报错（实测）。启用 <code>-DINIMERSE_GUI_SDL3=ON</code> 后可使用 SDL3 子集，但它不是 Win32 GUI 的全量移植；跨平台脚本仍应把 GUI 隔离到平台分支或无 GUI 回退。</p></div>
 </section>
 </section>
 
 <section class="chapter" id="ch11" data-num="11" data-title="内建函数目录">
 <h2><span class="ch-k">第 11 章</span>内建函数目录<a class="anchor" href="#ch11">#</a></h2>
-<p class="lead">Inimerse 的内建函数是<strong>扁平命名</strong>的：内建没有命名空间分组语法，也没有 <code>namespace::func</code> 这样的成员调用（模块级别的 <code>import ... as</code> 见 §8.3，不是内建分组）；容器、字符串、数学、IO、线程、GUI、Verse 等能力都挂在一层全局名字上，靠前缀区分。本章先讲共同规则与当前构建的实测边界，再按类别给出代表性示例，最后附上从源码注册点扫描得到的 474 个名字总表。带 <span class="badge b-win">仅 Windows</span> 或 <span class="badge b-doc">文档</span> 标记的条目本页未在 Linux 实跑。</p>
+<p class="lead">Inimerse 的内建函数是<strong>扁平命名</strong>的：内建没有命名空间分组语法，也没有 <code>namespace::func</code> 这样的成员调用（模块级别的 <code>import ... as</code> 见 §8.3，不是内建分组）；容器、字符串、数学、IO、线程、GUI、Verse 等能力都挂在一层全局名字上，靠前缀区分。本章先讲共同规则与当前构建的实测边界，再按类别给出代表性示例，最后附上从源码注册点扫描得到的 483 个名字总表。带 <span class="badge b-win">仅 Windows</span> 或 <span class="badge b-doc">文档</span> 标记的条目本页未在 Linux 实跑。</p>
 
 <section class="sec" id="s11-1">
 <h3>11.1 共同规则与容易踩的坑</h3>
 <ul>
 <li><strong>平面命名，内建无命名空间分组。</strong>文档专门检查过 <code>window::</code>、<code>audio::</code>、<code>net::</code>、<code>thread::</code> 等写法，出现次数为零（模块别名导入是另一层机制，见 §8.3）。调用就是 <code>名字(参数…)</code>，参数逗号分隔、括号必填。</li>
-<li><strong>名字总数。</strong>对 <code>src/</code> 与 <code>mods/</code> 的注册点去重得到 <strong>474</strong> 个不同名字（字母序见 §11.14）。这个数是“源码里注册的名字”，其中包含只在 Windows 编译的模块（比如全部 <code>gui_*</code>、<code>ai_*</code>、<code>friend_*</code>、<code>oauth_*</code>、<code>udp_*</code>、<code>serial_*</code>、<code>spi_*</code>），不代表 Linux 运行时全部可调用。</li>
+<li><strong>名字总数。</strong>对 <code>src/</code> 与 <code>mods/</code> 的注册点去重得到 <strong>483</strong> 个不同名字（字母序见 §11.14）。这个数是“源码里注册的名字”，其中包含只在 Windows 编译的模块（比如全部 <code>gui_*</code>、<code>ai_*</code>、<code>friend_*</code>、<code>oauth_*</code>、<code>udp_*</code>、<code>serial_*</code>、<code>spi_*</code>），不代表 Linux 运行时全部可调用。</li>
 <li><strong>不做参数个数校验。</strong>多给的参数通常被忽略，少的参数按 <code>nil</code> 处理；实测 <code>size(5, 5, 5)</code> 为 5、<code>count(7, 8)</code> 为 nil、<code>count(1, 2, 3)</code> 为 nil、<code>count(1, 2, Z[7~9])</code> 为 3（只读了它需要的那个参数）。<code>len(9)</code> 为 9、<code>len("hello")</code> 为 5，但 <code>len(42)</code> 直接返回 42 而不是 2——不要依赖这种非字符串转换。</li>
 <li><strong>类型规则分两类（文档 §7.1 D14）。</strong>会写状态的内建（<code>atomic_get/set/add</code>、锁等）对错误类型抛 <code>type_mismatch</code>；只产出值的内建（<code>chr</code>、<code>int</code>、<code>round</code>、<code>float</code> 等）对错误输入返回一个约定值，例如 <code>chr("A")</code> 得空串、<code>int("abc")</code> 得 0、<code>int("0x10")</code> 得 16。读状态时若槽位类型不符，有的返回 0 而不是报错。</li>
 <li><strong>未知名字不是编译错误。</strong>调用一个未注册的名字在运行期抛 <code>unknown builtin function '名字'</code>，程序以 rc=1 结束（实测 <code>abs</code>、<code>file_exists</code>、<code>window</code> 在 Linux 上）。所以“能编译过”不能证明所有内建都存在。</li>
@@ -2602,68 +2615,9 @@ say atomic_get("n")</code></pre></div>
 </section>
 
 <section class="sec" id="s11-14">
-<h3>11.14 全部已注册内建名（474 个）</h3>
-<p>以下名单按字母序排列，来自当前 0.6.0 源码注册点扫描去重（快照）；它包含 Windows 专属名字，为完整性保留。<span class="badge b-doc">文档/源码</span> 标注的条目未在本页 Linux 上验证。平台可用性见 §11.9–§11.12 与 §9.9。</p>
-<div class="code" data-lang="已注册内建名（474）"><pre><code>ai_ask ai_busy ai_cancel ai_chat ai_code ai_code_check ai_config ai_done
-ai_list ai_lock ai_models ai_params ai_progress ai_register ai_result ai_start
-ai_status ai_text ai_unlock ai_vision ai_wait_task args atomic_add atomic_get
-atomic_set bit_and bit_not bit_or bit_xor bool build chars
-chat_history chat_send chr clicked clipboard_get clipboard_set copy_file count
-dbg_active dbg_break dbg_disasm dbg_exec dbg_ip dbg_pause_now dbg_resume dbg_set_active
-dbg_var dbg_wait_boundary debug_break debug_traceback declared dict_has edge endswith
-entity_at entity_clear entity_count entity_get entity_kill entity_neighbors entity_render entity_set
-entity_spawn env err exec exec_async file_exists float friend_add
-friend_list friend_remove gc_auto gc_now gc_stats gradient gui_alpha gui_autosave
-gui_background gui_bind gui_bounce gui_box gui_broadcast gui_button gui_button_clicked gui_button_p
-gui_button_pos gui_button_show gui_button_text gui_canvas gui_canvas_clear gui_canvas_save gui_canvas_sprite gui_caption
-gui_center gui_circle gui_clear_shapes gui_clear_text gui_click_x gui_click_y gui_clickable gui_clicked
-gui_clone gui_color_rgb gui_console gui_costume gui_debug_layout gui_delete gui_display_size gui_drag
-gui_edit gui_edit_col gui_edit_find gui_edit_line gui_edit_load gui_edit_pos gui_edit_redo gui_edit_replace
-gui_edit_save gui_edit_sel gui_edit_select_all gui_edit_set gui_edit_text gui_edit_undo gui_face gui_fixed
-gui_frame gui_frame_interval gui_frame_p gui_fullscreen gui_ghost gui_goto gui_gravity gui_h
-gui_height gui_hide gui_hline gui_hline_p gui_icon gui_input gui_input_focus gui_input_p
-gui_input_set gui_input_show gui_input_submitted gui_input_text gui_is_maximized gui_log gui_log_clear gui_log_p
-gui_log_show gui_maximize gui_minimize gui_move gui_music gui_open_file gui_open_folder gui_panel
-gui_panel_p gui_point_to gui_progress gui_progress_set gui_px gui_quit gui_quit_on_escape gui_rect
-gui_rect_p gui_resizable gui_resize gui_restore gui_save_file gui_say gui_screen_h gui_screen_w
-gui_scroll gui_secret gui_set_font gui_show gui_show_window gui_size gui_sound gui_sprite
-gui_stage gui_text gui_text_a gui_text_a_p gui_theme gui_title gui_topmost gui_turn
-gui_velocity gui_viewport gui_vline gui_vline_p gui_vram_limit gui_vram_used gui_w gui_wait
-gui_wait_broadcast gui_wheel gui_width gui_window_pos gui_window_size gui_window_x gui_window_y has
-has_capability http_get http_post im2d_cam_x im2d_cam_y im2d_cam_zoom im2d_camera im2d_draw_rect
-im2d_draw_sprite im2d_dt im2d_goto_scene im2d_init im2d_world_to_screen index input int
-io_list_dir is_ok isolate_run join json_parse json_serialize key key_press
-keys lan_ip layout_desc len lint_check list list_dir list_params
-load load_params lower match me mkdir mod_limit mod_usage
-mouse_click mouse_down mouse_move mouse_x mouse_y net_accept net_close net_connect
-net_listen net_recv net_send net_status noise2d oauth_authorize oauth_bind oauth_config
-oauth_status oauth_unbind ok ord output_stream_cancel output_stream_close output_stream_enqueue output_stream_flush
-output_stream_last_error output_stream_open output_stream_status output_stream_write output_stream_write_async pop port_check port_kill
-port_pid proc_alive proc_kill proc_kill_tag proc_list proc_prune profile_get profile_set
-push rand random range read_file record_dirty record_get record_mark_clean
-record_set_value record_snapshot record_value remove replace replay_load replay_log replay_log_begin
-replay_log_end replay_rand replay_seed replay_state_hash replay_tick replay_time replay_verify result_error
-result_value round round_rect save save_params say.ai say.ai_feedback say.ai_observe
-say.ai_trace say.character say.chat say.console say.dialogue say.file say.json say.log
-say.network say.system say.ui say.world say_ai say_ai_feedback say_ai_observe say_ai_trace
-say_character say_chat say_console say_dialogue say_file say_json say_log say_network
-say_stream_cancel say_stream_close say_stream_enqueue say_stream_flush say_stream_last_error say_stream_open say_stream_status say_stream_write
-say_stream_write_async say_system say_target say_ui say_world screenshot self serial_close
-serial_open serial_read serial_write server_join server_ports server_rooms server_start server_status
-server_stop shadow shl show_image shr size sleep_ms spi_caps
-spi_emit spi_has spi_meta spi_mods spi_on split sqrt startswith
-stdin_ready str str2int substr sum tag_count tag_register tagged
-thread_await thread_release thread_result time_ms timer timer_ms touch trim
-type udp_bind udp_close udp_recv udp_send unwrap unwrap_or upper
-usage verse_biome_add verse_biome_ancestors verse_biome_children verse_biome_get verse_biome_id verse_biome_info verse_biome_name
-verse_biome_palette verse_biome_set verse_block_count verse_block_get verse_block_set verse_dial verse_econ_audit verse_econ_balance
-verse_econ_domain verse_econ_mint verse_econ_settle verse_entity_put verse_entity_remove verse_hub_add verse_hub_list verse_hub_ping
-verse_hub_remove verse_hubs verse_idem_begin verse_identity_new verse_identity_pubkey verse_law_get verse_law_set verse_link
-verse_list verse_listen verse_nearby verse_neighbors verse_node_advertise verse_node_discover verse_node_handoff verse_node_schedule
-verse_open verse_pack verse_portal_get verse_portal_set verse_public_ip verse_publish verse_remove verse_session_authority
-verse_session_reattach verse_session_state verse_share verse_sign verse_snapshot verse_stop verse_update verse_use
-verse_verify vm_exec vx vy wheel window write_bytes write_file
-x y</code></pre></div>
+<h3>11.14 全部已注册内建名（483 个）</h3>
+<p>以下名单按字母序排列，来自当前 0.7.0 源码注册点扫描去重（快照）；它包含 Windows 专属名字，为完整性保留。<span class="badge b-doc">文档/源码</span> 标注的条目未在本页 Linux 上验证。平台可用性见 §11.9–§11.12 与 §9.9。</p>
+<div class="code" data-lang="已注册内建名（483）"><pre><code>ai_ask ai_busy ai_cancel ai_chat ai_code ai_code_check ai_config ai_done ai_list ai_lock ai_models ai_params ai_progress ai_register ai_result ai_start ai_status ai_text ai_unlock ai_vision ai_wait_task args atomic_add atomic_get atomic_set bit_and bit_not bit_or bit_xor bool build byte_char chars chat_history chat_send chr clicked clipboard_get clipboard_set copy_file count dbg_active dbg_break dbg_disasm dbg_exec dbg_ip dbg_pause_now dbg_resume dbg_set_active dbg_var dbg_wait_boundary debug_break debug_traceback declared dict_delete dict_has edge endswith entity_at entity_clear entity_count entity_get entity_kill entity_neighbors entity_render entity_set entity_spawn env err exec exec_async file_exists float float_bits fmt_float17 fmt_float6 fmt_int friend_add friend_list friend_remove gc_auto gc_now gc_stats gradient gui_alpha gui_autosave gui_background gui_bind gui_bounce gui_box gui_broadcast gui_button gui_button_clicked gui_button_p gui_button_pos gui_button_show gui_button_text gui_canvas gui_canvas_clear gui_canvas_save gui_canvas_sprite gui_caption gui_center gui_circle gui_clear_shapes gui_clear_text gui_click_x gui_click_y gui_clickable gui_clicked gui_clone gui_color_rgb gui_console gui_costume gui_debug_layout gui_delete gui_display_size gui_drag gui_edit gui_edit_col gui_edit_find gui_edit_line gui_edit_load gui_edit_pos gui_edit_redo gui_edit_replace gui_edit_save gui_edit_sel gui_edit_select_all gui_edit_set gui_edit_text gui_edit_undo gui_face gui_fixed gui_frame gui_frame_interval gui_frame_p gui_fullscreen gui_ghost gui_goto gui_gravity gui_h gui_height gui_hide gui_hline gui_hline_p gui_icon gui_input gui_input_focus gui_input_p gui_input_set gui_input_show gui_input_submitted gui_input_text gui_is_maximized gui_log gui_log_clear gui_log_p gui_log_show gui_maximize gui_minimize gui_move gui_music gui_open_file gui_open_folder gui_panel gui_panel_p gui_point_to gui_progress gui_progress_set gui_px gui_quit gui_quit_on_escape gui_rect gui_rect_p gui_resizable gui_resize gui_restore gui_save_file gui_say gui_screen_h gui_screen_w gui_scroll gui_secret gui_set_font gui_show gui_show_window gui_size gui_sound gui_sprite gui_stage gui_text gui_text_a gui_text_a_p gui_theme gui_title gui_topmost gui_turn gui_velocity gui_viewport gui_vline gui_vline_p gui_vram_limit gui_vram_used gui_w gui_wait gui_wait_broadcast gui_wheel gui_width gui_window_pos gui_window_size gui_window_x gui_window_y has has_capability http_get http_post im2d_cam_x im2d_cam_y im2d_cam_zoom im2d_camera im2d_draw_rect im2d_draw_sprite im2d_dt im2d_goto_scene im2d_init im2d_world_to_screen index input int io_list_dir is_ok isolate_run join json_parse json_serialize key key_press keys lan_ip layout_desc len lint_check list list_dir list_params load load_params lower match me mkdir mod_limit mod_usage mouse_click mouse_down mouse_move mouse_x mouse_y net_accept net_close net_connect net_listen net_recv net_send net_status noise2d oauth_authorize oauth_bind oauth_config oauth_status oauth_unbind ok ord output_stream_cancel output_stream_close output_stream_enqueue output_stream_flush output_stream_last_error output_stream_open output_stream_status output_stream_write output_stream_write_async pop port_check port_kill port_pid proc_alive proc_kill proc_kill_tag proc_list proc_prune profile_get profile_set push rand random range read_file record_dirty record_get record_mark_clean record_set_value record_snapshot record_value remove replace replay_load replay_log replay_log_begin replay_log_end replay_rand replay_seed replay_state_hash replay_tick replay_time replay_verify result_error result_value round round_rect save save_params say.ai say.ai_feedback say.ai_observe say.ai_trace say.character say.chat say.console say.dialogue say.file say.json say.log say.network say.system say.ui say.world say_ai say_ai_feedback say_ai_observe say_ai_trace say_character say_chat say_console say_dialogue say_file say_json say_log say_network say_stream_cancel say_stream_close say_stream_enqueue say_stream_flush say_stream_last_error say_stream_open say_stream_status say_stream_write say_stream_write_async say_system say_target say_ui say_world screenshot self serial_close serial_open serial_read serial_write server_join server_ports server_rooms server_start server_status server_stop set_items set_repr shadow shl show_image shr size sleep_ms spi_caps spi_emit spi_has spi_meta spi_mods spi_on split sqrt startswith stdin_ready str str2int substr sum tag_count tag_register tagged thread_await thread_release thread_result time_ms timer timer_ms touch trim type udp_bind udp_close udp_recv udp_send unwrap unwrap_or upper usage value_kind verse_biome_add verse_biome_ancestors verse_biome_children verse_biome_get verse_biome_id verse_biome_info verse_biome_name verse_biome_palette verse_biome_set verse_block_count verse_block_get verse_block_set verse_dial verse_econ_audit verse_econ_balance verse_econ_domain verse_econ_mint verse_econ_settle verse_entity_put verse_entity_remove verse_hub_add verse_hub_list verse_hub_ping verse_hub_remove verse_hubs verse_idem_begin verse_identity_new verse_identity_pubkey verse_law_get verse_law_set verse_link verse_list verse_listen verse_nearby verse_neighbors verse_node_advertise verse_node_discover verse_node_handoff verse_node_schedule verse_open verse_pack verse_portal_get verse_portal_set verse_public_ip verse_publish verse_remove verse_session_authority verse_session_reattach verse_session_state verse_share verse_sign verse_snapshot verse_stop verse_update verse_use verse_verify vm_exec vx vy wheel window write_bytes write_file x y</code></pre></div>
 </section>
 
 <section class="sec" id="s11-15">
@@ -2685,7 +2639,7 @@ x y</code></pre></div>
 
 <section class="chapter" id="ch12" data-num="12" data-title="关键字、已移除语法与危险清单">
 <h2><span class="ch-k">第 12 章</span>关键字、已移除语法与危险清单<a class="anchor" href="#ch12">#</a></h2>
-<p class="lead">这一章是给审查者用的：先把词法表中的关键字与符号完整列出，再说明哪些写法已被移除、哪些只在外部工具里存在、哪些是“文档已经标明但实际依然容易踩”的当前行为。所有“实测”均来自 Linux/POSIX 当前 0.6.0 构建 + <code>--no-mods</code>，其中 §8.1/§8.3 的循环包含与 <code>import ... as</code> 为已修复行为；标“文档”的条目来自 <code>docs/SYNTAX.md</code>，本页未在 Windows 上验证。历史 bug 与当前限制分开写，避免把已修复的问题当成现状。</p>
+<p class="lead">这一章是给审查者用的：先把词法表中的关键字与符号完整列出，再说明哪些写法已被移除、哪些只在外部工具里存在、哪些是“文档已经标明但实际依然容易踩”的当前行为。所有“实测”均来自 Linux/POSIX 当前 0.7.0 构建 + <code>--no-mods</code>，其中 §8.1/§8.3 的循环包含与 <code>import ... as</code> 为已修复行为；标“文档”的条目来自 <code>docs/SYNTAX.md</code>，本页未在 Windows 上验证。历史 bug 与当前限制分开写，避免把已修复的问题当成现状。</p>
 
 <section class="sec" id="s12-1">
 <h3>12.1 关键字全表（词法表 113 个词素）</h3>
@@ -2843,11 +2797,11 @@ x y</code></pre></div>
 <tr><td>E29</td><td><span class="badge b-ok">实测</span><code>atomic_*</code> 的名字参数必须是字符串；整数或变量名会被当错类型而抛 <code>type_mismatch</code></td><td>用字符串键，并保证 set 后再 add/get</td></tr>
 <tr><td>E30</td><td><span class="badge b-doc">文档</span>循环内定义 <code>task/thread</code> 会被解析器拒绝（“task/thread definitions inside a loop are silently ineffective; define at top level”）</td><td>把线程/任务定义在顶层或 <code>main</code> 外</td></tr>
 <tr><td>E31</td><td><span class="badge b-ok">实测</span><code>wait</code> 的值是秒：<code>wait 0.1</code> 后 <code>time_ms()</code> 增加约 100；<code>wait 100</code> 会等 100 秒</td><td>等待 100 毫秒写 <code>wait 0.1</code>；用 <code>time_ms()</code> 校验</td></tr>
-<tr><td>E32</td><td><span class="badge b-ok">实测</span>当前 0.6.0 构建中 <code>--err-json</code> 可用：放在脚本前不会被当成脚本路径；错误 JSON 输出到 <strong>stderr</strong> 并以非 0 退出</td><td>自动化脚本读取 stderr 的 JSON 并检查退出码；错误码表仍可用 <code>inimerse errors</code> 查询</td></tr>
+<tr><td>E32</td><td><span class="badge b-ok">实测</span>当前 0.7.0 构建中 <code>--err-json</code> 可用：放在脚本前不会被当成脚本路径；错误 JSON 输出到 <strong>stderr</strong> 并以非 0 退出</td><td>自动化脚本读取 stderr 的 JSON 并检查退出码；错误码表仍可用 <code>inimerse errors</code> 查询</td></tr>
 <tr><td>E33</td><td><span class="badge b-ok">实测</span><code>--help</code>/<code>-h</code> 从 0.6 起是已实现选项：作为首个参数时打印用法并以 0 退出，不再被当成脚本路径；<code>--version</code> 仍打印版本。若前面先放 <code>--no-mods</code> 等选项，它们仍会被当成脚本路径。另：本构建仍没有 <code>--emit-inimbc</code> 这个选项</td><td>查选项用 <code>./build/inimerse --help</code>（不要前置其它选项）或 §1.3 列表；编译产物用 <code>buildc</code>/<code>compile</code>（§1.3）</td></tr>
 <tr><td>E34</td><td><span class="badge b-ok">实测</span><code>inimerse errors</code> 子命令存在：输出 24 kinds / 6 domains / 每域 16 槽，及错误码清单（§7.3）</td><td>工具集成时按域高半字节与低半字节解析</td></tr>
 <tr><td>E35</td><td><span class="badge b-ok">实测</span>平台差异：Linux 无 <code>file_exists</code>、<code>timer_ms</code>、<code>rand</code>、<code>key</code>、<code>window</code> 等 Windows 专属名；<code>list_dir</code> 在 POSIX 可用、Windows 用 <code>io_list_dir</code>；<code>env/time_ms/sleep_ms</code> 实测在 POSIX 可用；GUI 语句在 POSIX 不可用</td><td>跨平台脚本先 <code>has_capability</code> 或按平台分支，别直接调用平台专属内建</td></tr>
-<tr><td>E36</td><td><span class="badge b-ok">实测</span><code>inimerse --version</code> 输出 <code>inimerse 0.6.0</code>；子命令包含 <code>debug/build/buildc|compile/run/profile/symbols/errors</code>（另有 <code>capabilities</code>、<code>where</code> 等查询子命令，见 §1.3）</td><td>脚本/CI 中用 <code>--version</code> 确认引擎版本</td></tr>
+<tr><td>E36</td><td><span class="badge b-ok">实测</span><code>inimerse --version</code> 输出 <code>inimerse 0.7.0</code>；子命令包含 <code>debug/build/buildc|compile/run/profile/symbols/errors</code>（另有 <code>capabilities</code>、<code>where</code> 等查询子命令，见 §1.3）</td><td>脚本/CI 中用 <code>--version</code> 确认引擎版本</td></tr>
 <tr><td>E37</td><td><span class="badge b-doc">文档</span>打包相关（<code>inimerse build</code>、<code>.imbuild</code>、<code>inimerse pack/install/publish</code> 等）大量依赖 Windows 构建；POSIX 上部分子命令会报缺少 <code>build</code> 能力</td><td>Linux 下只用 <code>buildc/compile</code> 等字节码工具；打包验证放 Windows</td></tr>
 </tbody></table></div>
 </section>
@@ -2871,7 +2825,7 @@ x y</code></pre></div>
 
 <section class="chapter" id="ch13" data-num="13" data-title="实战示例">
 <h2><span class="ch-k">第 13 章</span>实战示例<a class="anchor" href="#ch13">#</a></h2>
-<p class="lead">本章给出 10 个完整可运行的小程序，覆盖入门、循环、容器、闭包、Result、多文件、IO、线程、模式匹配与计时。每个程序都在 Linux/POSIX、当前 0.6.0 构建、<code>--no-mods</code> 下实际运行，下面贴出的“运行结果”就是该次运行的 stdout，退出码均为 0。你可以把代码复制出来直接做回归样例，也可以把它们当作前面各章语法的对照检查。</p>
+<p class="lead">本章给出 10 个完整可运行的小程序，覆盖入门、循环、容器、闭包、Result、多文件、IO、线程、模式匹配与计时。每个程序都在 Linux/POSIX、当前 0.7.0 构建、<code>--no-mods</code> 下实际运行，下面贴出的“运行结果”就是该次运行的 stdout，退出码均为 0。你可以把代码复制出来直接做回归样例，也可以把它们当作前面各章语法的对照检查。</p>
 
 <section class="sec" id="s13-1">
 <h3>13.1 本章示例与验证方式</h3>
@@ -3162,7 +3116,7 @@ say time_ms() - t</code></pre></div>
 
 <section class="sec" id="s13-12">
 <h3>13.12 本章小结与未验证示例</h3>
-<p>这 10 个程序合起来覆盖了日常脚本所需的主干：输出、变量、算术、条件、循环、三种容器、集合运算、lambda/闭包、Result、异常、多文件、文件 IO、线程/消息、模式匹配和等待。它们的输出均可在 Linux/POSIX、当前 0.6.0 构建、<code>--no-mods</code> 下复现（rc=0）。</p>
+<p>这 10 个程序合起来覆盖了日常脚本所需的主干：输出、变量、算术、条件、循环、三种容器、集合运算、lambda/闭包、Result、异常、多文件、文件 IO、线程/消息、模式匹配和等待。它们的输出均可在 Linux/POSIX、当前 0.7.0 构建、<code>--no-mods</code> 下复现（rc=0）。</p>
 <div class="callout warn"><span class="ct">没有放进本章的示例</span>
 <p>以下题材本页只有语法或文档说明，<strong>没有</strong>可验证的完整程序，因此不在此强行写“运行结果”：GUI 窗口与精灵（仅 Windows，见 §10.2、§10.6）、网络/HTTP/服务器/UDP 与进程（主要仅 Windows，见 §9.8、§11.12）、WASM 后端（需要 <code>compile --abi-target wasm</code> 与宿主，见 §1.3、§1.5）、<code>inim</code> 包管理（POSIX 上实测了 <code>init/run</code> 骨架，其余按文档，见 §8.7）与原生模组（POSIX 加载器核对源码、Windows 按文档，见 §8.6）。</p></div>
 </section>
@@ -3180,7 +3134,7 @@ say time_ms() - t</code></pre></div>
 <div class="table-wrap"><table>
 <thead><tr><th>勾</th><th>特性/语法</th><th>状态</th><th>详见</th></tr></thead>
 <tbody>
-<tr><td>☐</td><td>引擎定位与版本 0.6.0，<code>--version</code> 输出 <code>inimerse 0.6.0</code></td><td><span class="badge b-ok">实测</span></td><td><a href="#s1-1">§1.1</a></td></tr>
+<tr><td>☐</td><td>引擎定位与版本 0.7.0，<code>--version</code> 输出 <code>inimerse 0.7.0</code></td><td><span class="badge b-ok">实测</span></td><td><a href="#s1-1">§1.1</a></td></tr>
 <tr><td>☐</td><td>Linux/POSIX 用 CMake 构建；Windows 用 <code>build.ps1</code></td><td><span class="badge b-doc">文档</span></td><td><a href="#s1-2">§1.2</a>、<a href="#s1-7">§1.7</a></td></tr>
 <tr><td>☐</td><td>CLI 选项与子命令（<code>run/compile|buildc/build/debug/profile/symbols/errors</code> 等）</td><td><span class="badge b-ok">实测</span></td><td><a href="#s1-3">§1.3</a></td></tr>
 <tr><td>☐</td><td><code>--no-mods</code>、默认世界模组提示与 stdout/stderr 影响</td><td><span class="badge b-ok">实测</span></td><td><a href="#s1-6">§1.6</a></td></tr>
@@ -3341,7 +3295,7 @@ say time_ms() - t</code></pre></div>
 <tr><td>☐</td><td>线程与并发内建：<code>atomic_get/set/add</code>、<code>thread_await/result/release</code></td><td><span class="badge b-ok">实测</span></td><td><a href="#s11-11">§11.11</a></td></tr>
 <tr><td>☐</td><td>网络、进程、串口与扩展模块族（<code>net_*</code>、<code>udp_*</code>、<code>http_*</code>、<code>server_*</code>、<code>proc_*</code>、<code>serial_*</code>、<code>port_*</code>、<code>spi_*</code> 等，主要仅 Windows）</td><td><span class="badge b-doc">文档</span></td><td><a href="#s11-12">§11.12</a></td></tr>
 <tr><td>☐</td><td>调试、存档、回放、模组与会话族：<code>dbg_*</code>、<code>record_*</code>、<code>replay_*</code>、<code>load/save</code>、<code>list_params/load_params/save_params</code>、<code>say_*</code>、<code>output_stream_*</code> 等</td><td><span class="badge b-ok">实测</span></td><td><a href="#s11-13">§11.13</a></td></tr>
-<tr><td>☐</td><td>源码注册点扫描的 474 个名字（快照；含仅 Windows 注册，非 Linux 可调用全集）</td><td><span class="badge b-doc">源码</span></td><td><a href="#s11-14">§11.14</a></td></tr>
+<tr><td>☐</td><td>源码注册点扫描的 483 个名字（快照；含仅 Windows 注册，非 Linux 可调用全集）</td><td><span class="badge b-doc">源码</span></td><td><a href="#s11-14">§11.14</a></td></tr>
 <tr><td>☐</td><td>常见“以为有，其实没有/不通用”的名字</td><td><span class="badge b-ok">实测</span></td><td><a href="#s11-15">§11.15</a></td></tr>
 </tbody></table></div>
 
@@ -3383,7 +3337,7 @@ say time_ms() - t</code></pre></div>
 
 <section class="sec" id="s14-3">
 <h3>14.3 内建函数分类速查</h3>
-<p>全部 474 个名字在 <a href="#s11-14">§11.14</a>。下表按用途列出常用代表；每类示例与精确输出见第 11 章对应小节。默认平台为 Linux（POSIX）构建、<code>--no-mods</code>。</p>
+<p>全部 483 个名字在 <a href="#s11-14">§11.14</a>。下表按用途列出常用代表；每类示例与精确输出见第 11 章对应小节。默认平台为 Linux（POSIX）构建、<code>--no-mods</code>。</p>
 <div class="table-wrap"><table>
 <thead><tr><th>类别</th><th>代表内建</th><th>注意</th><th>详见</th></tr></thead>
 <tbody>
@@ -3475,7 +3429,7 @@ say time_ms() - t</code></pre></div>
 <li><strong>WASM 后端</strong>：<code>compile --abi-target wasm|wasm32</code> 需要 Node 宿主工具；本页未实际编译 WASM 并运行，数值子集与导出名依据 <code>docs/WASM.md</code>。</li>
 <li><strong>网络与包管理</strong>：<code>inim-server/inim-client</code> 协议、<code>inim pack/install/publish</code>、<code>.vverse</code> 格式仅按文档概括，未联调。</li>
 <li><strong>GUI 构件细节</strong>：<code>gui_*</code> 共 129 个名字只按用途分组列举，未逐个验证参数顺序与语义；GUI 语句的长列表来自 <code>docs/SYNTAX.md</code> §4.8。</li>
-<li><strong>平台内部统计数</strong>：内建注册数、模组计数等仅写本页整理的 474 个名字快照（含仅 Windows 注册，非 Linux 可调用全集）；不引用文档中的陈旧或互相矛盾的分项计数。</li>
+<li><strong>平台内部统计数</strong>：内建注册数、模组计数等仅写本页整理的 483 个名字快照（含仅 Windows 注册，非 Linux 可调用全集）；不引用文档中的陈旧或互相矛盾的分项计数。</li>
 <li><strong>已修复历史问题</strong>：旧版的 <code>push</code> 误编译、<code>?.a</code> 失效、<code>case as</code>、<code>chr("A")</code>、<code>import ... as</code> 读取成员崩溃和循环 include/import 段错误等只放在 §12.4 作背景，不作为当前缺陷（导入两项已修复）。</li>
 <li><strong>模型/语言规划项</strong>：谓词集合 <code>{x in Z | x &gt; 0}</code>、<code>@bits/@bytes</code>、<code>FloatN</code> 移至扩展库、静态类型推理、<code>eidos</code> 内建对象、<code>native</code> 关键字、<code>inim</code> 统一 CLI 等未实现或仅外部工具支持，见 §12.3。</li>
 <li><strong>与文档不一致处以实测为准</strong>：如守卫位置（§4.5）、集合差返回 <code>nil</code>（§3.9）、<code>--lint</code> 不检查语法错误；若换用其它构建或未来版本，请重新实测。</li>
@@ -3498,7 +3452,7 @@ cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
 cmake --build build -j"$(nproc)"
 ctest --test-dir build --output-on-failure -j4</code></pre></div>
 <ul>
-<li>本页验证环境：Linux x86_64/POSIX，引擎自报 <code>inimerse 0.6.0</code>，当前 0.6.0 构建，<code>./build/inimerse --no-mods</code>；模块提示与模组差异说明见 §1.6。</li>
+<li>本页验证环境：Linux x86_64/POSIX，引擎自报 <code>inimerse 0.7.0</code>，当前 0.7.0 构建，<code>./build/inimerse --no-mods</code>；模块提示与模组差异说明见 §1.6。</li>
 <li>复核方式：把每个示例片段存为 <code>.im</code> 运行，对照页面的“运行结果”；错误级片段（如 <code>type(x)</code>、循环 include）对照正文里的报错文本与退出码。</li>
 <li>第 13 章 10 个完整程序均以 <code>--no-mods</code> 运行且退出码为 0；跨平台未验证项见 §14.7。</li>
 </ul>
@@ -3508,8 +3462,8 @@ ctest --test-dir build --output-on-failure -j4</code></pre></div>
 
 
 <footer class="foot">
-  <p><b>Inimerse 全量中文教程 · 0.6.0 实测版</b>　单文件离线页面，全部 CSS 与 JS 内联，不加载任何外部资源。</p>
-  <p>依据：<code>docs/SYNTAX.md</code>、<code>docs/API.md</code>、<code>docs/TYPESET_V06.md</code>、<code>docs/ERROR_CODES_V06.md</code>、<code>docs/THREADS_V06.md</code>、<code>docs/WASM.md</code>、<code>README.md</code> 及仓库示例。运行验证：Linux x86_64/POSIX · 引擎自报 <code>0.6.0</code> · <code>./build/inimerse --no-mods</code>。Windows 专属、GUI、网络、WASM 与打包相关说明以文档为依据并已标注；未验证项列于 <a href="#s14-7">§14.7</a>。</p>
+  <p><b>Inimerse 全量中文教程 · 0.7.0 实测版</b>　单文件离线页面，全部 CSS 与 JS 内联，不加载任何外部资源。</p>
+  <p>依据：<code>docs/SYNTAX.md</code>、<code>docs/API.md</code>、<code>docs/TYPESET_V06.md</code>、<code>docs/ERROR_CODES_V06.md</code>、<code>docs/THREADS_V06.md</code>、<code>docs/WASM.md</code>、<code>README.md</code> 及仓库示例。运行验证：Linux x86_64/POSIX · 引擎自报 <code>0.7.0</code> · <code>./build/inimerse --no-mods</code>。Windows 专属、GUI、网络、WASM 与打包相关说明以文档为依据并已标注；未验证项列于 <a href="#s14-7">§14.7</a>。</p>
   <p>阅读建议：边读边用 <a href="#s14-1">§14.1 的勾选表</a> 逐项核对；有疑义时先看“实测”标注，再看“以当前实现为准”的说明。</p>
 </footer>
 </div><!-- /.page -->

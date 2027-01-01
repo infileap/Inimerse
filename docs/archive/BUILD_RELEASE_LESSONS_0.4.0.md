@@ -185,7 +185,7 @@ python3 tools/selfhost_bench.py --runs 5
 
 - `[x]` **二进制大小** —— `build/inimerse` = **872,584 字节**（构建于 2026-10-02 15:39）；自举编译器以源码分发 = 22,357 + 3,421 + 13,248 = **39,026 字节**；`buildc` 产物 `.inim` = **2,542 字节**（`bench_collections.im`）。**未给出 `inim`/`inimerse` 大小比**：该对象不存在。
 - `[x]` **测试通过率** —— `ctest` **97/97 通过，0 失败，0 跳过**（real 12.81 s）；`python3 tools/release_verify.test.py` → `release verifier: ok`（exit 0）。0.4.0 基线为 66/66（见本文上方「截至 2026-09-13」）。
-- `[x]` **运行时版本一致性** —— `./build/inimerse --version` → `inimerse 0.5.0`。版本号单一来源：`src/common/common.h:61-64`（`INIMERSE_VERSION_STRING "0.5.0"` → `INFIVERSE_VERSION`），由 `CMakeLists.txt:8`（`set(INIMERSE_PACKAGE_VERSION "0.5.0")`）在 `CMakeLists.txt:342/345` 注入编译定义，`src/main.c:778` 打印、`src/main.c:619` 写入构建记录；CTest `version_runtime`（#53）守着它。（0.6.0 升版后当前行为 `set(INIMERSE_PACKAGE_VERSION "0.6.0")`。）本仓库只有一个运行时，故「两版 `--version` 输出相同」退化为「运行时与其自身构建元数据一致」——**已核实一致**。
+- `[x]` **运行时版本一致性** —— `./build/inimerse --version` → `inimerse 0.5.0`。版本号单一来源：`src/common/common.h:61-64`（`INIMERSE_VERSION_STRING "0.5.0"` → `INFIVERSE_VERSION`），由 `CMakeLists.txt:8`（`set(INIMERSE_PACKAGE_VERSION "0.5.0")`）在 `CMakeLists.txt:342/345` 注入编译定义，`src/main.c:778` 打印、`src/main.c:619` 写入构建记录；CTest `version_runtime`（#53）守着它。（0.7.0 升版后当前行为 `set(INIMERSE_PACKAGE_VERSION "0.7.0")`。）本仓库只有一个运行时，故「两版 `--version` 输出相同」退化为「运行时与其自身构建元数据一致」——**已核实一致**。
 - `[x]` **性能对比** —— 本次采样（2026-10-02 08:01 UTC，`--runs 5`）对比上一份报告（[SELFHOST_BENCHMARK.md](SELFHOST_BENCHMARK.md)，2026-09-29 13:49 UTC）的运行中位数：
 
   | 套例 | 本次运行中位 | 上次运行中位 | 变化 |
