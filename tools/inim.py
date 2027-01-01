@@ -340,11 +340,11 @@ def cmd_remove(args):
     print(f'removed {args.name}')
 
 def cmd_run(args):
-    root = Path(args.path).resolve(); m = load_manifest(root); entry = (root / m['entry']).resolve()
-    if root not in entry.parents and entry != root: raise SystemExit('inim: entry escapes project root')
-    if not entry.is_file(): raise SystemExit(f'inim: entry not found: {entry}')
-    engine = args.engine or os.environ.get('INIMERSE_EXE', 'inimerse')
-    raise SystemExit(subprocess.call([engine, str(entry), *args.args]))
+    from inim_fm import run_command
+    code = run_command(args)
+    if code:
+        raise SystemExit(code)
+    return 0
 
 def cmd_publish(args):
     root = Path(args.path).resolve(); m = load_manifest(root)
@@ -521,5 +521,11 @@ def main():
     p = sp.add_parser('doctor'); p.add_argument('path', nargs='?', default='.'); p.set_defaults(fn=cmd_doctor)
     p = sp.add_parser('list'); p.add_argument('path', nargs='?', default='.'); p.set_defaults(fn=cmd_list)
     p = sp.add_parser('bootstrap'); p.add_argument('path', nargs='?', default='.'); p.set_defaults(fn=cmd_bootstrap)
+    import inim_fm
+    p = sp.add_parser('compile'); p.add_argument('input'); p.add_argument('output', nargs='?'); p.add_argument('--engine'); p.add_argument('-O', dest='opt', choices=('0', '1', '2')); p.add_argument('--opt', dest='opt', choices=('0', '1', '2')); p.add_argument('--desugar', action='store_true'); p.add_argument('--show-markers', action='store_true'); p.add_argument('--lang'); p.set_defaults(fn=inim_fm.cmd_compile)
+    p = sp.add_parser('open'); p.add_argument('target'); p.add_argument('--engine'); p.set_defaults(fn=inim_fm.cmd_open)
+    p = sp.add_parser('files'); p.add_argument('path', nargs='?', default='.'); p.add_argument('--json', action='store_true'); p.add_argument('--all', action='store_true'); p.set_defaults(fn=inim_fm.cmd_files)
+    p = sp.add_parser('env'); p.add_argument('--engine'); p.set_defaults(fn=inim_fm.cmd_env)
+    p = sp.add_parser('install-shell'); p.add_argument('--platform', choices=('auto', 'linux', 'windows'), default='auto'); p.add_argument('--engine'); p.add_argument('--bin-dir'); p.add_argument('--dry-run', action='store_true'); p.add_argument('--uninstall', action='store_true'); p.set_defaults(fn=inim_fm.cmd_install_shell)
     args = ap.parse_args(); args.fn(args)
 if __name__ == '__main__': main()

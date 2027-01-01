@@ -118,6 +118,67 @@ def main():
         with zipfile.ZipFile(bad_name, 'w') as z:
             z.writestr('manifest.json', '{"name":"../escape","version":"1.0.0"}')
         if not (subprocess.run(CLI + ['install', str(bad_name), '-t', str(target)]).returncode != 0): raise AssertionError
+        hi = Path(td) / 'hi.im'
+        hi.write_text('say("hi")\n', encoding='utf-8')
+        fake = Path(td) / ('fake-engine.cmd' if os.name == 'nt' else 'fake-engine')
+        if os.name == 'nt':
+            fake.write_text('@echo off\r\necho ARGS:%*\r\necho 1\r\n', encoding='utf-8')
+        else:
+            fake.write_text(
+                '#!/bin/sh\n'
+                'echo "ARGS:$*"\n'
+                'echo 1\n',
+                encoding='utf-8',
+            )
+            fake.chmod(0o755)
+        if os.name != 'nt':
+            got = run('run', str(hi), '--engine', str(fake))
+            if f'ARGS:{hi}' not in got.stdout: raise AssertionError
+            got = run(
+                'compile', str(hi), str(Path(td) / 'hi.inim'),
+                '--engine', str(fake), '-O1', '--desugar',
+                '--show-markers', '--lang', 'en',
+            )
+            if not ('-O1' in got.stdout and 'compile' in got.stdout
+                    and '--desugar' in got.stdout and '--show-markers' in got.stdout
+                    and '--lang en' in got.stdout): raise AssertionError
+            got = run('open', 'verse://hub:1/v', '--engine', str(fake))
+            if got.returncode != 0: raise AssertionError
+            got = run('run', str(pkg), '--engine', str(fake))
+            if not (str(Path(td) / 'src' / 'main.im').endswith('src/main.im')
+                    or 'src' in got.stdout): raise AssertionError
+            got = run('run', '-p', str(root), '--engine', str(fake))
+            if 'src' not in got.stdout: raise AssertionError
+        got = run('files', str(td), '--json')
+        rows = json.loads(got.stdout)
+        kinds = {Path(r['path']).name: r['kind'] for r in rows}
+        if kinds.get('hi.im') != 'source' or kinds.get('demo.inim') != 'package':
+            raise AssertionError(kinds)
+        got = run('env', '--engine', str(fake))
+        if f'INIMERSE_EXE={fake.resolve()}' not in got.stdout: raise AssertionError
+        missing = subprocess.run(CLI + ['run', str(hi), '--engine', str(Path(td) / 'nope')],
+                                 capture_output=True, text=True, encoding="utf-8", errors="replace")
+        if missing.returncode == 0 or 'engine not found' not in missing.stderr:
+            raise AssertionError('bad engine should be rejected')
+        got = run('install-shell', '--platform', 'windows', '--engine', str(fake), '--dry-run')
+        if 'HKCU\\Software\\Classes' not in got.stdout or 'HKCU\\Environment' not in got.stdout:
+            raise AssertionError(got.stdout)
+        if os.name != 'nt':
+            home = Path(td) / 'home'; home.mkdir()
+            env = dict(os.environ, HOME=str(home), XDG_CONFIG_HOME=str(home / '.config'),
+                       XDG_DATA_HOME=str(home / '.local' / 'share'))
+            subprocess.run(CLI + ['install-shell', '--platform', 'linux', '--engine', str(fake)],
+                           env=env, check=True, capture_output=True, text=True,
+                           encoding='utf-8', errors='replace')
+            if not (home / '.local' / 'bin' / 'inim').is_file(): raise AssertionError
+            if not (home / '.bashrc').read_text(encoding='utf-8').count('# >>> inim shell setup >>>'):
+                raise AssertionError
+            subprocess.run(CLI + ['install-shell', '--platform', 'linux', '--engine', str(fake), '--uninstall'],
+                           env=env, check=True, capture_output=True, text=True,
+                           encoding='utf-8', errors='replace')
+            if (home / '.local' / 'bin' / 'inim').exists(): raise AssertionError
+            if '# >>> inim shell setup >>>' in (home / '.bashrc').read_text(encoding='utf-8'):
+                raise AssertionError
     print('inim tests: ok')
 
 if __name__ == '__main__': main()
