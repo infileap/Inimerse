@@ -257,8 +257,9 @@ def main() -> int:
         if not basic_ok:
             failures.append("basic window test failed: " + "; ".join(errors))
 
-        # 4) Inim OS P0 desktop prototype: pure .im Scratch-style shell on the
-        #    same GUI full path (icons, windows, taskbar, click routing, drag).
+        # 4) Inim OS P1 desktop prototype: pure .im Scratch-style shell on the
+        #    same GUI full path (icons, windows, taskbar, click routing, drag,
+        #    read-only VFS listing, in-memory Notes via textbox).
         env = base_env(lib_dir)
         env["SDL_VIDEODRIVER"] = "dummy"
         env["INIMERSE_OS_P0_SECONDS"] = "1"
@@ -267,21 +268,23 @@ def main() -> int:
             REPO / "examples/inim_os/desktop.im",
             env,
             args.timeout,
-            "inim_os_p0 (dummy)",
+            "inim_os_p1 (dummy)",
             args.verbose,
         )
         if (
             rc != 0
-            or "INIM_OS_P0_READY" not in out
-            or "INIM_OS_P0_FEATURES" not in out
-            or "INIM_OS_P0_EXIT" not in out
+            or "INIM_OS_P1_READY" not in out
+            or "INIM_OS_P1_FEATURES" not in out
+            or "read-only VFS" not in out
+            or "in-memory Notes" not in out
+            or "INIM_OS_P1_EXIT" not in out
         ):
             failures.append(
-                "inim_os_p0 desktop prototype failed (exit %s, missing "
-                "READY/FEATURES/EXIT markers)" % rc
+                "inim_os_p1 desktop prototype failed (exit %s, missing "
+                "READY/FEATURES/VFS/Notes/EXIT markers)" % rc
             )
         else:
-            print("PASS inim_os_p0 (dummy)")
+            print("PASS inim_os_p1 (dummy)")
 
         if failures:
             print("\nSmoke test FAILED:")

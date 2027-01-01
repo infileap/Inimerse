@@ -2,9 +2,13 @@
 # Runs on the existing Inimerse GUI builtins (Windows Win32 or Linux SDL3).
 # It is intentionally a pure .im program: no native window manager yet.
 # Click the desktop icons or Start menu to open apps; drag a title bar.
+# P1: real read-only VFS listing via list_dir(".") and Notes keyboard input
+# through examples/scripts/textbox.im; no native window manager or writes yet.
 # Close the window (or set INIMERSE_GUI_AUTOCLOSE_MS) to exit.
 
-window(800, 520, "Inim OS P0 - Scratch-style Desktop")
+import "../scripts/textbox.im"
+
+window(800, 520, "Inim OS P1 - Scratch-style Desktop")
 
 open_app = 0
 wx = 230
@@ -16,14 +20,15 @@ drag_dx = 0
 drag_dy = 0
 menu_open = 0
 stop_after = 0
+note_text = ""
 stop_env = env("INIMERSE_OS_P0_SECONDS")
 if stop_env != "" {
     stop_after = int(stop_env)
 }
 
-say "INIM_OS_P0_READY"
-say "INIM_OS_P0_INTERACTION: click Files / Notes / About or Start; drag title bar"
-say "INIM_OS_P0_FEATURES: desktop icons, taskbar, windows, close button, start menu"
+say "INIM_OS_P1_READY"
+say "INIM_OS_P1_INTERACTION: click Files / Notes / About or Start; drag title bar; type in Notes"
+say "INIM_OS_P1_FEATURES: icons, taskbar, windows, start menu, read-only VFS, in-memory Notes"
 
 forever {
     # ---- input: one click event per frame (consume it) ----
@@ -133,6 +138,16 @@ forever {
         }
     }
 
+    # P1: keep keyboard state for the Notes app only while it is open.
+    if open_app == 2 {
+        keys = {"shift": key("shift"), "backspace": key("backspace"), "enter": false}
+        for c in CHAR_KEYS {
+            keys[c] = key(c)
+        }
+        r = textbox_update(keys)
+        note_text = r["text"]
+    }
+
     # ---- draw: rebuild the frame ----
     gui_clear_shapes()
     gui_clear_text()
@@ -145,11 +160,11 @@ forever {
         band = band + 1
     }
     gui_text(300, 190, "Inim OS", 42, 0x93C5FD)
-    gui_text(282, 242, "P0 / Scratch-style shell", 18, 0x64748B)
+    gui_text(282, 242, "P1 / Scratch-style shell", 18, 0x64748B)
 
     # Top panel.
     gui_rect(0, 0, 800, 34, 0x111827)
-    gui_text(12, 7, "Inim OS P0", 18, 0xE5E7EB)
+    gui_text(12, 7, "Inim OS P1", 18, 0xE5E7EB)
     if open_app == 1 { gui_text(200, 7, "Files", 18, 0x93C5FD) }
     if open_app == 2 { gui_text(200, 7, "Notes", 18, 0x93C5FD) }
     if open_app == 3 { gui_text(200, 7, "About", 18, 0x93C5FD) }
@@ -182,26 +197,27 @@ forever {
         gui_text(wx + ww - 24, wy + 7, "x", 18, 0xFFFFFF)
 
         if open_app == 1 {
-            gui_text(wx + 16, wy + 48, "Inimerse workspace", 20, 0x0F172A)
-            gui_text(wx + 16, wy + 82, "examples/inim_os/desktop.im", 18, 0x334155)
-            gui_text(wx + 16, wy + 108, "docs/  -  streams and design notes", 18, 0x334155)
-            gui_text(wx + 16, wy + 134, "selfhost/  -  self-hosted compiler", 18, 0x334155)
-            gui_text(wx + 16, wy + 160, "website/  -  tutorial and docs", 18, 0x334155)
-            gui_text(wx + 16, wy + 206, "P0: read-only visual file view", 18, 0x64748B)
+            vfs_files = split(list_dir("."), "\n")
+            gui_text(wx + 16, wy + 46, "VFS read-only: ./ (" + str(len(vfs_files)) + " entries)", 20, 0x0F172A)
+            fi = 0
+            for f in vfs_files {
+                if fi < 5 {
+                    gui_text(wx + 16, wy + 82 + fi * 24, f, 18, 0x334155)
+                }
+                fi = fi + 1
+            }
+            gui_text(wx + 16, wy + 232, "P1: real list_dir(.) VFS view", 18, 0x64748B)
         } elif open_app == 2 {
-            gui_text(wx + 16, wy + 48, "Scratch-style desktop prototype", 20, 0x0F172A)
-            gui_text(wx + 16, wy + 82, "This window is a pure .im program", 18, 0x334155)
-            gui_text(wx + 16, wy + 108, "on top of the Scratch-like GUI builtins.", 18, 0x334155)
-            gui_text(wx + 16, wy + 140, "Next milestones:", 18, 0x0F172A)
-            gui_text(wx + 16, wy + 166, "1. taskbar + click routing", 18, 0x334155)
-            gui_text(wx + 16, wy + 192, "2. draggable windows", 18, 0x334155)
-            gui_text(wx + 16, wy + 218, "3. launcher / VFS bridge", 18, 0x334155)
+            gui_text(wx + 16, wy + 48, "Notes (in-memory, keyboard input)", 20, 0x0F172A)
+            gui_text(wx + 16, wy + 96, "> " + note_text, 20, 0x1D4ED8)
+            gui_text(wx + 16, wy + 172, "P1: keys feed examples/scripts/textbox.im", 18, 0x334155)
+            gui_text(wx + 16, wy + 204, "Writes are not persisted yet.", 18, 0x64748B)
         } else {
-            gui_text(wx + 16, wy + 48, "Inim OS P0", 24, 0x0F172A)
+            gui_text(wx + 16, wy + 48, "Inim OS P1", 24, 0x0F172A)
             gui_text(wx + 16, wy + 88, "A Scratch-style desktop shell in .im", 18, 0x334155)
             gui_text(wx + 16, wy + 120, "GUI backend: Windows Win32 / Linux SDL3", 18, 0x334155)
-            gui_text(wx + 16, wy + 152, "No native window manager yet.", 18, 0x334155)
-            gui_text(wx + 16, wy + 184, "Every pixel here is vector GUI state.", 18, 0x334155)
+            gui_text(wx + 16, wy + 152, "P1 adds read-only VFS and keyboard Notes.", 18, 0x334155)
+            gui_text(wx + 16, wy + 184, "Still no native window manager or writes.", 18, 0x334155)
             gui_text(wx + 16, wy + 222, "Drag the title bar; click x to close.", 18, 0x64748B)
         }
     }
@@ -238,4 +254,4 @@ forever {
     wait 0.016
 }
 
-say "INIM_OS_P0_EXIT"
+say "INIM_OS_P1_EXIT"
