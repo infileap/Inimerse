@@ -15,7 +15,7 @@
 | 自举编译器 | `selfhost/` **61** 个 `.im`，**6,240** 行 |
 | 脚本规模 | 仓库 **415** 个 `.im`（根目录 **133** 个）；`tools/` **248** 个条目 |
 | 内建函数注册 | **624** 处 `vm_register_builtin*` 调用（`src/` + `mods/` 去重名 **483** 个） |
-| 自举对照 | `python3 tools/selfhost_compare.py --check` → **22 target(s) byte-identical, 23 skipped** |
+| 自举对照 | `python3 tools/selfhost_compare.py --check` → **23 target(s) byte-identical, 23 skipped** |
 
 版本生产点本版统一为四处（`CMakeLists.txt`、`installer.iss` 两处与安装脚本）；相对 `v0.6.0` 的提交数可用 `git rev-list --count 'v0.6.0^{commit}'..'v0.7.0^{commit}'` 复现。
 
@@ -40,7 +40,7 @@
 
 - 15 个早期 Infiverse 0.2.0 的根目录测试迁移到 [examples/legacy/](../examples/legacy/README.md)（`git mv`），不加入 CTest；迁移时修复已不存在的内建/语法，并把真实边界写进 README：POSIX `server_mod_posix.c` 的 `server_join`/`server_status` 检查 `room+1` 而子进程 bridge 监听 `room+10`、`server_stop` 只杀 `/bin/sh` 包装壳；`restart` 在 `stop` 后立即重建会间歇性段错误；带超时的 `recv` 不会被 `send` 提前唤醒。`test_room.im` 在 POSIX 显式 SKIP（Windows 分支保留但本机未执行）。
 - `dsh-inimerse` 插件升级到 v0.2.0（`inim_compile`、`inim_frontend_probe`、真实 `inim_verse` 协议、196/196 实际检查）；源码在 [tools/dsh-inimerse/](../tools/dsh-inimerse/)；当前 DSH profile 仍指向原路径，需手动切换并重启后才生效。
-- CI：构建作业获取完整历史以支持 `check_obs_ledger`；Linux 构建使用 ubuntu-26.04 安装 xlang 工具链依赖；Java bridge 回归接受任何 OpenJDK 17.x。Windows CI 的 UTF-8 输出、frontend span 临时文件、Git Bash/Python 解析修复见提交历史；Windows 上仍有与本版无关的既存测试失败，不能据此声称 Windows 全量通过。
+- CI：构建作业获取完整历史以支持 `check_obs_ledger`；Linux 构建使用 ubuntu-26.04 安装 xlang 工具链依赖；Java bridge 回归接受任何 OpenJDK 17.x。Windows CI 的 UTF-8 输出、frontend span 临时文件、Git Bash/Python 解析修复仍在 PR #6（尚未合入本版）；Windows 上仍有与本版无关的既存测试失败，不能据此声称 Windows 全量通过。
 
 ## 文档与设计排期
 
