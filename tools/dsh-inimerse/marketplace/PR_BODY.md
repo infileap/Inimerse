@@ -1,5 +1,12 @@
 # PR to `iasiv5/dsh-m`
 
+> **Historical text for the 0.1.0 publish.** The open PR
+> [`iasiv5/dsh-m#1`](https://github.com/iasiv5/dsh-m/pull/1) still carries the
+> five-tool 0.1.0 entry. The repository's 0.2.0 entry (seven tools, verified
+> against DSH 0.3.0-rc.4) is in `entry.json` / `registry.json`, but publishing
+> 0.2.0 to npm and refreshing this PR are follow-ups, not part of the 0.2.0
+> repository change.
+
 Title:
 
 ```
