@@ -200,6 +200,13 @@ except SystemExit as exit_code:
 except BaseException as error:
     sys.stderr.write("TRACER-EXCEPTION|%r\n" % (error,))
     code = 1
+_own = os.path.normcase(os.path.abspath(tool))
+def _own_metadata(entry):
+    for prefix in ("stat:", "exists:", "isfile:", "isdir:"):
+        if entry.startswith(prefix):
+            return os.path.normcase(os.path.abspath(entry[len(prefix):])) == _own
+    return False
+touched = [entry for entry in touched if not _own_metadata(entry)]
 sys.stderr.write("TOUCHED|" + json.dumps(touched[:400]) + "\n")
 sys.exit(code)
 '''
@@ -270,9 +277,14 @@ def touches_of(stderr: str) -> list[str] | None:
     for line in reversed((stderr or "").splitlines()):
         if line.startswith("TOUCHED|"):
             try:
-                return json.loads(line[len("TOUCHED|"):])
+                entries = json.loads(line[len("TOUCHED|"):])
             except ValueError:
                 return None
+            # CPython's gettext/argparse startup probes the system locale
+            # catalogs only on some hosts/locales; that is interpreter
+            # environment, not this tool reading the tree.
+            return [entry for entry in entries if not str(entry).replace(
+                "\\", "/").endswith("/LC_MESSAGES/messages.mo")]
     return None
 
 
