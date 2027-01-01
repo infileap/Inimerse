@@ -24,7 +24,7 @@ cmake --build build-gui --target inimerse -j
 SDL_VIDEODRIVER=dummy python3 tools/gui_sdl3_smoke.py --inimerse build-gui/inimerse
 ```
 
-- `build-gui` 构建 rc=0；`SDL_VIDEODRIVER=dummy INIMERSE_OS_P0_SECONDS=1 ./build-gui/inimerse run examples/inim_os/desktop.im` 输出 `INIM_OS_P1_READY` / `INIM_OS_P1_FEATURES` / `INIM_OS_P1_EXIT` 并 rc=0。
+- `build-gui` 构建 rc=0；直接运行需把 SDL3 工具链库目录加入库搜索路径（smoke 脚本会自动设置同样的路径，否则动态链接器找不到 `libSDL3.so.0`，退出码 127）：`LD_LIBRARY_PATH=$HOME/.local/gui-toolchain/usr/lib/x86_64-linux-gnu SDL_VIDEODRIVER=dummy INIMERSE_OS_P0_SECONDS=1 ./build-gui/inimerse run examples/inim_os/desktop.im` 输出 `INIM_OS_P1_READY` / `INIM_OS_P1_FEATURES` / `INIM_OS_P1_EXIT` 并 rc=0。
 - `tools/gui_sdl3_smoke.py` 输出 `PASS basic (offscreen)`、`PASS canvas_demo (dummy)`、`PASS canvas_demo (offscreen)`、`PASS inim_os_p1 (dummy)`、`SDL3 GUI smoke test passed.` rc=0；P1 用例设置 `INIMERSE_OS_P1_SELFTEST=1` 并断言实际调用得到的 `SELFTEST_VFS ... desktop=1`、`SELFTEST_NOTES_A: text=a`、`SELFTEST_NOTES_SHIFT: text=aB`、`SELFTEST_NOTES_BACKSPACE: text=a` 与 `SELFTEST_NOTES_ENTER: confirm=true text=`，不再只匹配静态特性文案。
 - 默认 GUI OFF 的 CTest 注册数不变（310）；本原型不新增 CTest，保持工具层 smoke。
 

@@ -220,6 +220,8 @@ if env("INIMERSE_OS_P1_SELFTEST") != "" {
     st_drag_clamp_x = wx
     st_drag_clamp_y = wy
     os_handle_drag(300, 100, 0)
+    wx = 230
+    wy = 76
     say "INIM_OS_P1_SELFTEST_DRAG: x=" + str(st_drag_x) + " y=" + str(st_drag_y) + " clampx=" + str(st_drag_clamp_x) + " clampy=" + str(st_drag_clamp_y) + " released=" + str(dragging)
     open_app = 0
     dragging = 0
