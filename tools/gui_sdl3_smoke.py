@@ -263,6 +263,7 @@ def main() -> int:
         env = base_env(lib_dir)
         env["SDL_VIDEODRIVER"] = "dummy"
         env["INIMERSE_OS_P0_SECONDS"] = "1"
+        env["INIMERSE_OS_P1_SELFTEST"] = "1"
         rc, out = run_case(
             inimerse,
             REPO / "examples/inim_os/desktop.im",
@@ -275,13 +276,14 @@ def main() -> int:
             rc != 0
             or "INIM_OS_P1_READY" not in out
             or "INIM_OS_P1_FEATURES" not in out
-            or "read-only VFS" not in out
-            or "in-memory Notes" not in out
+            or "INIM_OS_P1_SELFTEST_VFS: entries=" not in out
+            or "desktop=1" not in out
+            or "INIM_OS_P1_SELFTEST_NOTES: text=a" not in out
             or "INIM_OS_P1_EXIT" not in out
         ):
             failures.append(
                 "inim_os_p1 desktop prototype failed (exit %s, missing "
-                "READY/FEATURES/VFS/Notes/EXIT markers)" % rc
+                "READY/FEATURES/VFS-selftest/Notes-selftest/EXIT markers)" % rc
             )
         else:
             print("PASS inim_os_p1 (dummy)")

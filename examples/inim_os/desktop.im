@@ -30,6 +30,27 @@ say "INIM_OS_P1_READY"
 say "INIM_OS_P1_INTERACTION: click Files / Notes / About or Start; drag title bar; type in Notes"
 say "INIM_OS_P1_FEATURES: icons, taskbar, windows, start menu, read-only VFS, in-memory Notes"
 
+# Optional self-test hook: drives the real list_dir/textbox_update code paths
+# without needing a mouse/keyboard event. Smoke sets INIMERSE_OS_P1_SELFTEST=1.
+if env("INIMERSE_OS_P1_SELFTEST") != "" {
+    st_files = split(list_dir("."), "\n")
+    st_found = 0
+    for f in st_files {
+        if f == "desktop.im" {
+            st_found = 1
+        }
+    }
+    say "INIM_OS_P1_SELFTEST_VFS: entries=" + str(len(st_files)) + " desktop=" + str(st_found)
+    st_keys = {"shift": false, "backspace": false, "enter": false}
+    for c in CHAR_KEYS {
+        st_keys[c] = false
+    }
+    st_keys["a"] = true
+    st_r = textbox_update(st_keys)
+    say "INIM_OS_P1_SELFTEST_NOTES: text=" + st_r["text"]
+    textbox_reset()
+}
+
 forever {
     # ---- input: one click event per frame (consume it) ----
     if clicked() != 0 {
