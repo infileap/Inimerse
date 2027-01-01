@@ -66,6 +66,7 @@ No function here executes anything or exits: the callers own their verdicts.
 from __future__ import annotations
 
 import os
+import shutil
 from pathlib import Path
 
 # Directories this project actually builds into.  `build` is the POSIX default;
@@ -184,3 +185,56 @@ def engine_missing(path: str | os.PathLike[str], hint: str = "") -> str:
     if hint:
         text += f" ({hint})"
     return text
+
+
+def _is_wsl_stub(path: str) -> bool:
+    """True when ``path`` is the Windows system WSL launcher, not Git Bash."""
+    if os.name != "nt":
+        return False
+    try:
+        resolved = Path(path).resolve()
+    except OSError:
+        resolved = Path(path)
+    parts = [part.lower() for part in resolved.parts]
+    return any(part in ("system32", "syswow64", "windowsapps")
+               for part in parts[:-1])
+
+
+def resolve_bash() -> str:
+    """Resolve a real bash on Windows instead of the System32 WSL stub.
+
+    ``subprocess.run(["bash", ...])`` searches the Windows PATH first and lands
+    on ``C:\\Windows\\System32\\bash.exe``, the WSL launcher.  On a machine
+    without a WSL distribution it exits with a UTF-16 "no installed
+    distributions" message, so every test that shells out to ``tools/gate.sh``
+    fails before the gate runs.  Git Bash is the bash these scripts are written
+    for, so prefer Git for Windows' own ``bash.exe`` and reject the WSL stub.
+
+    ``INIMERSE_BASH`` is used as given, mirroring ``INIMERSE_BIN``.  On POSIX
+    this is simply ``shutil.which("bash")`` with the usual fallback.
+    """
+    explicit = os.environ.get("INIMERSE_BASH", "").strip()
+    if explicit:
+        return explicit
+    found = shutil.which("bash")
+    if os.name != "nt":
+        return found or "bash"
+    if found and not _is_wsl_stub(found):
+        return found
+
+    roots = []
+    for variable in ("ProgramFiles", "ProgramFiles(x86)", "ProgramW6432"):
+        base = os.environ.get(variable, "").strip()
+        if base:
+            roots.append(Path(base) / "Git")
+    local = os.environ.get("LOCALAPPDATA", "").strip()
+    if local:
+        roots.append(Path(local) / "Programs" / "Git")
+    roots.extend((Path("C:/msys64"), Path("C:/msys64/usr")))
+    for root in roots:
+        for relative in (Path("bin") / "bash.exe",
+                         Path("usr") / "bin" / "bash.exe"):
+            candidate = root / relative
+            if candidate.is_file() and not _is_wsl_stub(str(candidate)):
+                return str(candidate)
+    return found or "bash"

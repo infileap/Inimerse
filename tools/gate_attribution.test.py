@@ -33,6 +33,8 @@ import tempfile
 import time
 from pathlib import Path
 
+from im_bin import resolve_bash
+
 ROOT = Path(__file__).resolve().parents[1]
 GATE = "tools/gate.sh"
 
@@ -79,7 +81,7 @@ def run(tree, tag, tz=None):
     env["BUILD_DIR"] = str(tree.parent / f"build-{tag}")
     if tz is not None:
         env["TZ"] = tz
-    done = subprocess.run(["bash", str(tree / GATE), "--only", "links", "--fast"],
+    done = subprocess.run([resolve_bash(), str(tree / GATE), "--only", "links", "--fast"],
                           cwd=str(tree), env=env, capture_output=True, text=True)
     return done.returncode, done.stdout, done.stderr
 
@@ -179,4 +181,3 @@ def main():
 
 if __name__ == "__main__":
     sys.exit(main())
-

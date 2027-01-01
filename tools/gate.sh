@@ -88,7 +88,7 @@
 # Exit code 0 only when every stage passed.  Each stage prints PASS/FAIL/SKIP,
 # and a summary table is printed last so a failing run is readable at a glance.
 set -uo pipefail
-
+PYTHON="${INIMERSE_PYTHON:-$(command -v python3 || command -v python || echo python3)}"
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 # This file's own path, resolved now: --required-for reads the call sites out of
 # it, and $0 is not reliable once a stage has changed directory.
@@ -257,7 +257,7 @@ stage_ctest() {
   # before its first assertion (tools/node_discovery.test.py did exactly that,
   # 4/120 runs at 32-way load).  Checked here rather than in its own stage
   # because it is a property of the suites this stage just ran.
-  python3 "$REPO_ROOT/tools/check_test_ports.py" || return 1
+  "$PYTHON" "$REPO_ROOT/tools/check_test_ports.py" || return 1
   # A green ctest only means "nothing failed".  Assert the count too, so that a
   # dropped add_test( ) cannot pass silently.
   if ! printf '%s\n' "$out" | grep -q "0 tests failed out of $EXP_CTEST"; then
@@ -330,7 +330,7 @@ stage_fuzz() {
   local seed out rc div threw untr agreed prog
   local ran=0 total_agreed=0 total_div=0 total_threw=0 total_untr=0
   for seed in $EXP_FUZZ_SEEDS; do
-    out="$(python3 "$REPO_ROOT/tools/im_diff_fuzz.py" \
+    out="$("$PYTHON" "$REPO_ROOT/tools/im_diff_fuzz.py" \
              --count "$EXP_FUZZ_COUNT" --seed "$seed" 2>&1)"
     rc=$?
     printf '%s\n' "$out"
@@ -392,7 +392,7 @@ stage_fuzz() {
 
 stage_economy() {
   # §43.5 acceptance gate: 39 checks over the migration import path.
-  python3 "$REPO_ROOT/tools/economy_migration.test.py"
+  "$PYTHON" "$REPO_ROOT/tools/economy_migration.test.py"
 }
 
 stage_node() {
@@ -513,7 +513,7 @@ stage_oauth_loop() {
   # so a command that shells out to curl with --max-time 30 freezes the window
   # for the whole timeout when the host is unreachable.  No DOM assertion can
   # see that, so assert the declaration instead.
-  if ! python3 "$REPO_ROOT/tools/check_async_commands.py"; then
+  if ! "$PYTHON" "$REPO_ROOT/tools/check_async_commands.py"; then
     echo "gate: a network-touching Tauri command is not async — it will block the UI thread." >&2
     return 1
   fi
@@ -528,11 +528,11 @@ stage_ignored_credentials() {
   # previous per-file patches passed the narrower version of this test while the
   # defect stayed live, and two credentials nearly shipped.  See docs/STATUS.md
   # §10.37 and docs/BOARD.md row 106.
-  python3 "$REPO_ROOT/tools/check_ignored_credentials.py"
+  "$PYTHON" "$REPO_ROOT/tools/check_ignored_credentials.py"
 }
 
 stage_links() {
-  python3 "$REPO_ROOT/tools/check_links.py"
+  "$PYTHON" "$REPO_ROOT/tools/check_links.py"
 }
 
 stage_doc_paths() {
@@ -542,7 +542,7 @@ stage_doc_paths() {
   # writes in backticks.  22 `docs/<name>.md` references in
   # docs/REQUIREMENTS_ANALYSIS.md pointed at files moved into docs/archive/
   # while check_links.py kept reporting 0 broken.  See docs/BOARD.md §3.
-  python3 "$REPO_ROOT/tools/check_doc_paths.py"
+  "$PYTHON" "$REPO_ROOT/tools/check_doc_paths.py"
 }
 
 stage_text_integrity() {
@@ -552,7 +552,7 @@ stage_text_integrity() {
   # answer that looks complete.  In src/mod/gui_mod.c the swallowed lines were
   # the two that prove gui_fullscreen is registered twice, and the duplicate is
   # a live defect (builtin_fullscreen is unreachable).  See docs/AUDIT.md §1.55.
-  python3 "$REPO_ROOT/tools/check_text_integrity.py"
+  "$PYTHON" "$REPO_ROOT/tools/check_text_integrity.py"
 }
 
 stage_orphan_fixtures() {
@@ -563,7 +563,7 @@ stage_orphan_fixtures() {
   # sixth and seventh were never added, and both fixtures ran green by hand
   # while nothing compared their output.  This stage compares the set of test
   # inputs against the set that actually runs.  See docs/AUDIT.md §1.59.
-  python3 "$REPO_ROOT/tools/check_orphan_fixtures.py"
+  "$PYTHON" "$REPO_ROOT/tools/check_orphan_fixtures.py"
 }
 
 stage_orphan_targets() {
@@ -577,17 +577,17 @@ stage_orphan_targets() {
   # outside its denominator by construction (`grep -c 'src/'` on it is 0).
   # This stage compares the `add_executable( )` set against the targets some
   # `add_test( )` actually names.  See docs/AUDIT.md §1.67.
-  python3 "$REPO_ROOT/tools/check_orphan_targets.py"
+  "$PYTHON" "$REPO_ROOT/tools/check_orphan_targets.py"
 }
 
 # A --shape clause that pins only a marker word asserts nothing (§10.238); a probe whose assert() is compiled out (§10.239) or that cannot reach a non-zero exit (§10.240) exits 0 whatever the engine does.
 stage_shape_assertions() {
-  python3 "$REPO_ROOT/tools/check_shape_assertions.py"
+  "$PYTHON" "$REPO_ROOT/tools/check_shape_assertions.py"
 }
 stage_probe_assertions() {
-  python3 "$REPO_ROOT/tools/check_probe_assertions.py"
+  "$PYTHON" "$REPO_ROOT/tools/check_probe_assertions.py"
 }
-stage_probe_failure_paths() { python3 "$REPO_ROOT/tools/check_probe_failure_paths.py" || return 1; }
+stage_probe_failure_paths() { "$PYTHON" "$REPO_ROOT/tools/check_probe_failure_paths.py" || return 1; }
 
 stage_line_refs() {
   # A number cited in docs/ is held by something, or it is not.  docs/ cites
@@ -605,7 +605,7 @@ stage_line_refs() {
   # It does not assert that any number is right.  A number that is still there
   # and now points at something else is not caught here.  See docs/AUDIT.md
   # 1.72 and the checker's own docstring.
-  python3 "$REPO_ROOT/tools/check_line_refs.py"
+  "$PYTHON" "$REPO_ROOT/tools/check_line_refs.py"
 }
 
 stage_release_tags() {
@@ -622,7 +622,7 @@ stage_release_tags() {
   # adds one without anyone editing it -- a checker with `v0.5.2` written in it
   # would need editing at exactly the moment it is most likely to be forgotten.
   # See docs/AUDIT.md 1.74 E.
-  python3 "$REPO_ROOT/tools/check_release_tags.py"
+  "$PYTHON" "$REPO_ROOT/tools/check_release_tags.py"
 }
 
 stage_obs_markers() {
@@ -640,7 +640,7 @@ stage_obs_markers() {
   # ceiling set to the measured value is a debt with a number on it, and paying
   # it down means lowering the ceiling in the same commit that removes the
   # pointers.  See docs/AUDIT.md 1.78.
-  python3 "$REPO_ROOT/tools/check_obs_markers.py"
+  "$PYTHON" "$REPO_ROOT/tools/check_obs_markers.py"
 }
 
 # ── the stage registry ──────────────────────────────────────────────────────
@@ -791,7 +791,7 @@ REQUIRED_SCOPES=(
 # sources with ast -- the statement, not the word -- so this stage is a reading of
 # the tree, not of the environment that happened to run it.
 stage_python_asserts() {
-  python3 "$REPO_ROOT/tools/check_python_asserts.py" || return 1
+  "$PYTHON" "$REPO_ROOT/tools/check_python_asserts.py" || return 1
 }
 
 # The gate's stage count is derived from STAGE_SPECS -- this array -- and the
@@ -803,7 +803,7 @@ stage_python_asserts() {
 # itself, so it reddens when a stage is added here, which is the day those six
 # copies go stale.
 stage_stage_count() {
-  python3 "$REPO_ROOT/tools/check_stage_count.py" || return 1
+  "$PYTHON" "$REPO_ROOT/tools/check_stage_count.py" || return 1
 }
 
 # The gate's own safety entry point, made to fail.  `--required-for` runs five
@@ -812,7 +812,7 @@ stage_stage_count() {
 # in the way each one exists to catch and requires a refusal -- in a throwaway
 # worktree, because the file under mutation is the gate that is running.
 stage_required_for() {
-  python3 "$REPO_ROOT/tools/check_required_for.py" || return 1
+  "$PYTHON" "$REPO_ROOT/tools/check_required_for.py" || return 1
 }
 
 # The corpus `aot_mir_cover` does not have.  Its comparison is byte for byte and
@@ -821,7 +821,7 @@ stage_required_for() {
 # defect -- `.declared` answering nil for every program -- lived in exactly one
 # of them and was found by a scratch script, not by the gate.
 stage_mir_vtest_parity() {
-  python3 "$REPO_ROOT/tools/check_mir_vtest_parity.py" || return 1
+  "$PYTHON" "$REPO_ROOT/tools/check_mir_vtest_parity.py" || return 1
 }
 
 # The refusal message is the only thing a reader has to decide what this route
@@ -832,7 +832,7 @@ stage_mir_vtest_parity() {
 # no handler sends a reader looking for something that is refused, and a hidden
 # handler sends them working around a limitation that is not there.
 stage_builtin_allowlist() {
-  python3 "$REPO_ROOT/tools/check_builtin_allowlist.py" || return 1
+  "$PYTHON" "$REPO_ROOT/tools/check_builtin_allowlist.py" || return 1
 }
 
 # Three files each hold the preset global list, and one says in a comment that it
@@ -842,7 +842,7 @@ stage_builtin_allowlist() {
 # value is nil.  A checker that compared declared array sizes would have called
 # them equal: the VM's array is wider than its loop.
 stage_preset_tables() {
-  python3 "$REPO_ROOT/tools/check_preset_tables.py" || return 1
+  "$PYTHON" "$REPO_ROOT/tools/check_preset_tables.py" || return 1
 }
 
 # A name in the compiler's builtin table and in no registry anywhere: a program
@@ -850,7 +850,7 @@ stage_preset_tables() {
 # on purpose -- 335 names register through mods and are not in that table, which
 # is the design, and a checker demanding equality would report them all.
 stage_builtin_registries() {
-  python3 "$REPO_ROOT/tools/check_builtin_registries.py" || return 1
+  "$PYTHON" "$REPO_ROOT/tools/check_builtin_registries.py" || return 1
 }
 
 # U+FFFD is legal.  A file that carries it decodes cleanly, so text-integrity,
@@ -858,7 +858,7 @@ stage_builtin_registries() {
 # all in comments, all irrecoverable since the first commit.  This stage holds the
 # per-file census and reddens on a new one.
 stage_encoding_damage() {
-  python3 "$REPO_ROOT/tools/check_encoding_damage.py" || return 1
+  "$PYTHON" "$REPO_ROOT/tools/check_encoding_damage.py" || return 1
 }
 
 # A fenced `<call> # <value>` in docs/SYNTAX.md is what a reader copies.  Two of
@@ -866,7 +866,7 @@ stage_encoding_damage() {
 # lines below said the opposite; measured, the block was wrong on both lines and
 # the prose was right.  This runs every such claim.
 stage_doc_examples() {
-  python3 "$REPO_ROOT/tools/check_doc_examples.py" || return 1
+  "$PYTHON" "$REPO_ROOT/tools/check_doc_examples.py" || return 1
 }
 
 # The call sites: for each stage function in this file, the repo paths it
@@ -1247,7 +1247,7 @@ stage_fences() {
   # GATE_FENCES_ROOT exists so the two directions can be shown without editing the
   # tree this stage is about: a copy carrying only escaped backticks must be green,
   # and the same copy plus one unclosed fence must be red with odd=1.
-  out="$(python3 "$REPO_ROOT/tools/check_md_fences.py" --root "${GATE_FENCES_ROOT:-$REPO_ROOT}" 2>&1)" || rc=$?
+  out="$("$PYTHON" "$REPO_ROOT/tools/check_md_fences.py" --root "${GATE_FENCES_ROOT:-$REPO_ROOT}" 2>&1)" || rc=$?
   printf '%s\n' "$out"
   vline="$(printf '%s\n' "$out" | grep '^FENCES-VERDICT|' | tail -1)"
   if [ -z "$vline" ]; then
@@ -1288,7 +1288,7 @@ stage_shared_tmp() {
   # carrying one shared path must be red with failures=1.
   local out rc vline verdict scanned failures
   rc=0
-  out="$(python3 "$REPO_ROOT/tools/check_shared_tmp.py" --root "${GATE_SHARED_TMP_ROOT:-$REPO_ROOT}" 2>&1)" || rc=$?
+  out="$("$PYTHON" "$REPO_ROOT/tools/check_shared_tmp.py" --root "${GATE_SHARED_TMP_ROOT:-$REPO_ROOT}" 2>&1)" || rc=$?
   printf '%s\n' "$out"
   vline="$(printf '%s\n' "$out" | grep '^SHARED-TMP-VERDICT|' | tail -1)"
   if [ -z "$vline" ]; then
@@ -1320,7 +1320,7 @@ stage_shared_tmp() {
   # milliseconds, and a new stage would move the stage count that four other
   # places write down.  A separate stage would buy nothing but churn.
   local dotline dot_count
-  out="$(python3 "$REPO_ROOT/tools/check_tracked_dotfiles.py" 2>&1)" || {
+  out="$("$PYTHON" "$REPO_ROOT/tools/check_tracked_dotfiles.py" 2>&1)" || {
     rc=$?
     printf '%s
 ' "$out"
@@ -1366,7 +1366,7 @@ stage_word_refs() {
   local extra
   extra=""
   if [ -n "${GATE_WORD_REFS_BASELINE:-}" ]; then extra="--baseline $GATE_WORD_REFS_BASELINE"; fi
-  out="$(python3 "$REPO_ROOT/tools/check_word_refs.py" --root "${GATE_WORD_REFS_ROOT:-$REPO_ROOT}" $extra 2>&1)" || rc=$?
+  out="$("$PYTHON" "$REPO_ROOT/tools/check_word_refs.py" --root "${GATE_WORD_REFS_ROOT:-$REPO_ROOT}" $extra 2>&1)" || rc=$?
   printf '%s\n' "$out"
   vline="$(printf '%s\n' "$out" | grep '^WORD-REF|' | tail -1)"
   if [ -z "$vline" ]; then
@@ -1392,7 +1392,7 @@ stage_word_refs() {
 # fallback adds that stage whatever the row says.  The comment is what a reader
 # uses to decide whether a change is covered, and nothing was reading it.
 stage_scope_claims() {
-  python3 "$REPO_ROOT/tools/check_scope_claims.py" || return 1
+  "$PYTHON" "$REPO_ROOT/tools/check_scope_claims.py" || return 1
 }
 GATE_START_HEAD="$(git rev-parse HEAD 2>/dev/null || true)"
 GATE_WORKTREE="$(git rev-parse --show-toplevel 2>/dev/null || true)"
@@ -1422,7 +1422,7 @@ for _spec in "${STAGE_SPECS[@]}"; do
     CTEST_REGISTERED="$(ctest --test-dir "$BUILD_DIR" -N 2>/dev/null | sed -n 's/^ *Total Tests: *//p' | tail -1)"
     _label="ctest (expect ${EXP_CTEST}, registered ${CTEST_REGISTERED:-<unreadable>}, skipped n/a)"
   fi
-stage_recon() { python3 "$REPO_ROOT/tools/check_reconciliation.py" || return 1; }
+stage_recon() { "$PYTHON" "$REPO_ROOT/tools/check_reconciliation.py" || return 1; }
   run_stage "$_label" "$_sel" "${_rest#*|}"
 done
 
@@ -1432,7 +1432,7 @@ done
 # instead of leaving a number behind that reads as designed slack.  The recorded
 # file names the load and the tree each time was measured on (the same test alone
 # takes 4.90s, which is the point of printing the load beside the margin).
-python3 "$REPO_ROOT/tools/gate_attr_readings.py" --test-dir "$BUILD_DIR"
+"$PYTHON" "$REPO_ROOT/tools/gate_attr_readings.py" --test-dir "$BUILD_DIR"
 
 # Re-read the same subject at the end.  A mismatch is not a failing stage and not
 # a test result: it says the numbers above are about more than one tree, so there

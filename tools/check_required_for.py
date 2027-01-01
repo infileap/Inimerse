@@ -56,6 +56,8 @@ import subprocess
 import sys
 import tempfile
 
+from im_bin import resolve_bash
+
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 GATE_REL = "tools/gate.sh"
 
@@ -217,7 +219,7 @@ def run_case(wt: str, name: str, subs, expected: str, clean: bool = False) -> tu
         if existed and not clean:
             marker = _read(dirty)
             _write(dirty, marker + "\n<!-- required-for case -->\n")
-        args = ["bash", os.path.join(wt, GATE_REL), "--required-for", probe]
+        args = [resolve_bash(), os.path.join(wt, GATE_REL), "--required-for", probe]
         proc = subprocess.run(args, cwd=wt, capture_output=True, text=True)
         if existed and not clean:
             _write(dirty, marker)
@@ -263,7 +265,7 @@ def make_unborn_repo(base: str) -> str:
 def run_main_path(repo: str, args, expected: str) -> tuple[bool, str]:
     """Run the command in a fixture and require exit 2 AND the guard's message."""
     proc = subprocess.run(
-        ["bash", os.path.join(repo, GATE_REL)] + args,
+        [resolve_bash(), os.path.join(repo, GATE_REL)] + args,
         cwd=repo, capture_output=True, text=True,
     )
     both = (proc.stderr or "") + (proc.stdout or "")

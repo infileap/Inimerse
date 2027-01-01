@@ -84,6 +84,8 @@ import subprocess
 import sys
 import tempfile
 
+from im_bin import resolve_bash
+
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 GATE_REL = "tools/gate.sh"
 DERIVED_ENV = "INIMERSE_STAGE_COUNT_DERIVED"
@@ -501,18 +503,7 @@ def derive(repo_root: str):
 
 def _bash():
     """Locate bash, including Git for Windows when it is not on PATH."""
-    found = shutil.which("bash")
-    if found:
-        return found
-    if os.name == "nt":
-        for base in (os.environ.get("ProgramFiles"),
-                     os.environ.get("ProgramFiles(x86)")):
-            if not base:
-                continue
-            candidate = os.path.join(base, "Git", "bin", "bash.exe")
-            if os.path.isfile(candidate):
-                return candidate
-    return "bash"
+    return resolve_bash()
 
 
 def _read(path):
