@@ -30,6 +30,97 @@ say "INIM_OS_P1_READY"
 say "INIM_OS_P1_INTERACTION: click Files / Notes / About or Start; drag title bar; type in Notes"
 say "INIM_OS_P1_FEATURES: icons, taskbar, windows, start menu, read-only VFS, in-memory Notes"
 
+func os_handle_click(cx, cy) {
+    global open_app, menu_open, dragging, drag_dx, drag_dy
+
+    # Start menu is drawn last, so test it first.
+    if menu_open != 0 {
+        if cx >= 8 {
+            if cx <= 198 {
+                if cy >= 348 {
+                    if cy <= 462 {
+                        if cy >= 358 {
+                            if cy <= 392 {
+                                open_app = 1
+                                menu_open = 0
+                            } elif cy >= 396 {
+                                if cy <= 430 {
+                                    open_app = 2
+                                    menu_open = 0
+                                } elif cy >= 434 {
+                                    if cy <= 460 {
+                                        open_app = 3
+                                        menu_open = 0
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    # Window close button / title bar drag.
+    if open_app > 0 {
+        if cx >= wx + ww - 32 {
+            if cx <= wx + ww - 8 {
+                if cy >= wy + 7 {
+                    if cy <= wy + 29 {
+                        open_app = 0
+                        dragging = 0
+                    }
+                }
+            }
+        }
+        if cx >= wx {
+            if cx <= wx + ww {
+                if cy >= wy {
+                    if cy <= wy + 32 {
+                        dragging = 1
+                        drag_dx = cx - wx
+                        drag_dy = cy - wy
+                    }
+                }
+            }
+        }
+    } else {
+        # Desktop icons (left column).
+        if cx >= 30 {
+            if cx <= 98 {
+                if cy >= 94 {
+                    if cy <= 158 {
+                        open_app = 1
+                    } elif cy >= 196 {
+                        if cy <= 260 {
+                            open_app = 2
+                        } elif cy >= 298 {
+                            if cy <= 362 {
+                                open_app = 3
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    # Taskbar Start button.
+    if cx >= 8 {
+        if cx <= 98 {
+            if cy >= 476 {
+                if cy <= 512 {
+                    if menu_open == 0 {
+                        menu_open = 1
+                    } else {
+                        menu_open = 0
+                    }
+                }
+            }
+        }
+    }
+}
+
 # Optional self-test hook: drives the real list_dir/textbox_update code paths
 # without needing a mouse/keyboard event. Smoke sets INIMERSE_OS_P1_SELFTEST=1.
 if env("INIMERSE_OS_P1_SELFTEST") != "" {
@@ -77,100 +168,33 @@ if env("INIMERSE_OS_P1_SELFTEST") != "" {
     }
     say "INIM_OS_P1_SELFTEST_NOTES_ENTER: confirm=" + st_confirm + " text=" + st_r["text"]
     textbox_reset()
+
+    # Drive the same click router used by the event loop: Files icon -> close
+    # -> Start menu -> Files item -> close -> Start menu -> Notes item -> close.
+    open_app = 0
+    menu_open = 0
+    dragging = 0
+    os_handle_click(60, 120)
+    st_click_files = open_app
+    os_handle_click(740, 94)
+    st_click_close = open_app
+    os_handle_click(50, 495)
+    st_click_menu = menu_open
+    os_handle_click(100, 380)
+    st_click_menufile = open_app
+    os_handle_click(740, 94)
+    os_handle_click(50, 495)
+    os_handle_click(100, 418)
+    st_click_notes = open_app
+    os_handle_click(740, 94)
+    dragging = 0
+    say "INIM_OS_P1_SELFTEST_CLICK: files=" + str(st_click_files) + " close=" + str(st_click_close) + " menu=" + str(st_click_menu) + " menufile=" + str(st_click_menufile) + " notes=" + str(st_click_notes)
 }
 
 forever {
     # ---- input: one click event per frame (consume it) ----
     if clicked() != 0 {
-        cx = click_x()
-        cy = click_y()
-
-        # Start menu is drawn last, so test it first.
-        if menu_open != 0 {
-            if cx >= 8 {
-                if cx <= 198 {
-                    if cy >= 348 {
-                        if cy <= 462 {
-                            if cy >= 358 {
-                                if cy <= 392 {
-                                    open_app = 1
-                                    menu_open = 0
-                                } elif cy >= 396 {
-                                    if cy <= 430 {
-                                        open_app = 2
-                                        menu_open = 0
-                                    } elif cy >= 434 {
-                                        if cy <= 460 {
-                                            open_app = 3
-                                            menu_open = 0
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
-        # Window close button / title bar drag.
-        if open_app > 0 {
-            if cx >= wx + ww - 32 {
-                if cx <= wx + ww - 8 {
-                    if cy >= wy + 7 {
-                        if cy <= wy + 29 {
-                            open_app = 0
-                            dragging = 0
-                        }
-                    }
-                }
-            }
-            if cx >= wx {
-                if cx <= wx + ww {
-                    if cy >= wy {
-                        if cy <= wy + 32 {
-                            dragging = 1
-                            drag_dx = cx - wx
-                            drag_dy = cy - wy
-                        }
-                    }
-                }
-            }
-        } else {
-            # Desktop icons (left column).
-            if cx >= 30 {
-                if cx <= 98 {
-                    if cy >= 94 {
-                        if cy <= 158 {
-                            open_app = 1
-                        } elif cy >= 196 {
-                            if cy <= 260 {
-                                open_app = 2
-                            } elif cy >= 298 {
-                                if cy <= 362 {
-                                    open_app = 3
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
-        # Taskbar Start button.
-        if cx >= 8 {
-            if cx <= 98 {
-                if cy >= 476 {
-                    if cy <= 512 {
-                        if menu_open == 0 {
-                            menu_open = 1
-                        } else {
-                            menu_open = 0
-                        }
-                    }
-                }
-            }
-        }
+        os_handle_click(click_x(), click_y())
     }
 
     # Drag the open window while the mouse button is held.

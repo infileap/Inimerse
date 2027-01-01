@@ -32,4 +32,4 @@ SDL_VIDEODRIVER=dummy python3 tools/gui_sdl3_smoke.py --inimerse build-gui/inime
 - P0/P1 只是 Scratch 风格 GUI 层的**自包含演示**：窗口、图标、菜单、点击/拖拽都由 `.im` 脚本每个 `forever` 帧自己绘制和路由；没有原生桌面壳、应用进程管理、输入法/剪贴板、窗口层级或崩溃恢复。P1 的 VFS 只是真实目录只读列表，不是完整 VFS 抽象；Notes 不落盘。
 - 没有新增 GUI 后端内建；仍使用 `docs/streams/gui-sdl3.md` 的 72 个 SDL3 内建（Windows 为既有 Win32 `gui_mod.c`）。
 - P2 建议：把图标/窗口/菜单/Notes 抽成可复用 `.im` 组件与事件循环库；接引擎完整 VFS 与 `inim` 的 `files`/`open`；再评估窗口管理器/进程隔离与 V0 能力分级，避免把演示壳误称为原生 OS。
-- 桌面图标点击与 Start 菜单路由在代码中有分支，但本轮无头 smoke 只验证渲染/事件循环与退出，不声称已做鼠标自动化点击测试。
+- 点击路由已抽成 `os_handle_click(cx, cy)`，P1 selftest 用合成坐标驱动 Files 图标、关闭按钮、Start 菜单及菜单项；仍未向 SDL3/Win32 输入层注入真实鼠标事件，因此不声称做过端到端鼠标自动化；标题栏拖拽也只走事件循环，未自动断言。
