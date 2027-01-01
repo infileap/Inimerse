@@ -47,7 +47,35 @@ if env("INIMERSE_OS_P1_SELFTEST") != "" {
     }
     st_keys["a"] = true
     st_r = textbox_update(st_keys)
-    say "INIM_OS_P1_SELFTEST_NOTES: text=" + st_r["text"]
+    say "INIM_OS_P1_SELFTEST_NOTES_A: text=" + st_r["text"]
+
+    for c in CHAR_KEYS {
+        st_keys[c] = false
+    }
+    textbox_update(st_keys)
+
+    st_keys["shift"] = true
+    st_keys["b"] = true
+    st_r = textbox_update(st_keys)
+    say "INIM_OS_P1_SELFTEST_NOTES_SHIFT: text=" + st_r["text"]
+
+    st_keys["shift"] = false
+    st_keys["b"] = false
+    textbox_update(st_keys)
+    st_keys["backspace"] = true
+    st_r = textbox_update(st_keys)
+    say "INIM_OS_P1_SELFTEST_NOTES_BACKSPACE: text=" + st_r["text"]
+
+    st_keys["backspace"] = false
+    textbox_update(st_keys)
+    st_keys["enter"] = true
+    st_r = textbox_update(st_keys)
+    if st_r["confirm"] {
+        st_confirm = "true"
+    } else {
+        st_confirm = "false"
+    }
+    say "INIM_OS_P1_SELFTEST_NOTES_ENTER: confirm=" + st_confirm + " text=" + st_r["text"]
     textbox_reset()
 }
 

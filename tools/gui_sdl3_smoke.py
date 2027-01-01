@@ -278,7 +278,10 @@ def main() -> int:
             or "INIM_OS_P1_FEATURES" not in out
             or "INIM_OS_P1_SELFTEST_VFS: entries=" not in out
             or "desktop=1" not in out
-            or "INIM_OS_P1_SELFTEST_NOTES: text=a" not in out
+            or "INIM_OS_P1_SELFTEST_NOTES_A: text=a" not in out
+            or "INIM_OS_P1_SELFTEST_NOTES_SHIFT: text=aB" not in out
+            or "INIM_OS_P1_SELFTEST_NOTES_BACKSPACE: text=a" not in out
+            or "INIM_OS_P1_SELFTEST_NOTES_ENTER: confirm=true text=" not in out
             or "INIM_OS_P1_EXIT" not in out
         ):
             failures.append(

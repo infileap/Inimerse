@@ -24,7 +24,7 @@ SDL_VIDEODRIVER=dummy python3 tools/gui_sdl3_smoke.py --inimerse build-gui/inime
 ```
 
 - `build-gui` 构建 rc=0；`SDL_VIDEODRIVER=dummy INIMERSE_OS_P0_SECONDS=1 ./build-gui/inimerse run examples/inim_os/desktop.im` 输出 `INIM_OS_P1_READY` / `INIM_OS_P1_FEATURES` / `INIM_OS_P1_EXIT` 并 rc=0。
-- `tools/gui_sdl3_smoke.py` 输出 `PASS basic (offscreen)`、`PASS canvas_demo (dummy)`、`PASS canvas_demo (offscreen)`、`PASS inim_os_p1 (dummy)`、`SDL3 GUI smoke test passed.` rc=0；P1 用例设置 `INIMERSE_OS_P1_SELFTEST=1` 并断言实际调用得到的 `SELFTEST_VFS ... desktop=1` 与 `SELFTEST_NOTES: text=a`，不再只匹配静态特性文案。
+- `tools/gui_sdl3_smoke.py` 输出 `PASS basic (offscreen)`、`PASS canvas_demo (dummy)`、`PASS canvas_demo (offscreen)`、`PASS inim_os_p1 (dummy)`、`SDL3 GUI smoke test passed.` rc=0；P1 用例设置 `INIMERSE_OS_P1_SELFTEST=1` 并断言实际调用得到的 `SELFTEST_VFS ... desktop=1`、`SELFTEST_NOTES_A: text=a`、`SELFTEST_NOTES_SHIFT: text=aB`、`SELFTEST_NOTES_BACKSPACE: text=a` 与 `SELFTEST_NOTES_ENTER: confirm=true text=`，不再只匹配静态特性文案。
 - 默认 GUI OFF 的 CTest 注册数不变（310）；本原型不新增 CTest，保持工具层 smoke。
 
 ## 未覆盖 / 下一步
