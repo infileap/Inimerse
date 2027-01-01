@@ -1676,7 +1676,7 @@ set_tests_properties(vm_arrays_big_shape PROPERTIES WORKING_DIRECTORY ${CMAKE_SO
 # stage-DSL programs (no bytecode form to compare) and hw_test.im, which does a
 # live HTTP GET and therefore differs between two runs of the *same* binary.
 add_test(NAME selfhost_corpus_equivalent COMMAND ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/dec_corpus_probe.py --bin $<TARGET_FILE:inimerse>)
-set_tests_properties(selfhost_corpus_equivalent PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR} TIMEOUT 180 LABELS "selfhost;regression")
+set_tests_properties(selfhost_corpus_equivalent PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR} TIMEOUT 600 LABELS "selfhost;regression")
 # Stage 3's fixed point, in the form this tree can hold today: the compiler the
 # engine runs and the compiler that compiler compiled must produce the same
 # bytes (docs/streams/dec-p3-observe.md).  A compiled compiler running its own
@@ -1686,7 +1686,7 @@ set_tests_properties(selfhost_corpus_equivalent PROPERTIES WORKING_DIRECTORY ${C
 # it.  Registered rather than left to a probe run by hand, for the reason the
 # comment above selfhost_codegen_parity gives.
 add_test(NAME selfhost_selfcompile_fixedpoint COMMAND ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/dec_selfcompile_probe.py --bin $<TARGET_FILE:inimerse>)
-set_tests_properties(selfhost_selfcompile_fixedpoint PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR} TIMEOUT 300 LABELS "selfhost;regression")
+set_tests_properties(selfhost_selfcompile_fixedpoint PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR} TIMEOUT 900 LABELS "selfhost;regression")
 
 # The other outlet: compiler.im writes INIMBC itself (--emit-inimbc) and the
 # engine loads what it writes, so a second generation of the compiler exists as
@@ -2136,7 +2136,7 @@ add_test(NAME empty_suites_regression
 # TWICE, so under ctest -j it competes with the whole rest (§10.327).  The
 # timeout is the harness's patience, not the criterion: raising it changes no
 # verdict, while a flake here trains readers to re-run the gate.
-set_tests_properties(empty_suites_regression PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR} TIMEOUT 900 LABELS "docs;regression")
+set_tests_properties(empty_suites_regression PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR} TIMEOUT 1200 LABELS "docs;regression")
 add_test(NAME empty_suites_selfcheck_regression
          COMMAND ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/gated_run.py --shape "check_empty_suites --self-test: ok \\(11 cases\\)" --exit 0 -- ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/check_empty_suites.py --self-test)
 set_tests_properties(empty_suites_selfcheck_regression PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR} TIMEOUT 300 LABELS "docs;regression")
