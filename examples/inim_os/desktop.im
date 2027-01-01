@@ -121,6 +121,22 @@ func os_handle_click(cx, cy) {
     }
 }
 
+func os_handle_drag(mx, my, down) {
+    global dragging, wx, wy, drag_dx, drag_dy
+    if dragging != 0 {
+        if down != 0 {
+            wx = mx - drag_dx
+            wy = my - drag_dy
+            if wx < 170 { wx = 170 }
+            if wx > 555 { wx = 555 }
+            if wy < 40 { wy = 40 }
+            if wy > 410 { wy = 410 }
+        } else {
+            dragging = 0
+        }
+    }
+}
+
 # Optional self-test hook: drives the real list_dir/textbox_update code paths
 # without needing a mouse/keyboard event. Smoke sets INIMERSE_OS_P1_SELFTEST=1.
 if env("INIMERSE_OS_P1_SELFTEST") != "" {
@@ -189,6 +205,24 @@ if env("INIMERSE_OS_P1_SELFTEST") != "" {
     os_handle_click(740, 94)
     dragging = 0
     say "INIM_OS_P1_SELFTEST_CLICK: files=" + str(st_click_files) + " close=" + str(st_click_close) + " menu=" + str(st_click_menu) + " menufile=" + str(st_click_menufile) + " notes=" + str(st_click_notes)
+
+    # Synthetic title-bar drag follows the same helper the event loop uses;
+    # this does not inject an SDL3/Win32 mouse event, it exercises the router.
+    open_app = 1
+    wx = 230
+    wy = 76
+    dragging = 0
+    os_handle_click(280, 86)
+    os_handle_drag(300, 100, 1)
+    st_drag_x = wx
+    st_drag_y = wy
+    os_handle_drag(900, 900, 1)
+    st_drag_clamp_x = wx
+    st_drag_clamp_y = wy
+    os_handle_drag(300, 100, 0)
+    say "INIM_OS_P1_SELFTEST_DRAG: x=" + str(st_drag_x) + " y=" + str(st_drag_y) + " clampx=" + str(st_drag_clamp_x) + " clampy=" + str(st_drag_clamp_y) + " released=" + str(dragging)
+    open_app = 0
+    dragging = 0
 }
 
 forever {
@@ -198,18 +232,7 @@ forever {
     }
 
     # Drag the open window while the mouse button is held.
-    if dragging != 0 {
-        if mouse_down() != 0 {
-            wx = mouse_x() - drag_dx
-            wy = mouse_y() - drag_dy
-            if wx < 170 { wx = 170 }
-            if wx > 555 { wx = 555 }
-            if wy < 40 { wy = 40 }
-            if wy > 410 { wy = 410 }
-        } else {
-            dragging = 0
-        }
-    }
+    os_handle_drag(mouse_x(), mouse_y(), mouse_down())
 
     # P1: keep keyboard state for the Notes app only while it is open.
     if open_app == 2 {
