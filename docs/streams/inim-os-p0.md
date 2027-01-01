@@ -11,7 +11,8 @@
 - 三个桌面图标：`Files`（对脚本所在目录做只读 `list_dir(".")` 视图）、`Notes`（接入 `examples/scripts/textbox.im` 的键盘输入，仅内存）、`About`（真实边界说明）。
 - 窗口：标题栏、关闭按钮、内容面板；可打开/关闭，拖动标题栏移动窗口（带边界钳制）。
 - 输入：`clicked()`/`click_x()`/`click_y()` 路由图标、Start 菜单、任务栏与关闭按钮；`mouse_down()`/`mouse_x()`/`mouse_y()` 拖拽；`wait 0.016` 约 60 FPS 并泵送 GUI 事件。
-- P1：Files 窗口每帧调用 `list_dir(".")` 并显示条目数与最多 5 个名字（读取真实目录，不写盘）；Notes 窗口通过 `CHAR_KEYS`/`key()` 喂给 textbox，保存于脚本内存 `note_text`；组件仍内联在单个 `.im` 中（尚未抽成库）。设置 `INIMERSE_OS_P1_SELFTEST=1` 会让脚本实际执行 `list_dir(".")` 与 `textbox_update({"a": true, ...})` 并打印 `INIM_OS_P1_SELFTEST_VFS` / `INIM_OS_P1_SELFTEST_NOTES`。
+- P1：Files 窗口每帧调用 `list_dir(".")` 并显示条目数与最多 5 个名字（读取真实目录，不写盘）；Notes 窗口通过 `CHAR_KEYS`/`key()` 喂给 textbox，保存于脚本内存 `note_text`；组件仍内联在单个 `.im` 中（尚未抽成库）。
+- 平台边界：POSIX 的 `env` 注册在 `src/runtime/runtime_posix.c`；Windows 的 `src/runtime/runtime.c` 现已注册同名 `env` 内建（与 `posix_env` 同语义），以修复旧 Windows 清单 P0-1 的 `unknown builtin function 'env'`。本机没有 Windows 运行证据，Windows 上仍需复跑本脚本确认。设置 `INIMERSE_OS_P1_SELFTEST=1` 会让脚本实际执行 `list_dir(".")`、`textbox_update` 的 `a` / `shift+b` / `backspace` / `enter` 分支，以及 `os_handle_click` 路由的 Files 图标、关闭按钮、Start 菜单和菜单项点击，并打印 `INIM_OS_P1_SELFTEST_VFS`、`INIM_OS_P1_SELFTEST_NOTES_A/SHIFT/BACKSPACE/ENTER` 与 `INIM_OS_P1_SELFTEST_CLICK`。
 - 退出：关闭窗口、ESC（GUI 后端的正常退出路径，`wait` 会停止线程）；无头冒烟用 `INIMERSE_OS_P0_SECONDS` 定时退出。
 
 ## 验证（2027-01-01）
