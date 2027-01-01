@@ -72,7 +72,8 @@ static int say_file(VM *vm) {
 void say_mod_register(VM *vm) {
     say_stream_register(vm);
     vm_register_builtin(vm, "say.console", say_console); vm_register_builtin(vm, "say_console", say_console);
-    vm_register_builtin(vm, "say_target", say_target); vm_register_builtin(vm, "gui_say", say_console);
+    vm_register_builtin(vm, "say_target", say_target);
+    /* Windows gui_say is registered by gui_mod_register (builtin_gui_say); POSIX still registers it in say_mod_posix.c (say_console). This platform split is intentional. */
     vm_register_builtin(vm, "say.log", say_log); vm_register_builtin(vm, "say_log", say_log);
     vm_register_builtin(vm, "say.chat", say_chat); vm_register_builtin(vm, "say_chat", say_chat);
     vm_register_builtin(vm, "say.ui", say_ui); vm_register_builtin(vm, "say_ui", say_ui);
