@@ -119,12 +119,22 @@ def _as_root(root: str | os.PathLike[str] | None) -> Path:
 
 
 def find_build_dir(root: str | os.PathLike[str] | None = None) -> Path:
-    """The first conventional build directory that exists.
+    """The first conventional build directory that exists and was configured.
 
-    Falls back to ``<root>/build`` so callers always get a path to join with;
-    the caller's existence check stays the authority on whether it was built.
+    A directory left behind by an interrupted or empty run is not a build tree:
+    prefer one carrying CMakeCache.txt, then one carrying CTestTestfile.cmake,
+    and only then the first existing conventional directory.  This is what
+    lets CI use ``build-windows-gcc`` while a stale empty ``build/`` sits beside
+    it.  Falls back to ``<root>/build`` so callers always get a path to join
+    with; the caller's existence check stays the authority on whether it was
+    built.
     """
     root = _as_root(root)
+    for marker in ("CMakeCache.txt", "CTestTestfile.cmake"):
+        for dir_name in BUILD_DIR_NAMES:
+            candidate = root / dir_name
+            if (candidate / marker).is_file():
+                return candidate
     for dir_name in BUILD_DIR_NAMES:
         candidate = root / dir_name
         if candidate.is_dir():
