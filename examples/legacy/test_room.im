@@ -6,7 +6,7 @@
 # process alive). See examples/legacy/README.md.
 # The Windows server_mod.c implements the intended lifecycle and is exercised
 # below when the test is run on Windows.
-posix = spi_has("list_dir") == 1
+posix = spi_has("time_ms") == 1
 if posix {
     say "test_room SKIP: POSIX server_mod_posix.c join/status port mismatch and child-process leak; run on Windows for the full lifecycle"
 } else {

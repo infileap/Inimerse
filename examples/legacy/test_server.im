@@ -1,7 +1,7 @@
 # test_server.im - server query builtins; assertions adapt to platform shape.
 # POSIX: 19 candidate rooms 11510..11690 (step 10), port_check = "port is free".
 # Windows: 6 fixed ports, port_check = "something is listening".
-posix = spi_has("list_dir") == 1
+posix = spi_has("time_ms") == 1
 ok = true
 
 ports = trim(server_ports())

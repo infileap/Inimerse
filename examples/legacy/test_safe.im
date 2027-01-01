@@ -3,7 +3,7 @@
 #        (they are registered with flags 0); Windows io_mod guards all three.
 # The test asserts each operation against spi_has(name), so it is valid on both
 # platforms and both modes.  Run with LEGACY_TMP set to a disposable directory.
-posix = spi_has("list_dir") == 1
+posix = spi_has("time_ms") == 1
 tmp = env("LEGACY_TMP")
 if tmp == "" { throw "test_safe: set LEGACY_TMP to a disposable directory" }
 ok = true

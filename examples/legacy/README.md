@@ -95,6 +95,10 @@ These are real current limits, not test conveniences:
    ports; Windows exposes 6 fixed ports. The test checks the platform's shape
    and the query invariants; only the POSIX run was executed.
 
+7. **Platform marker.** Legacy scripts use `spi_has("time_ms")` (POSIX-only
+   runtime builtin) to select their POSIX branch; `list_dir` is no longer a
+   platform marker after Windows gained `list_dir` in P0-1b.
+
 ## CTest
 
 These files are intentionally **not** registered in CTest and were not added to
