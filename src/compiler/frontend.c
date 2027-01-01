@@ -11,6 +11,11 @@
 #include <stdlib.h>
 #include <string.h>
 
+#ifdef _WIN32
+#include <fcntl.h>
+#include <io.h>
+#endif
+
 #include "compiler.h"
 #include "../parser/parser.h"
 #include "../common/common.h"
@@ -84,6 +89,9 @@ int compiler_desugar_stage_write_file(const char *in, const char *out) {
         free(text);
         return 1;
     }
+#ifdef _WIN32
+    if (!out) _setmode(_fileno(stdout), _O_BINARY);
+#endif
     fputs(text, fo);
     if (out) fclose(fo);
     fprintf(stderr, "desugar: %d lines processed -> %s\n", lines, out ? out : "(stdout)");

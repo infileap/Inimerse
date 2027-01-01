@@ -40,6 +40,8 @@ import subprocess
 import sys
 import tempfile
 
+from im_bin import resolve_bash
+
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 GATE = os.path.join(REPO_ROOT, "tools", "gate.sh")
 
@@ -116,7 +118,7 @@ def required_for(repo_root: str, rel: str) -> int | None:
         if staged.returncode != 0:
             return None
         proc = subprocess.run(
-            ["bash", os.path.join(repo_root, "tools", "gate.sh"), "--required-for", "staged"],
+            [resolve_bash(), os.path.join(repo_root, "tools", "gate.sh"), "--required-for", "staged"],
             cwd=repo_root,
             capture_output=True,
             text=True,

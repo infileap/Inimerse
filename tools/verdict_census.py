@@ -57,6 +57,8 @@ import subprocess
 import sys
 import tempfile
 
+from im_bin import resolve_bash
+
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 # Per-checker mutation for the ``emptied`` column.  (description, shell) run
@@ -220,7 +222,7 @@ def emptied_tree(root: str, tmp: str, name: str, ref: str, script: str,
     else:
         subprocess.run(["git", "worktree", "add", "--detach", dest, ref],
                        cwd=root, check=True, capture_output=True)
-    subprocess.run(["bash", "-c", script], cwd=dest, check=False,
+    subprocess.run([resolve_bash(), "-c", script], cwd=dest, check=False,
                    capture_output=True, env=env)
     return dest
 

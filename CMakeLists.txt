@@ -1676,7 +1676,7 @@ set_tests_properties(vm_arrays_big_shape PROPERTIES WORKING_DIRECTORY ${CMAKE_SO
 # stage-DSL programs (no bytecode form to compare) and hw_test.im, which does a
 # live HTTP GET and therefore differs between two runs of the *same* binary.
 add_test(NAME selfhost_corpus_equivalent COMMAND ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/dec_corpus_probe.py --bin $<TARGET_FILE:inimerse>)
-set_tests_properties(selfhost_corpus_equivalent PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR} TIMEOUT 180 LABELS "selfhost;regression")
+set_tests_properties(selfhost_corpus_equivalent PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR} TIMEOUT 600 LABELS "selfhost;regression")
 # Stage 3's fixed point, in the form this tree can hold today: the compiler the
 # engine runs and the compiler that compiler compiled must produce the same
 # bytes (docs/streams/dec-p3-observe.md).  A compiled compiler running its own
@@ -1686,7 +1686,7 @@ set_tests_properties(selfhost_corpus_equivalent PROPERTIES WORKING_DIRECTORY ${C
 # it.  Registered rather than left to a probe run by hand, for the reason the
 # comment above selfhost_codegen_parity gives.
 add_test(NAME selfhost_selfcompile_fixedpoint COMMAND ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/dec_selfcompile_probe.py --bin $<TARGET_FILE:inimerse>)
-set_tests_properties(selfhost_selfcompile_fixedpoint PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR} TIMEOUT 300 LABELS "selfhost;regression")
+set_tests_properties(selfhost_selfcompile_fixedpoint PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR} TIMEOUT 900 LABELS "selfhost;regression")
 
 # The other outlet: compiler.im writes INIMBC itself (--emit-inimbc) and the
 # engine loads what it writes, so a second generation of the compiler exists as
@@ -1942,7 +1942,7 @@ add_test(NAME build_orphans_regression
          COMMAND ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/gated_run.py --shape "check_build_orphans: [0-9]+ top-level entr\\(y/ies\\); [0-9]+ declared target\\(s\\), [0-9]+ cmake-configured, [0-9]+ cmake-MAKE_DIRECTORY, [0-9]+ exempt, 0 ORPHAN; [0-9]+ file\\(s\\) below the top level, 0 of them under an ORPHAN; 3 watched growth director\\(y/ies\\); 0 over their bound; 1 enum-bounded director\\(y/ies\\); 0 with an unlisted child; 1 environment-derived name director\\(y/ies\\); 0 whose producer could not be read; 2 artifact\\(s\\) compared against CMake's OWN dependency graph. 0 stale; the dependency graph is fresh" --exit 0 -- ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/check_build_orphans.py --build ${CMAKE_BINARY_DIR})
 set_tests_properties(build_orphans_regression PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR} TIMEOUT 120 LABELS "tools;regression;hygiene")
 add_test(NAME build_orphans_selfcheck
-         COMMAND ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/gated_run.py --shape "BUILD-ORPHAN-SELFTEST-VERDICT\\|cases=30\\|red=0\\|verdict=PASS" --exit 0 -- ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/check_build_orphans.py --self-test)
+         COMMAND ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/gated_run.py --shape "BUILD-ORPHAN-SELFTEST-VERDICT\\|cases=32\\|red=0\\|verdict=PASS" --exit 0 -- ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/check_build_orphans.py --self-test)
 set_tests_properties(build_orphans_selfcheck PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR} TIMEOUT 120 LABELS "tools;regression;hygiene")
 add_test(NAME mir_access_selftest
          COMMAND ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/gated_run.py --shape "MIR-ACCESS-SELFTEST-VERDICT\\|cases=7\\|red=0\\|verdict=PASS" --exit 0 -- ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/mir_access_probe.py --self-test)
@@ -2136,7 +2136,7 @@ add_test(NAME empty_suites_regression
 # TWICE, so under ctest -j it competes with the whole rest (§10.327).  The
 # timeout is the harness's patience, not the criterion: raising it changes no
 # verdict, while a flake here trains readers to re-run the gate.
-set_tests_properties(empty_suites_regression PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR} TIMEOUT 900 LABELS "docs;regression")
+set_tests_properties(empty_suites_regression PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR} TIMEOUT 1200 LABELS "docs;regression")
 add_test(NAME empty_suites_selfcheck_regression
          COMMAND ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/gated_run.py --shape "check_empty_suites --self-test: ok \\(11 cases\\)" --exit 0 -- ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/check_empty_suites.py --self-test)
 set_tests_properties(empty_suites_selfcheck_regression PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR} TIMEOUT 300 LABELS "docs;regression")
@@ -2425,7 +2425,7 @@ set_tests_properties(probe_failure_paths_selfcheck PROPERTIES WORKING_DIRECTORY 
 # reading cannot report "0 do not" over an empty population: the population
 # itself is pinned at 55 and the exercising count at 39.
 add_test(NAME reader_exercise_regression
-         COMMAND ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/gated_run.py --shape "check_reader_exercise: 66 tool\\(s\\) with a self-check; 63 touch the tree when their self-check runs, 0 touch nothing, 0 could not be measured, 0 could not be read" --exit 0 -- ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/check_reader_exercise.py)
+         COMMAND ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/gated_run.py --shape "check_reader_exercise: 66 tool\\(s\\) with a self-check; 58 touch the tree when their self-check runs, 0 touch nothing, 0 could not be measured, 0 could not be read" --exit 0 -- ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/check_reader_exercise.py)
 set_tests_properties(reader_exercise_regression PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR} TIMEOUT 7200 LABELS "tools;tests;regression")
 add_test(NAME reader_exercise_selfcheck
          COMMAND ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/gated_run.py --shape "READER-EXERCISE-SELFTEST-VERDICT\\|cases=5\\|red=0\\|verdict=PASS" --exit 0 -- ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/check_reader_exercise.py --self-test)

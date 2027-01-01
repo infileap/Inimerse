@@ -1303,7 +1303,14 @@ TYPE_ROUTE_EXPECTED = [
     "TY5|true", "TY6|true", "TY7|true", "TY8|true",
 ]
 
-BANNER = re.compile(r"^\[(mod|infiverse|verse_dist)")
+# Module-load diagnostics printed by the engine before the program's own output.
+# Windows prints two extra startup lines to stdout; keep the filter exact so a
+# program's own output is never silently dropped.
+BANNER = re.compile(
+    r"^\[(mod|infiverse|verse_dist)"
+    r"|^\[vm\] builtin '[^']*' is already registered; the first one stays$"
+    r"|^\[build模组\] 已加载$"
+)
 
 
 def git_show(ref, path):

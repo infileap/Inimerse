@@ -60,6 +60,8 @@ import os
 import re
 import sys
 
+from im_bin import find_build_dir
+
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CMAKE = os.path.join(REPO_ROOT, "CMakeLists.txt")
 
@@ -129,21 +131,30 @@ EXEMPT_PREFIXES = {
 
 
 def declarations(cmake_text: str):
-    """(targets, make_directories) declared in CMakeLists.txt."""
+    """(targets, make_directories, configured_files) declared in CMakeLists."""
     targets = set(re.findall(r"add_executable\(\s*([A-Za-z_0-9-]+)", cmake_text))
     made = {os.path.basename(p.strip().rstrip(")"))
             for p in re.findall(r"file\(MAKE_DIRECTORY\s+([^)]+)\)", cmake_text)}
-    return targets, made
+    configured = {
+        os.path.basename(path.strip())
+        for path in re.findall(
+            r"configure_file\([^)]*\$\{CMAKE_BINARY_DIR\}/([^)\s\"]+)",
+            cmake_text)}
+    return targets, made, configured
 
 
-def classify(entries, targets, made):
-    """{entry: origin} for every entry, origin in the four known kinds."""
+def classify(entries, targets, made, configured=None):
+    """{entry: origin} for every entry, origin in the known kinds."""
+    configured = configured or set()
     out = {}
     for name in entries:
         if name in CMAKE_FILES:
             out[name] = "cmake-configured"
-        elif name in targets:
+        elif name in targets or (name.endswith(".exe")
+                                 and name[:-4] in targets):
             out[name] = "declared-target"
+        elif name in configured:
+            out[name] = "cmake-configured"
         elif name in made:
             out[name] = "cmake-MAKE_DIRECTORY"
         elif name in EXEMPT or any(name.startswith(p) for p in EXEMPT_PREFIXES):
@@ -653,7 +664,7 @@ def file_counts(build_dir: str) -> dict:
 
 def scan(build_dir: str = None, cmake_text: str = None):
     """(classification, orphans) or (None, None) if the tree cannot be read."""
-    build_dir = build_dir or os.path.join(REPO_ROOT, "build")
+    build_dir = build_dir or str(find_build_dir(REPO_ROOT))
     if not os.path.isdir(build_dir):
         return None, None
     try:
@@ -666,8 +677,8 @@ def scan(build_dir: str = None, cmake_text: str = None):
                 cmake_text = fh.read()
         except OSError:
             return None, None
-    targets, made = declarations(cmake_text)
-    result = classify(entries, targets, made)
+    targets, made, configured = declarations(cmake_text)
+    result = classify(entries, targets, made, configured)
     orphans = [name for name, origin in result.items() if origin == "ORPHAN"]
     return result, orphans
 
@@ -678,9 +689,14 @@ def self_test() -> int:
         "add_executable(inimerse src/main.c)\n"
         "add_executable(aot-mir src/compilation/aot_mir_tool.c)\n"
         "file(MAKE_DIRECTORY ${CMAKE_BINARY_DIR}/range_meta_sandbox)\n"
+        "configure_file(app.rc.in ${CMAKE_BINARY_DIR}/generated.rc @ONLY)\n"
     )
     cases = [
         ("a declared target is accounted for", "inimerse", "declared-target"),
+        ("a declared Windows executable is accounted for",
+         "inimerse.exe", "declared-target"),
+        ("a configure_file output is accounted for",
+         "generated.rc", "cmake-configured"),
         ("a CMake file is accounted for", "CMakeCache.txt", "cmake-configured"),
         ("a MAKE_DIRECTORY is accounted for", "range_meta_sandbox",
          "cmake-MAKE_DIRECTORY"),
@@ -689,7 +705,7 @@ def self_test() -> int:
          ".gate-stage-ctest-expect-280.log", "exempt"),
         ("an unlisted name is an ORPHAN", "mystery-artifact", "ORPHAN"),
     ]
-    targets, made = declarations(cmake)
+    targets, made, configured = declarations(cmake)
     red = 0
     # A suite that runs no classifier cases reports success by arithmetic alone
     # (docs/STATUS.md 10.293).  `check_empty_suites` empties THIS table and
@@ -702,7 +718,7 @@ def self_test() -> int:
               "expected=at-least-one|got=0|verdict=FAIL")
         red += 1
     for label, name, want in cases:
-        got = classify([name], targets, made).get(name)
+        got = classify([name], targets, made, configured).get(name)
         ok = got == want
         red += 0 if ok else 1
         print("BUILD-ORPHAN-SELFTEST|%s|want=%s|got=%s|verdict=%s"
@@ -1012,11 +1028,12 @@ def self_test() -> int:
         print("BUILD-ORPHAN-SELFTEST|RED|case=the-reader-reads-build|got=None|verdict=FAIL")
         red += 1
     else:
-        ok = "inimerse" in result and result["inimerse"] == "declared-target"
+        expected = "inimerse.exe" if os.name == "nt" else "inimerse"
+        ok = expected in result and result[expected] == "declared-target"
         red += 0 if ok else 1
         print("BUILD-ORPHAN-SELFTEST|%s|case=the-reader-finds-a-known-target"
               "|got=%s|verdict=%s" % ("case" if ok else "RED",
-                                      result.get("inimerse"), "PASS" if ok else "FAIL"))
+                                      result.get(expected), "PASS" if ok else "FAIL"))
         print("     the reader attributes build/inimerse to its add_executable line")
     for label, ok in extra_checks:
         red += 0 if ok else 1

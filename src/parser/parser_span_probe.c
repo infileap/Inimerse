@@ -4,6 +4,11 @@
    Usage:
      parser_span_probe --tokens <source>
      parser_span_probe <source>
+     parser_span_probe [--tokens] --file <source-file>
+
+   --file reads the source as UTF-8 bytes.  Windows passes command-line text
+   through the ANSI code page, so non-ASCII source passed as an argument is
+   already damaged before main() sees it; a file preserves the bytes.
 
    Output is one line per token/node:
      T <tokenType> <start> <end> <line> <col> <endLine> <endCol>
@@ -186,27 +191,72 @@ static void dump_stmt(const Stmt *s) {
 }
 
 int main(int argc, char **argv) {
-    if (argc != 2 && argc != 3) {
-        fprintf(stderr, "usage: parser_span_probe [--tokens] <source>\n");
+    int tokens = 0;
+    const char *source = NULL;
+    const char *file = NULL;
+    if (argc == 2 && strcmp(argv[1], "--tokens") != 0) {
+        source = argv[1];
+    } else if (argc == 3 && strcmp(argv[1], "--tokens") == 0) {
+        tokens = 1;
+        source = argv[2];
+    } else if (argc == 3 && strcmp(argv[1], "--file") == 0) {
+        file = argv[2];
+    } else if (argc == 4 && strcmp(argv[1], "--tokens") == 0
+               && strcmp(argv[2], "--file") == 0) {
+        tokens = 1;
+        file = argv[3];
+    } else {
+        fprintf(stderr, "usage: parser_span_probe [--tokens] <source> | "
+                        "[--tokens] --file <source-file>\n");
         return 2;
     }
-    if (argc == 3) {
-        if (strcmp(argv[1], "--tokens") != 0) {
-            fprintf(stderr, "usage: parser_span_probe [--tokens] <source>\n");
+    char *owned = NULL;
+    if (file) {
+        FILE *f = fopen(file, "rb");
+        if (!f) {
+            fprintf(stderr, "parser_span_probe: cannot read %s\n", file);
             return 2;
         }
+        if (fseek(f, 0, SEEK_END) != 0) {
+            fclose(f);
+            fprintf(stderr, "parser_span_probe: cannot read %s\n", file);
+            return 2;
+        }
+        long len = ftell(f);
+        if (len < 0) {
+            fclose(f);
+            fprintf(stderr, "parser_span_probe: cannot read %s\n", file);
+            return 2;
+        }
+        rewind(f);
+        owned = (char *)malloc((size_t)len + 1);
+        if (!owned) {
+            fclose(f);
+            return 1;
+        }
+        size_t got = fread(owned, 1, (size_t)len, f);
+        fclose(f);
+        owned[got] = '\0';
+        source = owned;
+    }
+    if (tokens) {
         Lexer lex;
-        lexer_init(&lex, argv[2]);
+        lexer_init(&lex, source);
         Token t = lex.current;
         for (;;) {
             print_span("T", "-", t.span);
             if (t.type == TOK_EOF) break;
             t = lexer_next(&lex);
         }
+        free(owned);
         return 0;
     }
-    Program *prog = parse_program(argv[1]);
-    if (!prog) return 1;
+    Program *prog = parse_program(source);
+    if (!prog) {
+        free(owned);
+        return 1;
+    }
     for (int i = 0; i < prog->count; i++) dump_stmt(prog->stmts[i]);
+    free(owned);
     return 0;
 }

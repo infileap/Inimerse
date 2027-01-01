@@ -30,21 +30,21 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-
 #include "dir.h"
 #include "gzip.h"
 #include "platform.h"
 #include "sha256.h"
 #include "vverse_pack.h"
-
 #ifdef _WIN32
 #include <process.h>
+#define PROBE_RMDIR _rmdir
+#include <direct.h>
 #define PROBE_PID ((long)_getpid())
 #else
 #include <unistd.h>
 #define PROBE_PID ((long)getpid())
+#define PROBE_RMDIR rmdir
 #endif
-
 static int failures = 0;
 static int checks = 0;
 
@@ -85,7 +85,7 @@ static void rm_rf(const char *path) {
         }
         im_dir_close(d);
     }
-    remove(path);
+    PROBE_RMDIR(path);
 }
 
 static unsigned char *rfile(const char *rel, size_t *out_len) {

@@ -511,7 +511,7 @@ def probe(path: Path, frozen_timeout: int = 120) -> dict:
     # census called that GUARDED.  So run the copy unfrozen first, and refuse to
     # verdict a tool that does not pass its own self-test.
     try:
-        healthy = run_copy(src, path, flag, env, timeout=180)
+        healthy = run_copy(src, path, flag, env, timeout=600 if os.name == "nt" else 180)
     except subprocess.TimeoutExpired:
         return {"tool": path.name, "outcome": "NOT-MEASURED",
                 "detail": "the unfrozen copy did not finish; the probe hung"}

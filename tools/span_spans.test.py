@@ -8,11 +8,22 @@ record/const statements.  Columns are 1-based BYTE columns.
 """
 import subprocess
 import sys
+import tempfile
 
 
 def run_probe(probe, source, tokens=False):
-    args = [probe] + (["--tokens"] if tokens else []) + [source]
-    proc = subprocess.run(args, capture_output=True, text=True, encoding="utf-8", errors="replace")
+    # Pass the source through a UTF-8 file.  Windows delivers argv text in the
+    # ANSI code page, so a non-ASCII argument such as '"hé"' is already
+    # damaged before the probe's main() sees it.
+    with tempfile.NamedTemporaryFile(suffix=".im", delete=False) as handle:
+        handle.write(source.encode("utf-8"))
+        path = handle.name
+    args = [probe] + (["--tokens"] if tokens else []) + ["--file", path]
+    try:
+        proc = subprocess.run(args, capture_output=True, text=True, encoding="utf-8", errors="replace")
+    finally:
+        import os
+        os.unlink(path)
     if proc.returncode != 0:
         raise AssertionError(f"probe failed rc={proc.returncode}: {proc.stderr}")
     rows = []

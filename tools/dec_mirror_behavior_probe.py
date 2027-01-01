@@ -53,6 +53,8 @@ import subprocess
 import sys
 import tempfile
 
+from im_bin import resolve_engine
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 
@@ -252,7 +254,7 @@ def report(name, routes):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--bin", default=os.path.join(ROOT, "build", "inimerse"))
+    ap.add_argument("--bin", default=str(resolve_engine(ROOT)))
     ap.add_argument("--timeout", type=int, default=300)
     args = ap.parse_args()
 

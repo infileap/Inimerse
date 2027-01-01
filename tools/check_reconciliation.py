@@ -28,10 +28,13 @@ Usage:
 """
 
 import ast
+import os
 import re
 import subprocess
 import sys
 from pathlib import Path
+
+from im_bin import find_build_dir
 
 ROOT = Path(__file__).resolve().parent.parent
 BOARD = ROOT / "docs" / "BOARD.md"
@@ -46,22 +49,123 @@ def _run(cmd):
     return p.returncode, p.stdout + p.stderr
 
 
+def _platform_condition(expr):
+    """Evaluate the platform atoms in a CMake if() condition.
+
+    Options this check does not know are assumed enabled, matching the source
+    count: CMake lists every option-registered test and only the platform ones
+    are absent from a configured tree.
+    """
+    tokens = re.findall(r"\(|\)|[A-Za-z_][A-Za-z0-9_]*", expr)
+    it = iter(tokens)
+    tok = next(it, None)
+
+    def advance():
+        nonlocal tok
+        tok = next(it, None)
+
+    def atom(name):
+        u = name.upper()
+        if u == "WIN32":
+            return os.name == "nt"
+        if u == "APPLE":
+            return sys.platform == "darwin"
+        if u == "UNIX":
+            return os.name != "nt"
+        if u == "MSVC":
+            return sys.platform == "win32"
+        if u == "MINGW":
+            return sys.platform == "win32" and os.environ.get("MSYSTEM", "") != ""
+        return True
+
+    def parse_or():
+        value = parse_and()
+        while tok is not None and tok.upper() == "OR":
+            advance()
+            value = value or parse_and()
+        return value
+
+    def parse_and():
+        value = parse_not()
+        while tok is not None and tok.upper() == "AND":
+            advance()
+            value = value and parse_not()
+        return value
+
+    def parse_not():
+        nonlocal tok
+        if tok is not None and tok.upper() == "NOT":
+            advance()
+            return not parse_not()
+        if tok == "(":
+            advance()
+            value = parse_or()
+            advance()
+            return value
+        name = tok
+        advance()
+        return atom(name)
+
+    return parse_or()
+
+
+def _add_test_counts(cmake_text):
+    """(all add_test lines, add_test lines active on this platform)."""
+    total = 0
+    active = 0
+    # Each entry is {"parent": bool, "any_taken": bool, "active": bool}.
+    stack = []
+    for line in cmake_text.splitlines():
+        s = line.strip()
+        m = re.match(r"if\s*\((.*)\)\s*$", s)
+        if m:
+            parent = all(entry["active"] for entry in stack)
+            taken = _platform_condition(m.group(1))
+            stack.append({"parent": parent, "any_taken": taken,
+                          "active": parent and taken})
+            continue
+        m = re.match(r"elseif\s*\((.*)\)\s*$", s)
+        if m:
+            if stack:
+                entry = stack.pop()
+                taken = ((not entry["any_taken"])
+                         and _platform_condition(m.group(1)))
+                entry["any_taken"] = entry["any_taken"] or taken
+                entry["active"] = entry["parent"] and taken
+                stack.append(entry)
+            continue
+        if re.match(r"else\s*\(", s):
+            if stack:
+                entry = stack.pop()
+                entry["active"] = entry["parent"] and not entry["any_taken"]
+                entry["any_taken"] = True
+                stack.append(entry)
+            continue
+        if re.match(r"endif\s*\(", s):
+            if stack:
+                stack.pop()
+            continue
+        if "add_test(" in line:
+            total += 1
+            if all(entry["active"] for entry in stack):
+                active += 1
+    return total, active
+
 def key_ctest_count():
-    n_add = sum(
-        1 for line in (ROOT / "CMakeLists.txt").read_text().splitlines()
-        if "add_test(" in line
-    )
-    rc, out = _run(["ctest", "--test-dir", str(ROOT / "build"), "-N"])
+    n_add, n_active = _add_test_counts((ROOT / "CMakeLists.txt").read_text())
+    rc, out = _run(["ctest", "--test-dir", str(find_build_dir(ROOT)), "-N"])
     m = re.search(r"Total Tests: (\d+)", out)
     n_ctest = int(m.group(1)) if m else -1
     gate = (ROOT / "tools" / "gate.sh").read_text()
     m = re.search(r'EXP_CTEST="\$\{EXP_CTEST:-(\d+)\}"', gate)
     n_exp = int(m.group(1)) if m else -1
+    agree = n_exp == n_add and n_ctest == n_active
     return (
-        n_add == n_ctest == n_exp,
+        agree,
         n_add,
-        "add_test=%d|ctest-N=%d|EXP_CTEST=%d%s"
-        % (n_add, n_ctest, n_exp, "" if n_add == n_ctest == n_exp else "|three-numbers-disagree"),
+        "add_test=%d|active-on-this-platform=%d|ctest-N=%d|EXP_CTEST=%d%s"
+        % (n_add, n_active, n_ctest, n_exp,
+           "" if agree else "|three-numbers-disagree"),
     )
 
 
