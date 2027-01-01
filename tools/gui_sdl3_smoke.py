@@ -264,6 +264,8 @@ def main() -> int:
         env["SDL_VIDEODRIVER"] = "dummy"
         env["INIMERSE_OS_P0_SECONDS"] = "1"
         env["INIMERSE_OS_P1_SELFTEST"] = "1"
+        notes_path = tmp / "inim_os_notes.txt"
+        env["INIMERSE_OS_NOTES"] = str(notes_path)
         rc, out = run_case(
             inimerse,
             REPO / "examples/inim_os/desktop.im",
@@ -278,6 +280,8 @@ def main() -> int:
             or "INIM_OS_P1_FEATURES" not in out
             or "INIM_OS_P1_SELFTEST_VFS: entries=" not in out
             or "desktop=1" not in out
+            or "INIM_OS_P1_SELFTEST_PERSIST: write=1 text=persist-aB" not in out
+            or "INIM_OS_P1_SELFTEST_PERSIST_ENTER: confirm=true saved=ab" not in out
             or "INIM_OS_P1_SELFTEST_NOTES_A: text=a" not in out
             or "INIM_OS_P1_SELFTEST_NOTES_SHIFT: text=aB" not in out
             or "INIM_OS_P1_SELFTEST_NOTES_BACKSPACE: text=a" not in out
@@ -292,6 +296,11 @@ def main() -> int:
             )
         else:
             print("PASS inim_os_p1 (dummy)")
+        if (
+            not notes_path.is_file()
+            or notes_path.read_text(encoding="utf-8", errors="replace") != "ab"
+        ):
+            failures.append("inim_os_p1 Notes persistence file was not written")
 
         if failures:
             print("\nSmoke test FAILED:")

@@ -3,7 +3,9 @@
 # It is intentionally a pure .im program: no native window manager yet.
 # Click the desktop icons or Start menu to open apps; drag a title bar.
 # P1: real read-only VFS listing via list_dir(".") and Notes keyboard input
-# through examples/scripts/textbox.im; no native window manager or writes yet.
+# through examples/scripts/textbox.im.
+# P1.5: Notes persist through read_file/write_file when Enter is pressed.
+# Set INIMERSE_OS_NOTES to override the file (default: inim_os_notes.txt).
 # Close the window (or set INIMERSE_GUI_AUTOCLOSE_MS) to exit.
 
 import "../scripts/textbox.im"
@@ -20,7 +22,13 @@ drag_dx = 0
 drag_dy = 0
 menu_open = 0
 stop_after = 0
-note_text = ""
+notes_path = "inim_os_notes.txt"
+notes_env = env("INIMERSE_OS_NOTES")
+if notes_env != "" {
+    notes_path = notes_env
+}
+note_text = read_file(notes_path)
+note_saved = 0
 stop_env = env("INIMERSE_OS_P0_SECONDS")
 if stop_env != "" {
     stop_after = int(stop_env)
@@ -140,6 +148,17 @@ func os_handle_drag(mx, my, down) {
     }
 }
 
+func os_handle_notes(keys) {
+    global note_text, note_saved
+    prev_note = note_text
+    r = textbox_update(keys)
+    note_text = r["text"]
+    if r["confirm"] {
+        note_saved = write_file(notes_path, prev_note)
+    }
+    return r
+}
+
 # Optional self-test hook: drives the real list_dir/textbox_update code paths
 # without needing a mouse/keyboard event. Smoke sets INIMERSE_OS_P1_SELFTEST=1.
 if env("INIMERSE_OS_P1_SELFTEST") != "" {
@@ -151,6 +170,9 @@ if env("INIMERSE_OS_P1_SELFTEST") != "" {
         }
     }
     say "INIM_OS_P1_SELFTEST_VFS: entries=" + str(len(st_files)) + " desktop=" + str(st_found)
+    st_w = write_file(notes_path, "persist-aB")
+    st_read = read_file(notes_path)
+    say "INIM_OS_P1_SELFTEST_PERSIST: write=" + str(st_w) + " text=" + st_read
     st_keys = {"shift": false, "backspace": false, "enter": false}
     for c in CHAR_KEYS {
         st_keys[c] = false
@@ -186,6 +208,35 @@ if env("INIMERSE_OS_P1_SELFTEST") != "" {
         st_confirm = "false"
     }
     say "INIM_OS_P1_SELFTEST_NOTES_ENTER: confirm=" + st_confirm + " text=" + st_r["text"]
+    textbox_reset()
+
+    # Exercise the actual Notes Enter path used by the frame loop: type a and b
+    # through os_handle_notes(), release both, then send Enter and read the file
+    # back from disk. This is what the P1.5 persistence claims.
+    note_text = ""
+    textbox_reset()
+    st_nkeys = {"shift": false, "backspace": false, "enter": false}
+    for c in CHAR_KEYS {
+        st_nkeys[c] = false
+    }
+    st_nkeys["a"] = true
+    st_nr = os_handle_notes(st_nkeys)
+    st_nkeys["a"] = false
+    st_nr = os_handle_notes(st_nkeys)
+    st_nkeys["b"] = true
+    st_nr = os_handle_notes(st_nkeys)
+    st_nkeys["b"] = false
+    st_nr = os_handle_notes(st_nkeys)
+    st_nkeys["enter"] = true
+    st_nr = os_handle_notes(st_nkeys)
+    if st_nr["confirm"] {
+        st_nconfirm = "true"
+    } else {
+        st_nconfirm = "false"
+    }
+    say "INIM_OS_P1_SELFTEST_PERSIST_ENTER: confirm=" + st_nconfirm + " saved=" + read_file(notes_path)
+    st_nkeys["enter"] = false
+    os_handle_notes(st_nkeys)
     textbox_reset()
 
     # Drive the same click router used by the event loop: Files icon -> close
@@ -247,8 +298,7 @@ forever {
         for c in CHAR_KEYS {
             keys[c] = key(c)
         }
-        r = textbox_update(keys)
-        note_text = r["text"]
+        r = os_handle_notes(keys)
     }
 
     # ---- draw: rebuild the frame ----
@@ -311,10 +361,14 @@ forever {
             }
             gui_text(wx + 16, wy + 232, "P1: real list_dir(.) VFS view", 18, 0x64748B)
         } elif open_app == 2 {
-            gui_text(wx + 16, wy + 48, "Notes (in-memory, keyboard input)", 20, 0x0F172A)
+            gui_text(wx + 16, wy + 48, "Notes (Enter saves to file)", 20, 0x0F172A)
             gui_text(wx + 16, wy + 96, "> " + note_text, 20, 0x1D4ED8)
-            gui_text(wx + 16, wy + 172, "P1: keys feed examples/scripts/textbox.im", 18, 0x334155)
-            gui_text(wx + 16, wy + 204, "Writes are not persisted yet.", 18, 0x64748B)
+            gui_text(wx + 16, wy + 140, "file: " + notes_path, 16, 0x334155)
+            if note_saved != 0 {
+                gui_text(wx + 16, wy + 164, "saved", 18, 0x047857)
+            }
+            gui_text(wx + 16, wy + 204, "P1: keys feed examples/scripts/textbox.im", 18, 0x334155)
+            gui_text(wx + 16, wy + 232, "Enter writes; reopen loads the file.", 18, 0x64748B)
         } else {
             gui_text(wx + 16, wy + 48, "Inim OS P1", 24, 0x0F172A)
             gui_text(wx + 16, wy + 88, "A Scratch-style desktop shell in .im", 18, 0x334155)

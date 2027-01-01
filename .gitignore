@@ -156,3 +156,6 @@ video-pipeline/
 # honest without claiming they are source or pretending to remove them.
 .dsh-*/
 qoder-retry-fix/
+
+# Inim OS P1.5 default Notes persistence file when INIMERSE_OS_NOTES is unset.
+inim_os_notes.txt
