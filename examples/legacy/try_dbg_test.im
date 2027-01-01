@@ -1,0 +1,18 @@
+# try_dbg_test.im - bare try with debugger attached: [try-ignore] stderr line
+dbg_set_active(1)
+first_swallowed = false
+try {
+    throw "swallowed-err"
+}
+first_swallowed = true
+say "still running"
+dbg_set_active(0)
+second_swallowed = false
+try {
+    throw "not-recorded?"
+}
+second_swallowed = true
+say "done2"
+ok = first_swallowed and second_swallowed
+if !ok { throw "try_dbg_test FAILED" }
+say "TRY_DBG_DONE"

@@ -1,0 +1,13 @@
+# task8.im - task start/join and cooperative yield
+task t8 {
+    k = 0
+    while k < 3 { yield; k = k + 1 }
+    say "t8 k=" + k
+    return k
+}
+start t8
+join t8
+r = thread_result("t8")
+ok = is_ok(r) and result_value(r) == 3
+if !ok { throw "task8 FAILED" }
+say "TASK8_DONE"

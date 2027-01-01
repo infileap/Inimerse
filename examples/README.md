@@ -4,10 +4,12 @@ This tree holds files that used to sit in the repository root. They were moved
 here by the `repo-hygiene` stream, batch 2 (**move only, delete nothing**), under
 the classification in [docs/HYGIENE.md](../docs/HYGIENE.md) §4 and §6.2.
 
-Every file below is a **byte-identical** move: each was relocated with `git mv`
-and verified before/after with `git hash-object`. No content was edited while
-moving. The before/after blob hashes are tabulated in
-[docs/HYGIENE.md](../docs/HYGIENE.md) §10.
+The batch-2 files below are **byte-identical** moves: each was relocated with
+`git mv` and verified before/after with `git hash-object`. No content was edited
+while moving. The before/after blob hashes are tabulated in
+[docs/HYGIENE.md](../docs/HYGIENE.md) §10. The later `legacy/` directory is the
+one exception: its 15 scripts were migrated and updated to the current
+language and API, as described in [legacy/README.md](legacy/README.md).
 
 | Directory | Contents | Source |
 | --- | --- | --- |
@@ -16,6 +18,7 @@ moving. The before/after blob hashes are tabulated in
 | [legacy-ui/](legacy-ui/) | 8 standalone HTML prototypes of the UI that predate `Infiverse_standard/src/ui/` | HYGIENE.md §4 |
 | [bench/](bench/) | measurement entry points plus the `.im` inputs they drive | HYGIENE.md §4, §6.2 |
 | [assets/](assets/) | `monster8.bmp`, the shared texture used by the entity-stress benchmarks | HYGIENE.md §6.2 |
+| [legacy/](legacy/) | 15 updated legacy test scripts formerly in the repository root (task, debugger, try, server and capability tests) | commit `8248e08e`; see [legacy/README.md](legacy/README.md) |
 
 Run a script with the engine binary at the repository root:
 

@@ -1,0 +1,53 @@
+# try_edge_test.im - bare try edge cases
+ok = true
+
+# in function
+func f() {
+    try {
+        throw "func-err"
+    }
+    return 42
+}
+if f() != 42 { ok = false }
+say "f done"
+
+# nested bare try in catch handler
+caught = false
+inner_done = false
+try {
+    throw "outer"
+} catch (e) {
+    caught = e == "outer"
+    say "caught: " + e
+    try {
+        throw "inner-ignored"
+    }
+    inner_done = true
+    say "inner done"
+}
+ok = ok and caught and inner_done
+
+# bare try in while loop
+i = 0
+iterations = 0
+while i < 3 {
+    try {
+        if i == 1 { throw "loop-err" }
+    }
+    iterations = iterations + 1
+    i = i + 1
+}
+ok = ok and i == 3 and iterations == 3
+say i
+
+# an exception thrown OUTSIDE the bare try scope still propagates to an outer catch
+propagated = false
+try {
+    try { z = 1 }
+    throw "propagated"
+} catch (e) {
+    propagated = e == "propagated"
+}
+ok = ok and propagated
+if !ok { throw "try_edge_test FAILED" }
+say "edge-ok"

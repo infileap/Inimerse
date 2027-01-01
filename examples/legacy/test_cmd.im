@@ -1,0 +1,153 @@
+# test_cmd.im - chat command parsing and permission test (mock GUI)
+lvl = "lobby"
+player = "tester"
+lobby_msgs = []
+game_msgs = []
+gx = 450
+gy = 300
+player_lvl = 0
+cmd_perm = {"play":0, "back":0, "who":0, "clear":1, "tp":2, "give":2}
+# Observable side effects captured from the mock callbacks.
+last_sys = ""
+last_chat = ""
+chat_count = 0
+entered = 0
+backed = 0
+refreshed_lobby = 0
+func sys_say(chn, msg) {
+    global last_sys
+    last_sys = "[" + chn + "] " + msg
+    say last_sys
+}
+func lobby_say(who, msg) {
+    global last_chat, chat_count
+    last_chat = "lobby " + who + " > " + msg
+    chat_count = chat_count + 1
+    say last_chat
+}
+func game_say(who, msg) {
+    global last_chat, chat_count
+    last_chat = "game " + who + " > " + msg
+    chat_count = chat_count + 1
+    say last_chat
+}
+func enter_game() {
+    global entered
+    entered = entered + 1
+    say "enter_game called"
+}
+func back_lobby() {
+    global backed
+    backed = backed + 1
+    say "back_lobby called"
+}
+func refresh_lobby() {
+    global refreshed_lobby
+    refreshed_lobby = refreshed_lobby + 1
+    say "refresh_lobby"
+}
+func refresh_game() { say "refresh_game" }
+func try_cmd(name, args) {
+    global player_lvl, gx, gy, lobby_msgs, game_msgs
+    need = cmd_perm[name]
+    if player_lvl < need {
+        sys_say(lvl, "perm denied: /" + name + " need lvl " + str(need))
+        return
+    }
+    if name == "play" {
+        enter_game()
+    } elif name == "back" {
+        back_lobby()
+    } elif name == "who" {
+        if lvl == "lobby" {
+            # rand_int is no longer a builtin; deterministic guest count keeps
+            # the mock output assertable.
+            sys_say(lvl, "lobby players: " + player + " + 1 guest")
+        } else {
+            sys_say(lvl, "game players: " + player)
+        }
+    } elif name == "clear" {
+        if lvl == "lobby" {
+            lobby_msgs = []
+            refresh_lobby()
+        } else {
+            game_msgs = []
+            refresh_game()
+        }
+        sys_say(lvl, "channel cleared")
+    } elif name == "tp" {
+        x = int(args[1])
+        y = int(args[2])
+        gx = x
+        gy = y
+        sys_say(lvl, "tp -> (" + str(x) + "," + str(y) + ")")
+    } elif name == "give" {
+        sys_say(lvl, "got " + args[1] + " x" + str(int(args[2])))
+    } else {
+        sys_say(lvl, "unknown cmd, /help")
+    }
+}
+func handle_cmd(msg) {
+    if len(msg) < 1 {
+        return
+    }
+    if substr(msg, 0, 1) != "/" {
+        if lvl == "lobby" {
+            lobby_say(player, msg)
+        } else {
+            game_say(player, msg)
+        }
+        return
+    }
+    cmd = substr(msg, 1, len(msg) - 1)
+    case cmd {
+        match "^help$": sys_say(lvl, "cmds: /play /back /who /clear /tp x y /give item n")
+        match "^play$": try_cmd("play", [])
+        match "^back$": try_cmd("back", [])
+        match "^who$": try_cmd("who", [])
+        match "^clear$": try_cmd("clear", [])
+        match "^tp +-?[0-9]+ +-?[0-9]+$": try_cmd("tp", split(cmd, " "))
+        match "^give +[a-z]+ +[0-9]+$": try_cmd("give", split(cmd, " "))
+        else: sys_say(lvl, "unknown cmd, /help")
+    }
+}
+# ---- tests ----
+ok = true
+handle_cmd("/help")
+ok = ok and last_sys == "[lobby] cmds: /play /back /who /clear /tp x y /give item n"
+handle_cmd("/play")
+ok = ok and entered == 1
+handle_cmd("/back")
+ok = ok and backed == 1
+# /tp is denied below level 2 and leaves position unchanged.
+handle_cmd("/tp 5 10")
+ok = ok and gx == 450 and gy == 300
+ok = ok and last_sys == "[lobby] perm denied: /tp need lvl 2"
+player_lvl = 2
+handle_cmd("/tp 5 10")
+ok = ok and gx == 5 and gy == 10
+ok = ok and last_sys == "[lobby] tp -> (5,10)"
+handle_cmd("/tp -3 -7")
+ok = ok and gx == -3 and gy == -7
+ok = ok and last_sys == "[lobby] tp -> (-3,-7)"
+# Malformed /tp commands must not change position.
+handle_cmd("/tp 5")
+ok = ok and gx == -3 and gy == -7 and last_sys == "[lobby] unknown cmd, /help"
+handle_cmd("/tp a b")
+ok = ok and gx == -3 and gy == -7 and last_sys == "[lobby] unknown cmd, /help"
+handle_cmd("/give sword 3")
+ok = ok and last_sys == "[lobby] got sword x3"
+lobby_msgs = ["seed"]
+handle_cmd("/clear")
+ok = ok and len(lobby_msgs) == 0 and refreshed_lobby == 1
+ok = ok and last_sys == "[lobby] channel cleared"
+handle_cmd("/unknown")
+ok = ok and last_sys == "[lobby] unknown cmd, /help"
+handle_cmd("hello world")
+ok = ok and chat_count == 1 and last_chat == "lobby tester > hello world"
+handle_cmd("/who")
+ok = ok and last_sys == "[lobby] lobby players: tester + 1 guest"
+if !ok {
+    throw "test_cmd FAILED"
+}
+say "TEST_CMD_DONE"

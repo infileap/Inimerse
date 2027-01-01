@@ -1,0 +1,42 @@
+# test_mech2.im - same mechanism while the main thread keeps running
+done = 0
+steps = 0
+ips = []
+thread dbg2 {
+    global done, steps, ips
+    dbg_wait_boundary()
+    ip = dbg_ip()
+    push(ips, ip)
+    say "b1 ip=" + str(ip)
+    steps = steps + 1
+    dbg_resume(1)
+    dbg_wait_boundary()
+    ip = dbg_ip()
+    push(ips, ip)
+    say "b2 ip=" + str(ip)
+    steps = steps + 1
+    dbg_resume(1)
+    dbg_wait_boundary()
+    ip = dbg_ip()
+    push(ips, ip)
+    say "b3 ip=" + str(ip)
+    steps = steps + 1
+    dbg_resume(0)
+    done = 1
+}
+dbg_set_active(1)
+start dbg2
+dbg_pause_now()
+i = 0
+while i < 100 {
+    i = i + 1
+}
+main_reached = i == 100
+say "MAIN_END i=" + i
+while done == 0 {
+    i = i + 1
+}
+ok = done == 1 and steps == 3 and main_reached
+ok = ok and len(ips) == 3 and ips[0] >= 0 and ips[1] >= 0 and ips[2] >= 0
+if !ok { throw "test_mech2 FAILED" }
+say "ALL_DONE"

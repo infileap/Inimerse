@@ -1,14 +1,19 @@
+# test_mech.im - debugger stop-point mechanism: pause on boundary and resume
 done = 0
+steps = 0
 thread dbg2 {
-    global done
+    global done, steps
     dbg_wait_boundary()
     say "b1"
+    steps = steps + 1
     dbg_resume(1)
     dbg_wait_boundary()
     say "b2"
+    steps = steps + 1
     dbg_resume(1)
     dbg_wait_boundary()
     say "b3"
+    steps = steps + 1
     dbg_resume(0)
     done = 1
 }
@@ -18,4 +23,6 @@ dbg_pause_now()
 while done == 0 {
     wait 0.01
 }
+ok = done == 1 and steps == 3
+if !ok { throw "test_mech FAILED" }
 say "ALL_DONE"
