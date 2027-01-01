@@ -1,0 +1,16 @@
+# timeout_test.im - control script for an external watchdog: no `endless`, so it
+# is expected to run forever until the caller kills it.
+# Linux example: timeout 3 build/inimerse --no-mods run examples/legacy/timeout_test.im
+# Expected exit status: 124 (from GNU timeout).  Do not register in CTest.
+main {
+    start plain_loop
+    while true {
+        wait 0.2
+    }
+}
+
+thread plain_loop() {
+    while true {
+        wait 0.2
+    }
+}

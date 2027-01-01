@@ -4,12 +4,29 @@ This directory holds the two artifacts that put the plugin into the
 [`dsh-m`](https://github.com/iasiv5/dsh-m) marketplace, plus the commands that
 were run to verify them.
 
+## Repository state for package 0.2.0
+
+`entry.json` and the matching appended entry in `registry.json` describe the
+**0.2.0** plugin: seven tools (adding `inim_compile` and
+`inim_frontend_probe`), verified against DSH **0.3.0-rc.4**. The package
+version is 0.2.0 in `package.json`.
+
+This is a repository preview, not a publish record. The **npm registry still
+serves `dsh-inimerse@0.1.0`**, and upstream PR
+[`iasiv5/dsh-m#1`](https://github.com/iasiv5/dsh-m/pull/1) still carries the
+0.1.0 entry. Before merging a refreshed entry, publish `dsh-inimerse@0.2.0` to
+npm, regenerate `registry.json` from upstream `HEAD`, update the curated-list
+length assertion in upstream `tests/registry.test.mjs`, and re-run
+`scripts/validate-registry.mjs`. The sections below are the historical record
+of the 0.1.0 publish and PR; they are kept because the token/CI findings still
+apply to the next release.
+
 | File | What it is |
 | --- | --- |
 | `entry.json` | The registry entry for `dsh-inimerse`, exactly as it would be merged upstream. |
 | `registry.json` | A local preview registry = the official default list **plus** `entry.json` (24 entries). Used for local verification only. |
 
-## What is already done
+## What was done for 0.1.0
 
 - `package.json` is marketplace-ready: no `private`, with `description`,
   `keywords`, `author`, `repository` (`directory: tools/dsh-inimerse`),

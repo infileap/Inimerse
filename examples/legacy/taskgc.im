@@ -1,4 +1,4 @@
-# task + GC
+# taskgc.im - task allocations under periodic GC
 gc_auto(0.5)
 task tg {
     n = 0
@@ -11,8 +11,12 @@ task tg {
         n = n + 1
     }
     say "tg done n=" + n
+    return n
 }
 start tg
 join tg
+r = thread_result("tg")
+ok = is_ok(r) and result_value(r) == 50
 gc_now
+if !ok { throw "taskgc FAILED" }
 say "TASK_GC_DONE"

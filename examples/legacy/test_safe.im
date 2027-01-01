@@ -1,0 +1,51 @@
+# test_safe.im - capability gating in normal mode vs --safe
+# POSIX: --safe blocks exec (flag 1) but read_file/write_file are unguarded there
+#        (they are registered with flags 0); Windows io_mod guards all three.
+# The test asserts each operation against spi_has(name), so it is valid on both
+# platforms and both modes.  Run with LEGACY_TMP set to a disposable directory.
+posix = spi_has("list_dir") == 1
+tmp = env("LEGACY_TMP")
+if tmp == "" { throw "test_safe: set LEGACY_TMP to a disposable directory" }
+ok = true
+
+exec_allowed = spi_has("exec") == 1
+exec_worked = false
+exec_text = ""
+try {
+    exec_text = trim(exec("echo hi"))
+    exec_worked = true
+} catch (e) {
+    exec_worked = false
+}
+if exec_worked != exec_allowed { ok = false }
+if exec_worked {
+    say "exec_ok:" + exec_text
+    if exec_text != "hi" { ok = false }
+} else {
+    say "exec_blocked"
+}
+
+read_allowed = spi_has("read_file") == 1
+read_worked = false
+try {
+    f = read_file("test_safe.im")
+    read_worked = len(f) > 0
+} catch (e) {
+    read_worked = false
+}
+if read_worked != read_allowed { ok = false }
+if read_worked { say "read_ok:" + len(f) } else { say "read_blocked" }
+
+write_allowed = spi_has("write_file") == 1
+write_worked = false
+try {
+    write_file(tmp + "/safetest.txt", "x")
+    write_worked = true
+} catch (e) {
+    write_worked = false
+}
+if write_worked != write_allowed { ok = false }
+if write_worked { say "write_ok" } else { say "write_blocked" }
+
+if !ok { throw "test_safe FAILED (safe-mode capability mismatch)" }
+say "DONE"

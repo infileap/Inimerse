@@ -1,0 +1,12 @@
+# try_dbgvar_test.im - dbg_var after a bare try; the debug variable listing is
+# printed for inspection (current engine shows @ignored = leaked-secret (x1)).
+x = 7
+swallowed = false
+try {
+    throw "leaked-secret"
+}
+swallowed = true
+dbg_var("value")
+ok = x == 7 and swallowed
+say "after"
+if !ok { throw "try_dbgvar_test FAILED" }

@@ -1,16 +1,16 @@
 {
   "id": "dsh-inimerse",
   "name": "Inimerse Bridge",
-  "description": "DSH 里的 Inimerse 引擎接口：构建、测试、运行 .im 脚本、驱动 Verse 层。已适配 0.2.0-rc.2，详见仓库。",
+  "description": "DSH 里的 Inimerse 引擎接口：构建、测试、运行/编译 .im 脚本、前端探针、驱动 Verse 层。已适配 0.3.0-rc.4，详见仓库。",
   "category": "tools",
   "tags": [
     "引擎",
-    "构建",
-    "测试",
-    "Verse"
+    "编译",
+    "Verse",
+    "探针"
   ],
   "verified": [
-    "0.2.0-rc.2"
+    "0.3.0-rc.4"
   ],
   "source": "npm",
   "npm": "dsh-inimerse",

@@ -1,7 +1,7 @@
 {
   "name": "dsh-inimerse",
-  "version": "0.1.0",
-  "description": "Harness bridge for the Inimerse engine and Infiverse stack: build, test, run .im scripts and drive Verse layers as first-class DSH tools.",
+  "version": "0.2.0",
+  "description": "Harness bridge for the Inimerse engine and Infiverse stack: inspect, build, test, run and compile .im scripts, probe frontend spans, and drive Verse layers as first-class DSH tools.",
   "type": "module",
   "main": "./index.js",
   "exports": {
@@ -11,11 +11,19 @@
   },
   "files": [
     "index.js",
+    "verify.mjs",
     "cordis.patch.yml",
     "README.md",
     "icon.svg",
+    "LICENSE",
     "locale/*.json"
   ],
+  "scripts": {
+    "verify": "node verify.mjs",
+    "verify:live": "node verify.mjs --live",
+    "verify:build": "node verify.mjs --build",
+    "verify:all": "node verify.mjs --all"
+  },
   "license": "MIT",
   "icon": "./icon.svg",
   "keywords": [
@@ -26,10 +34,12 @@
     "infiverse",
     "verse",
     "harness",
-    "interpreter"
+    "interpreter",
+    "compiler"
   ],
   "engines": {
-    "node": ">=22"
+    "node": ">=22",
+    "dsh": ">=0.3.0-rc.4"
   },
   "author": "infileap",
   "repository": {

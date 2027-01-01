@@ -1,0 +1,34 @@
+# try_bare_test.im - bare try (without catch) swallows the exception
+ok = true
+x = 1
+try {
+    throw "boom"
+    x = 999
+}
+if x != 1 { ok = false }
+say "after try x="
+say x
+y = 0
+try {
+    throw 42
+}
+if y != 0 { ok = false }
+say "after second y="
+say y
+# nested: bare try inside a normal try swallows the inner exception and the
+# outer catch must NOT run.
+inner_swallowed = false
+outer_caught = false
+try {
+    try {
+        throw "inner"
+    }
+    inner_swallowed = true
+    say "inner swallowed"
+} catch (e) {
+    outer_caught = true
+    say "outer caught: " + e
+}
+ok = ok and inner_swallowed and !outer_caught
+if !ok { throw "try_bare_test FAILED" }
+say "done"

@@ -1,0 +1,38 @@
+# test_server.im - server query builtins; assertions adapt to platform shape.
+# POSIX: 19 candidate rooms 11510..11690 (step 10), port_check = "port is free".
+# Windows: 6 fixed ports, port_check = "something is listening".
+posix = spi_has("list_dir") == 1
+ok = true
+
+ports = trim(server_ports())
+lines = split(ports, "\n")
+if posix { ok = ok and len(lines) == 19 } else { ok = ok and len(lines) == 6 }
+i = 0
+while i < len(lines) {
+    parts = split(lines[i], "|")
+    ok = ok and len(parts) == 3
+    if len(parts) == 3 {
+        ok = ok and (parts[1] == "DOWN" or parts[1] == "LISTENING")
+        ok = ok and int(parts[2]) >= 0
+    }
+    i = i + 1
+}
+
+rooms = server_rooms()
+if rooms != "" {
+    rlines = split(trim(rooms), "\n")
+    j = 0
+    while j < len(rlines) {
+        rparts = split(rlines[j], ":")
+        ok = ok and len(rparts) >= 2
+        j = j + 1
+    }
+}
+
+ip = lan_ip()
+ok = ok and len(split(ip, "\n")) == 1
+ok = ok and port_check(0) == 0 and port_check(70000) == 0
+ok = ok and port_pid(9999) == 0
+
+if !ok { throw "test_server FAILED" }
+say "TEST_SERVER_DONE"
