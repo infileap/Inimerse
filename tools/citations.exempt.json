@@ -1,9 +1,0 @@
-{
-  "allowed": 1,
-  "items": [
-    {
-      "identity": "docs/AUDIT.md|150|tools/dsh-inimerse/verify.mjs",
-      "why": "plugin v0.2.0 rewrites verify.mjs; the old inline run call moved to line 699 as callTool('inim_run', { source: ... }), and docs/AUDIT.md now cites that line"
-    }
-  ]
-}
