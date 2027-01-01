@@ -16,6 +16,11 @@
 #include <stdlib.h>
 #include <string.h>
 
+#ifdef _WIN32
+#include <fcntl.h>
+#include <io.h>
+#endif
+
 #include "compiler.h"
 #include "parser.h"
 
@@ -217,6 +222,9 @@ int main(int argc, char **argv) {
             fprintf(stderr, "stage failed\n");
             return 1;
         }
+#ifdef _WIN32
+        _setmode(_fileno(stdout), _O_BINARY);
+#endif
         fputs(text, stdout);
         free(text);
         return 0;
