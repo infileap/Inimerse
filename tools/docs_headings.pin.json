@@ -1,6 +1,6 @@
 {
- "docs": 130,
- "headings": 1702,
+ "docs": 131,
+ "headings": 1705,
  "per_file": {
   "docs/API.md": 15,
   "docs/AUDIT.md": 543,
@@ -95,6 +95,7 @@
   "docs/streams/eidos-openness-lead.md": 6,
   "docs/streams/eidos-state.md": 6,
   "docs/streams/gate-hermeticity.md": 6,
+  "docs/streams/gui-sdl3.md": 3,
   "docs/streams/handoff-anchors-evidence/README.md": 5,
   "docs/streams/handoff-lane-map.md": 7,
   "docs/streams/i-json-user-statements.md": 3,
@@ -133,5 +134,5 @@
   "docs/streams/ws-client-coverage.md": 5,
   "docs/streams/xlang-bridge.md": 6
  },
- "tree": "f500901"
+ "tree": "0806e05"
 }

@@ -179,6 +179,32 @@ jobs:
         if: always()
         run: rm -rf build
 
+  linux-gui-sdl3:
+    name: Linux SDL3 GUI build and smoke
+    runs-on: ubuntu-26.04
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: Install SDL3 toolchain
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang lld wasi-libc \
+            python3.14-dev libpython3.14-dev openjdk-17-jdk-headless \
+            libsdl3-dev libsdl3-ttf-dev libsdl3-image-dev
+      - name: Build SDL3 GUI backend
+        run: |
+          cmake -S . -B build-gui -DINIMERSE_BUILD_ENGINE=ON \
+            -DINIMERSE_GUI_SDL3=ON -DXLANG_TOOLCHAIN=/
+          cmake --build build-gui --target inimerse -j2
+      - name: Smoke test SDL3 GUI backend
+        run: |
+          SDL_VIDEODRIVER=dummy \
+            python3 tools/gui_sdl3_smoke.py --inimerse build-gui/inimerse
+      - name: Clean generated GUI build
+        if: always()
+        run: rm -rf build-gui
+
   wasm-probe:
     runs-on: ubuntu-24.04
     steps:
