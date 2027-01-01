@@ -12,7 +12,7 @@
 - 窗口：标题栏、关闭按钮、内容面板；可打开/关闭，拖动标题栏移动窗口（带边界钳制）。
 - 输入：`clicked()`/`click_x()`/`click_y()` 路由图标、Start 菜单、任务栏与关闭按钮；`mouse_down()`/`mouse_x()`/`mouse_y()` 拖拽；`wait 0.016` 约 60 FPS 并泵送 GUI 事件。
 - P1：Files 窗口每帧调用 `list_dir(".")` 并显示条目数与最多 5 个名字（读取真实目录，不写盘）；Notes 窗口通过 `CHAR_KEYS`/`key()` 喂给 textbox，保存于脚本内存 `note_text`；组件仍内联在单个 `.im` 中（尚未抽成库）。
-- 平台边界：POSIX 的 `env` 注册在 `src/runtime/runtime_posix.c`；Windows 的 `src/runtime/runtime.c` 现已注册同名 `env` 内建（与 `posix_env` 同语义），以修复旧 Windows 清单 P0-1 的 `unknown builtin function 'env'`。本机没有 Windows 运行证据，Windows 上仍需复跑本脚本确认。设置 `INIMERSE_OS_P1_SELFTEST=1` 会让脚本实际执行 `list_dir(".")`、`textbox_update` 的 `a` / `shift+b` / `backspace` / `enter` 分支，以及 `os_handle_click` 路由的 Files 图标、关闭按钮、Start 菜单和菜单项点击，并打印 `INIM_OS_P1_SELFTEST_VFS`、`INIM_OS_P1_SELFTEST_NOTES_A/SHIFT/BACKSPACE/ENTER` 与 `INIM_OS_P1_SELFTEST_CLICK`。
+- 平台边界：POSIX 的 `env` 注册在 `src/runtime/runtime_posix.c`；Windows 的 `src/runtime/runtime.c` 现已注册同名 `env` 内建（与 `posix_env` 同语义），以修复旧 Windows 清单 P0-1 的 `unknown builtin function 'env'`。Windows 的 `src/runtime/runtime.c` 现已注册同名 `list_dir` 内建（与 `src/runtime/runtime_posix.c` 的 `posix_list_dir` 同为 `builtin_list_dir` 语义，复用可移植 `src/platform/dir.c`）：换行分隔、无结尾换行，打开失败返回空串，跳过 `.`/`..`，不滤隐藏项，不排序（顺序由 `readdir` 或 `FindFirstFileA` 决定），名字按字节拷贝（Windows 为 `FindFirstFileA` 的 ANSI 代码页），输出缓冲 4096 字节截断。本机没有 Windows 运行证据，Windows 上仍需复跑本脚本确认。设置 `INIMERSE_OS_P1_SELFTEST=1` 会让脚本实际执行 `list_dir(".")`、`textbox_update` 的 `a` / `shift+b` / `backspace` / `enter` 分支，以及 `os_handle_click` 路由的 Files 图标、关闭按钮、Start 菜单和菜单项点击，并打印 `INIM_OS_P1_SELFTEST_VFS`、`INIM_OS_P1_SELFTEST_NOTES_A/SHIFT/BACKSPACE/ENTER` 与 `INIM_OS_P1_SELFTEST_CLICK`。
 - 退出：关闭窗口、ESC（GUI 后端的正常退出路径，`wait` 会停止线程）；无头冒烟用 `INIMERSE_OS_P0_SECONDS` 定时退出。
 
 ## 验证（2027-01-01）
@@ -27,6 +27,7 @@ SDL_VIDEODRIVER=dummy python3 tools/gui_sdl3_smoke.py --inimerse build-gui/inime
 - `build-gui` 构建 rc=0；`SDL_VIDEODRIVER=dummy INIMERSE_OS_P0_SECONDS=1 ./build-gui/inimerse run examples/inim_os/desktop.im` 输出 `INIM_OS_P1_READY` / `INIM_OS_P1_FEATURES` / `INIM_OS_P1_EXIT` 并 rc=0。
 - `tools/gui_sdl3_smoke.py` 输出 `PASS basic (offscreen)`、`PASS canvas_demo (dummy)`、`PASS canvas_demo (offscreen)`、`PASS inim_os_p1 (dummy)`、`SDL3 GUI smoke test passed.` rc=0；P1 用例设置 `INIMERSE_OS_P1_SELFTEST=1` 并断言实际调用得到的 `SELFTEST_VFS ... desktop=1`、`SELFTEST_NOTES_A: text=a`、`SELFTEST_NOTES_SHIFT: text=aB`、`SELFTEST_NOTES_BACKSPACE: text=a` 与 `SELFTEST_NOTES_ENTER: confirm=true text=`，不再只匹配静态特性文案。
 - 默认 GUI OFF 的 CTest 注册数不变（310）；本原型不新增 CTest，保持工具层 smoke。
+- 本机在 Windows `list_dir` 修复后复测（2027-01-01）：`build-gui` 目标 `inimerse` 构建 rc=0；`SDL_VIDEODRIVER=dummy python3 tools/gui_sdl3_smoke.py --inimerse build-gui/inimerse` 输出 `PASS basic (offscreen)`、`PASS inim_os_p1 (dummy)`、`PASS canvas_demo (dummy)`、`PASS canvas_demo (offscreen)`、`SDL3 GUI smoke test passed.`，rc=0；`LD_LIBRARY_PATH=$HOME/.local/gui-toolchain/usr/lib/x86_64-linux-gnu ctest --test-dir build-gui -j4 -R 'posix_(core_api|runtime_parity)|env|builtin'` 输出 `100% tests passed, 0 tests failed out of 10`，rc=0。临时 Linux harness 直接 `gcc -I src` 编译 `runtime.c` 中提取的 `builtin_list_dir` + `src/platform/dir.c`，对含 `.dot`/`.hidden` 的目录输出 `.dot`/`a.txt`/`.hidden`/`sub`（未排序、含隐藏项），对不存在目录输出空串。Linux 证据只覆盖 POSIX 与可移植函数体；Windows 分支本机无 mingw 未编译，Windows 上需实测 P1 selftest。
 
 ## 未覆盖 / 下一步
 
