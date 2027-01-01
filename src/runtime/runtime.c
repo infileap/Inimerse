@@ -1955,11 +1955,11 @@ static int builtin_bit_or(VM *vm);
 static int builtin_bit_xor(VM *vm);
 static int builtin_bit_not(VM *vm);
 static int builtin_shl(VM *vm);
-static int builtin_shr(VM *vm); static int builtin_env(VM *vm);
+static int builtin_shr(VM *vm); static int builtin_env(VM *vm); static int builtin_list_dir(VM *vm);
 void runtime_register_builtins(VM *vm) {
     srand((unsigned)time(NULL));
     vm_register_builtin(vm, "sqrt", builtin_sqrt);
-    vm_register_builtin(vm, "random", builtin_random); vm_register_builtin(vm, "env", builtin_env);
+    vm_register_builtin(vm, "random", builtin_random); vm_register_builtin(vm, "env", builtin_env); vm_register_builtin(vm, "list_dir", builtin_list_dir);
     vm_register_builtin(vm, "round", builtin_round);
     vm_register_builtin(vm, "int", builtin_int);
     vm_register_builtin(vm, "float", builtin_float);
@@ -2169,5 +2169,49 @@ static int builtin_env(VM *vm) {
   int r = im_platform_getenv(v.sval ? v.sval : "", b, sizeof b);
   pop(vm);
   push_string(vm, r == 0 ? b : "");
+  return 1;
+}
+/* dir.h is included here rather than at the top of the file so that adding
+ * this Windows twin does not move every line number in src/runtime/runtime.c
+ * that the docs cite. */
+#include "../platform/dir.h"
+
+/* list_dir(path): Windows twin of runtime_posix.c's posix_list_dir.  The
+ * Inim OS desktop prototype's read-only VFS (examples/inim_os/desktop.im,
+ * including its INIMERSE_OS_P1_SELFTEST hook) calls list_dir("."); on Windows
+ * that name was never registered, so the script died with
+ * "unknown builtin function 'list_dir'".
+ *
+ * It reuses the same portable ImDir layer as POSIX (src/platform/dir.c), so
+ * the semantics are the POSIX ones by construction:
+ *   - entries are newline-separated with no trailing newline; an unreadable
+ *     or missing directory answers "" (POSIX: im_dir_open returns NULL);
+ *   - "." and ".." are skipped by dir.c on both platforms;
+ *   - dotfiles/hidden entries are NOT filtered out (POSIX readdir returns
+ *     them, and FindFirstFileA returns hidden/system entries too);
+ *   - there is no sorting on either platform: the order is readdir's on POSIX
+ *     and FindFirstFileA/FindNextFileA's on Windows, i.e. filesystem-defined.
+ *     desktop.im only checks membership ("desktop.im" found) and displays the
+ *     first five entries, so it does not rely on a particular order;
+ *   - names are copied as bytes (FindFirstFileA's ANSI code page on Windows,
+ *     matching the A APIs the rest of the Windows runtime uses), not converted
+ *     to UTF-8; the output buffer is 4096 bytes, silently truncated as in the
+ *     POSIX copy. */
+static int builtin_list_dir(VM *vm) {
+  if (vm_cur_sp(vm) < 0) return 0;
+  Value v = vm_cur_stack(vm)[vm_cur_sp(vm)];
+  ImDir *d = im_dir_open(v.sval ? v.sval : "");
+  pop(vm);
+  if (!d) { push_string(vm, ""); return 1; }
+  char n[512], all[4096];
+  all[0] = 0;
+  int first = 1, isdir = 0;
+  while (im_dir_next_ex(d, n, sizeof n, &isdir) > 0) {
+    if (!first) strncat(all, "\n", sizeof all - strlen(all) - 1);
+    strncat(all, n, sizeof all - strlen(all) - 1);
+    first = 0;
+  }
+  im_dir_close(d);
+  push_string(vm, all);
   return 1;
 }
