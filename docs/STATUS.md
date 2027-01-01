@@ -25405,6 +25405,7 @@ ELAPSED 2265.4532573223114
   `selfhost parity OK: 23 target(s) byte-identical, 23 skipped`；`ctest --test-dir build -R 'selfhost|class_shape'` 输出 `100% tests passed, 0 tests failed out of 13`。基线重取为自举六十一文件/六千二百四十行、tools 二百四十七项、仓库 `.im` 四百一十五个。 [obs: c964af96]
 
 
+
 ### 10.370 Linux SDL3 GUI 后端（`INIMERSE_GUI_SDL3`，原型）
 
 **这一节记录一条全 GUI 通路在 Linux 上的最小可运行切片，不声称 Win32 `gui_mod.c` 已全面移植。** `CMakeLists.txt` 末尾新增选项 `INIMERSE_GUI_SDL3`（默认 `OFF`）；开启且 `INIMERSE_BUILD_ENGINE` 为真、平台非 Windows 时，先按 `SDL3` / `SDL3_ttf` / `SDL3_image` 的 CMake config 查找（失败时用 pkg-config 回退），把 `src/gui/gui_sdl.c` 与 `src/gui/gui_sdl_mod.c` 编入 `inimerse_engine`，定义 `INIMERSE_WITH_SDL3_GUI` 并链接 `SDL3::SDL3`、`SDL3_ttf::SDL3_ttf`、`SDL3_image::SDL3_image`；找不到依赖时在配置阶段给出清晰错误。选项与追加块都放在 `CMakeLists.txt` 末尾，避免移动既有文档引用所锚定的行号；`src/platform/posix_stubs.c` 末尾追加 `#pragma weak gui_mod_register`（GCC/Clang），默认 `OFF` 仍是原来的空桩，`ON` 时由 SDL3 模块的强符号覆盖。Win32 的 `if(WIN32)` 路径与 `src/mod/gui_mod.c` 未改动。
@@ -25427,3 +25428,18 @@ SDL_VIDEODRIVER=dummy python3 tools/gui_sdl3_smoke.py --inimerse build-gui/inime
 结果为 `PASS basic (offscreen)`、`PASS canvas_demo (dummy)`、`PASS canvas_demo (offscreen)`、`SDL3 GUI smoke test passed.`；`examples/scripts/canvas_demo.im` 输出含 `canvas-demo-ok vram=1`；`scripts/gui_app.im` 在 X11 上输出 `HELLO GUI WORLD` 等并 rc=0；基本脚本在 `star.png` 缺失时仅输出 `[gui-sdl] image not loaded ... star.png` 而不崩溃。默认 `OFF` 的 `build/` 重新构建 rc=0；完整 CTest 输出 `100% tests passed, 0 tests failed out of 310`（316.77 s）[obs: 3e7749ac]。`tools/gui_sdl3_smoke.py` 留在工具层、不注册为 CTest，故 CTest 注册数仍为 310。
 
 **边界。** 这是原型切片：未移植 Win32 全部 GUI 内建，不提供音频/播放声音；Vulkan 未接入；SDL3/SDL3_ttf/SDL3_image 头文件与共享库来自本地解包 prefix，不是系统安装；字体按路径和 fc-match 查找 CJK 字体，找不到时回退可用字体或给出清晰错误。CI 侧新增独立 SDL3 GUI job，以 `INIMERSE_GUI_SDL3=ON` 构建并运行 smoke；默认 `OFF` 时所有行为与 CTest 注册数不变。
+
+---
+
+## 版本排期（语言与编译器扩展，2027-01-01）
+
+> 设计态条目排入后续版本，不改变其「未实现」状态；详细规则与前置条件见语言扩展 roadmap 与 v0.7 计划文档的排期小节。
+
+| 版本 | 主题 | 范围 |
+| --- | --- | --- |
+| v0.7（当前开发线） | 收口已开工项 | 完成 legacy 测试迁移、SDL3 Linux GUI、Windows UTF-8 CI 与插件重写；不新增设计态功能 |
+| v0.7.1 | 语义与运行期最小实现 | class 运行时与组合歧义；@ 标记注册表与 @use/@ban/@allow；默认脱糖、位置映射与选项命名收口；let 与安全基线；位运算 V1/V2（Z 任意精度） |
+| v0.7.2 | 元编程与汇编 | 宏模型与最小卫生宏；@asm/@asm.phys、独立 .iasm 与往返验收、指令选择；@unsafe 命名保证；Python/C++ O1/O2 性能验收 |
+| v0.8 | 类型元格式与集合类型 | 类型=集合的元格式；Z/Q/R 与 int/dec/float 的收窄；定宽 @bits/@bytes；向量、复数、正则/邮箱类型；指针核心与安全边界 |
+
+排期只登记拟定范围；每个版本实现前先冻结规则并给出负向验收。
