@@ -62,14 +62,22 @@ jobs:
             echo "::endgroup::"
           done
   linux-core:
-    runs-on: ubuntu-24.04
+    # ubuntu-26.04 ships Python 3.14; the xlang bridge regressions need its
+    # headers plus a JDK 17 and fail (skip) on the 24.04 image.
+    runs-on: ubuntu-26.04
     steps:
       - uses: actions/checkout@v7
+        with:
+          # Full history: the AOT baseline ancestry checks need the base commit.
+          fetch-depth: 0
       - uses: actions/setup-node@v7
         with:
           node-version: 20
-      - name: Install WASI toolchain
-        run: sudo apt-get update && sudo apt-get install -y clang lld wasi-libc
+      - name: Install WASI and xlang toolchains
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang lld wasi-libc \
+            python3.14-dev libpython3.14-dev openjdk-17-jdk-headless
       - name: Protocol regression
         run: node tools/regression.js
       - name: CMake build, tests, and package
@@ -83,7 +91,10 @@ jobs:
           fi
           echo "packaging version ${VERSION}"
           rm -rf build
-          cmake -S . -B build -DINIMERSE_BUILD_ENGINE=ON -DINIMERSE_PACKAGE_VERSION="$VERSION"
+          # The xlang tests expect the toolchain under <prefix>/usr/...;
+          # "/" makes the system-installed Ubuntu packages satisfy that layout.
+          cmake -S . -B build -DINIMERSE_BUILD_ENGINE=ON \
+            -DINIMERSE_PACKAGE_VERSION="$VERSION" -DXLANG_TOOLCHAIN=/
           cmake --build build -j2
           for probe in platform_probe fiber_probe process_probe socket_probe thread_probe dir_probe headless_probe hub_probe; do
             if probe_output="$(./build/${probe} 2>&1)"; then

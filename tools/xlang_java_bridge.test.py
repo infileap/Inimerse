@@ -124,7 +124,7 @@ def main(argv):
     report = run([str(java), "-version"])
     check(
         "the JDK really runs",
-        report.returncode == 0 and "17.0.20.1" in (report.stderr or ""),
+        report.returncode == 0 and 'openjdk version "17.' in (report.stderr or ""),
         (report.stderr or "")[-200:],
     )
 
