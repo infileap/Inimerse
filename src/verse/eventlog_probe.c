@@ -9,7 +9,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-#define LOG_PATH "verse_eventlog_probe.log"
+static char LOG_PATH[512];
 
 static int failures;
 
@@ -273,6 +273,20 @@ static void test_recovery_tolerates_partial_tail(void) {
 }
 
 int main(void) {
+    char base[200];
+    base[0] = '\0';
+    const char *tmp = getenv("TMPDIR");
+    if (!tmp || !*tmp) tmp = getenv("TEMP");
+    if (!tmp || !*tmp) tmp = getenv("TMP");
+    if (!tmp || !*tmp) {
+#ifdef _WIN32
+        tmp = ".";
+#else
+        tmp = "/tmp";
+#endif
+    }
+    snprintf(LOG_PATH, sizeof LOG_PATH, "%s/verse_eventlog_probe.log", tmp);
+
     test_canonical_json();
     test_append_and_verify();
     test_commit_step6_no_partial_commit();
