@@ -8,6 +8,12 @@ on:
 jobs:
   windows-core:
     runs-on: windows-latest
+    env:
+      # Windows Python defaults to the ANSI code page (cp1252); repo tests and
+      # source files are UTF-8.  UTF-8 mode makes open()/subprocess text I/O
+      # default to UTF-8 and stops the suite from failing on non-ASCII text.
+      PYTHONUTF8: "1"
+      PYTHONIOENCODING: "utf-8"
     steps:
       - uses: actions/checkout@v7
         with:
