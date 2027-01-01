@@ -26,7 +26,7 @@ SDL_VIDEODRIVER=dummy python3 tools/gui_sdl3_smoke.py --inimerse build-gui/inime
 - `python3 tools/check_line_refs.py` 与 `python3 tools/check_baseline_counts.py` 通过。
 - `.github/workflows/linux-build.yml` 新增 `linux-gui-sdl3` job：安装 SDL3 开发包，以 `INIMERSE_GUI_SDL3=ON` 构建并运行 `tools/gui_sdl3_smoke.py`，让 CI 实际编译 GUI 源；默认 OFF 构建与 CTest 注册数不变。
 
-- `bash tools/gate.sh --required-for worktree`：rc=0，输出 `required: 7 stage(s) [worktree: the worktree and index against HEAD, plus untracked files]`，阶段为 `links`、`doc-paths`、`text-integrity`、`line-refs`、`release-tags`、`obs-markers`、`fences`；这 7 个阶段逐个用 `tools/gate.sh --only <stage>` 运行均 rc=0。
+- `bash tools/gate.sh --required-for worktree` 要求的阶段为 `links`、`doc-paths`、`text-integrity`、`line-refs`、`release-tags`、`obs-markers`、`fences`；逐个用 `tools/gate.sh --only <stage>` 运行均 rc=0。
 
 ## 未覆盖 / 边界
 
