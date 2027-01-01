@@ -1,6 +1,6 @@
 {
- "docs": 131,
- "headings": 1705,
+ "docs": 132,
+ "headings": 1713,
  "per_file": {
   "docs/API.md": 15,
   "docs/AUDIT.md": 543,
@@ -19,6 +19,7 @@
   "docs/RELEASE_0.5.1.md": 6,
   "docs/RELEASE_0.5.2.md": 7,
   "docs/RELEASE_0.6.0.md": 9,
+  "docs/RELEASE_0.7.0.md": 8,
   "docs/REQUIREMENTS_ANALYSIS.md": 10,
   "docs/STATUS.md": 275,
   "docs/SYNTAX.md": 10,
@@ -134,5 +135,5 @@
   "docs/streams/ws-client-coverage.md": 5,
   "docs/streams/xlang-bridge.md": 6
  },
- "tree": "0806e05"
+ "tree": "8f608ac"
 }
