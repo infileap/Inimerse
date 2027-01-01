@@ -272,6 +272,14 @@ static void test_recovery_tolerates_partial_tail(void) {
     reset_log();
 }
 
+#ifdef _WIN32
+extern int _getpid(void);
+#define PROBE_PID ((long)_getpid())
+#else
+extern int getpid(void);
+#define PROBE_PID ((long)getpid())
+#endif
+
 int main(void) {
     char base[200];
     base[0] = '\0';
@@ -285,7 +293,7 @@ int main(void) {
         tmp = "/tmp";
 #endif
     }
-    snprintf(LOG_PATH, sizeof LOG_PATH, "%s/verse_eventlog_probe.log", tmp);
+    snprintf(LOG_PATH, sizeof LOG_PATH, "%s/verse_eventlog_probe_%ld.log", tmp, PROBE_PID);
 
     test_canonical_json();
     test_append_and_verify();
