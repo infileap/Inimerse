@@ -25403,3 +25403,18 @@ ELAPSED 2265.4532573223114
 
 - 自举 class 形状校验端口（合并分支 `selfhost/class-shape`）：`selfhost/parser.im` 解析 class shape AST 并拒绝继承与 mixin，`selfhost/compiler.im` 移植 C 的形状代数、未知/循环、字段方法冲突、重复与 restate 校验，class 声明仍零字节码；新增 `tools/selfhost_class_shape.test.py`、`selfhost/tests/class_shape.im` 与六个 negative `.imt`，并注册 CTest。合并树证据：自举 class 形状脚本七正例/十二负例通过，`selfhost_compare.py --check` 与定向自举 CTest 实测输出见下；同时把测试 helper 的 `run_selfhost` 改名以避开自检普查的词法误报，`check_empty_suites` 与 `check_census_populations` 恢复通过。CTest 注册数由三百零九增至三百一十；
   `selfhost parity OK: 23 target(s) byte-identical, 23 skipped`；`ctest --test-dir build -R 'selfhost|class_shape'` 输出 `100% tests passed, 0 tests failed out of 13`。基线重取为自举六十一文件/六千二百四十行、tools 二百四十七项、仓库 `.im` 四百一十五个。 [obs: c964af96]
+
+---
+
+## 版本排期（语言与编译器扩展，2027-01-01）
+
+> 设计态条目排入后续版本，不改变其「未实现」状态；详细规则与前置条件见语言扩展 roadmap 与 v0.7 计划文档的排期小节。
+
+| 版本 | 主题 | 范围 |
+| --- | --- | --- |
+| v0.7（当前开发线） | 收口已开工项 | 完成 legacy 测试迁移、SDL3 Linux GUI、Windows UTF-8 CI 与插件重写；不新增设计态功能 |
+| v0.7.1 | 语义与运行期最小实现 | class 运行时与组合歧义；@ 标记注册表与 @use/@ban/@allow；默认脱糖、位置映射与选项命名收口；let 与安全基线；位运算 V1/V2（Z 任意精度） |
+| v0.7.2 | 元编程与汇编 | 宏模型与最小卫生宏；@asm/@asm.phys、独立 .iasm 与往返验收、指令选择；@unsafe 命名保证；Python/C++ O1/O2 性能验收 |
+| v0.8 | 类型元格式与集合类型 | 类型=集合的元格式；Z/Q/R 与 int/dec/float 的收窄；定宽 @bits/@bytes；向量、复数、正则/邮箱类型；指针核心与安全边界 |
+
+排期只登记拟定范围；每个版本实现前先冻结规则并给出负向验收。
