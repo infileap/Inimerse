@@ -1,5 +1,5 @@
 {
- "tree": "80cc2f6d563e67701eef200fe4a937c89251da1e",
+ "tree": "f65ab1811cab862b8db930eb102b2ef7e2b64935",
  "citations": 1196,
  "scope": "docs/**/*.md (tracked) + targets",
  "writing": [
@@ -906,8 +906,8 @@
   "docs/DECFY_DESIGN.md|317|CMakeLists.txt",
   "docs/DECFY_DESIGN.md|317|CMakeLists.txt",
   "docs/DECFY_DESIGN.md|318|src/isolate_mod.c",
-  "docs/DECFY_DESIGN.md|3690|src/mod/gui_mod.c",
-  "docs/DECFY_DESIGN.md|3691|src/mod/gui_mod.c",
+  "docs/DECFY_DESIGN.md|3699|src/mod/gui_mod.c",
+  "docs/DECFY_DESIGN.md|3700|src/mod/gui_mod.c",
   "docs/DECFY_DESIGN.md|37|selfhost/compiler.im",
   "docs/DECFY_DESIGN.md|37|src/types/typeset.h",
   "docs/DECFY_DESIGN.md|412|CMakeLists.txt",
