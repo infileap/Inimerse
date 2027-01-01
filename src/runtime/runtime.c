@@ -56,19 +56,6 @@ static int builtin_random(VM *vm) {
   push_int(vm, max > 0 ? rand() % max : 0);
   return 1;
 }
-/* env(name): Windows twin of runtime_posix.c's posix_env.  The Inim OS desktop
- * prototype uses env() for its headless timeout and selftest switches; without
- * this registration the same script fails on Windows with
- * "unknown builtin function 'env'". */
-static int builtin_env(VM *vm) {
-  if (vm_cur_sp(vm) < 0) return 0;
-  Value v = vm_cur_stack(vm)[vm_cur_sp(vm)];
-  char b[4096];
-  int r = im_platform_getenv(v.sval ? v.sval : "", b, sizeof b);
-  pop(vm);
-  push_string(vm, r == 0 ? b : "");
-  return 1;
-}
 static int builtin_sqrt(VM *vm) { if (vm_cur_sp(vm)<0) return 0; double val=val_as_double(vm, &vm_cur_stack(vm)[vm_cur_sp(vm)]); vm_cur_set_sp(vm, vm_cur_sp(vm) - 1); push_float(vm, sqrt(val)); return 1; }
 static int builtin_read_file(VM *vm) { if (vm_cur_sp(vm)<0) return 0; Value _pv=vm_cur_stack(vm)[vm_cur_sp(vm)]; char *fn=strdup(_pv.sval ? _pv.sval : ""); vm_cur_set_sp(vm, vm_cur_sp(vm) - 1); if (_pv.type==VAL_STRING && _pv.ival!=1) free(_pv.sval); FILE *f=fopen(fn,"rb"); free(fn); if(!f){push_string(vm,"");return 1;} fseek(f,0,SEEK_END); long len=ftell(f); fseek(f,0,SEEK_SET); char *buf=malloc(len+1); size_t got=(size_t)fread(buf,1,(size_t)len,f); buf[got]='\0'; fclose(f); push_string(vm,buf); free(buf); return 1; }
 static int builtin_write_file(VM *vm) { if (vm_cur_sp(vm)<1) return 0; Value _pw=vm_cur_stack(vm)[vm_cur_sp(vm)]; Value _px=vm_cur_stack(vm)[vm_cur_sp(vm)-1]; char *content=strdup(_pw.sval ? _pw.sval : ""); char *fn=strdup(_px.sval ? _px.sval : ""); FILE *f=fopen(fn,"w"); int success=0; if(f){fputs(content,f);fclose(f);success=1;} vm_cur_set_sp(vm, vm_cur_sp(vm) - 2); if (_pw.type==VAL_STRING && _pw.ival!=1) free(_pw.sval); if (_px.type==VAL_STRING && _px.ival!=1) free(_px.sval); free(content); free(fn); push_int(vm,success); return 1; }
@@ -1968,12 +1955,11 @@ static int builtin_bit_or(VM *vm);
 static int builtin_bit_xor(VM *vm);
 static int builtin_bit_not(VM *vm);
 static int builtin_shl(VM *vm);
-static int builtin_shr(VM *vm);
+static int builtin_shr(VM *vm); static int builtin_env(VM *vm);
 void runtime_register_builtins(VM *vm) {
     srand((unsigned)time(NULL));
     vm_register_builtin(vm, "sqrt", builtin_sqrt);
-    vm_register_builtin(vm, "random", builtin_random);
-    vm_register_builtin(vm, "env", builtin_env);
+    vm_register_builtin(vm, "random", builtin_random); vm_register_builtin(vm, "env", builtin_env);
     vm_register_builtin(vm, "round", builtin_round);
     vm_register_builtin(vm, "int", builtin_int);
     vm_register_builtin(vm, "float", builtin_float);
@@ -2171,3 +2157,17 @@ static int builtin_shr(VM *vm) {
  * an out-of-range index.  Neither the fix nor the probe claims to cover that
  * case, and nothing here claims to have measured it.
  * ------------------------------------------------------------------------- */
+
+/* env(name): Windows twin of runtime_posix.c's posix_env.  The Inim OS desktop
+ * prototype uses env() for its headless timeout and selftest switches; without
+ * this registration the same script fails on Windows with
+ * "unknown builtin function 'env'". */
+static int builtin_env(VM *vm) {
+  if (vm_cur_sp(vm) < 0) return 0;
+  Value v = vm_cur_stack(vm)[vm_cur_sp(vm)];
+  char b[4096];
+  int r = im_platform_getenv(v.sval ? v.sval : "", b, sizeof b);
+  pop(vm);
+  push_string(vm, r == 0 ? b : "");
+  return 1;
+}
