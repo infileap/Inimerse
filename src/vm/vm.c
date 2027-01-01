@@ -4088,19 +4088,19 @@ L_CALL_FUNC: { vm_ir_probe((unsigned)ins.op, OP_CALL_FUNC, &&L_CALL_FUNC, t->ip 
              * out-of-range fidx fell through to root->func_argc[fidx] below and
              * read out of bounds.  See docs/AUDIT.md §1.3. */
             if (fidx < 0 || fidx >= root->func_count || root->funcs[fidx] == NULL) {
-                fprintf(stderr, "閿欒�? 鏃犳晥鍑芥暟绱㈠�?%d\n", fidx);
+                fprintf(stderr, "错误: 无效函数索引 %d\n", fidx);
                 t->running = false;
                 vm->last_error = 1;
                 continue;
             }
             if (t->sp + 1 < argc) {
-                fprintf(stderr, "閿欒�? 鍙傛暟鏍堟孩鍑篭n");
+                fprintf(stderr, "错误: 参数栈溢出\n");
                 t->running = false;
                 vm->last_error = 1;
                 continue;
             }
             if (t->frame_count >= t->frame_cap || t->base + VM_FRAME_REGS + VM_FRAME_REGS >= t->reg_cap) {
-                fprintf(stderr, "閿欒�? 绾跨▼甯ф爤婧㈠嚭锛堣秴杩?%d 甯э級\n", VM_MAX_FRAMES);
+                fprintf(stderr, "错误: 线程栈溢出（超过 %d 帧）\n", VM_MAX_FRAMES);
                 t->running = false;
                 vm->last_error = 1;
                 continue;

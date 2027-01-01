@@ -16,6 +16,9 @@
 - Windows 可见窗口修复（P0-1c）：`src/mod/gui_mod.c` 的 `builtin_window` 改为按 VM 栈逆序读取 `window(w,h,title)`，保存标题并传给 CreateWindow/SetWindowText；本机 Linux 不编译 Win32 分支，未做可见窗口实测，需 Windows 复验标题与 800×520 画面。
 - 退出：关闭窗口、ESC（GUI 后端的正常退出路径，`wait` 会停止线程）；无头冒烟用 `INIMERSE_OS_P0_SECONDS` 定时退出。
 
+- Windows 输入/崩溃修复（P0-1d）：`src/mod/gui_mod.c` 将 `clicked` 接到事件坐标，补注册 `click_x`/`click_y`，并把 Win32 GUI 内建的参数计数改为 `vm->cur_argc` 后统一出栈；`src/vm/vm.c` 的栈溢出错误串修正为 UTF-8。Windows 实测：Files/Notes 图标、Start 菜单、菜单项、关闭按钮均可真实点击；打开 Files 后再点 Notes 图标会切换应用（P1 selftest 输出 `switch=2`）；运行时点击不再崩溃。
+- 视口/缩放：当前 Win32 窗口重设尺寸走 `WM_SIZE`；按 Scratch 的 stage 思路还需固定的逻辑坐标、输入映射与 letterbox，现有 P1 原型尚未实现完整自适应（待下一轮处理）。
+
 ## 验证（2027-01-01）
 
 ```bash

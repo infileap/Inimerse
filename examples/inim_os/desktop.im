@@ -84,8 +84,11 @@ func os_handle_click(cx, cy) {
                 }
             }
         }
-    } else {
-        # Desktop icons (left column).
+    }
+
+    # Desktop icons (left column). Icons stay visible left of the window,
+    # so clicking another icon switches apps even while one is open.
+    if menu_open == 0 {
         if cx >= 30 {
             if cx <= 98 {
                 if cy >= 94 {
@@ -192,6 +195,8 @@ if env("INIMERSE_OS_P1_SELFTEST") != "" {
     dragging = 0
     os_handle_click(60, 120)
     st_click_files = open_app
+    os_handle_click(60, 230)
+    st_click_switch = open_app
     os_handle_click(740, 94)
     st_click_close = open_app
     os_handle_click(50, 495)
@@ -204,7 +209,7 @@ if env("INIMERSE_OS_P1_SELFTEST") != "" {
     st_click_notes = open_app
     os_handle_click(740, 94)
     dragging = 0
-    say "INIM_OS_P1_SELFTEST_CLICK: files=" + str(st_click_files) + " close=" + str(st_click_close) + " menu=" + str(st_click_menu) + " menufile=" + str(st_click_menufile) + " notes=" + str(st_click_notes)
+    say "INIM_OS_P1_SELFTEST_CLICK: files=" + str(st_click_files) + " switch=" + str(st_click_switch) + " close=" + str(st_click_close) + " menu=" + str(st_click_menu) + " menufile=" + str(st_click_menufile) + " notes=" + str(st_click_notes)
 
     # Synthetic title-bar drag follows the same helper the event loop uses;
     # this does not inject an SDL3/Win32 mouse event, it exercises the router.
