@@ -66,6 +66,8 @@ import subprocess
 import sys
 import tempfile
 
+from im_bin import find_build_dir
+
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 # A python invocation in a shell script: `python3 x.py`, `"$PY" y.py`.
@@ -79,15 +81,12 @@ REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 # script.  The reading was safe in direction (it widened the set, it never
 # narrowed it) and wrong anyway: 45 scripts against the 22 the gate really
 # runs.  `python3 -O x.py` still matches -- the lookahead rejects a word, and
-# `-` is not one.
-_PY_CALL = re.compile(r"""\bpython3?(?:\.\d+)?(?![-\w])([^|;&\n]*)""")
+# `-` is not one.  A quoted interpreter variable (`"$PYTHON" x.py`) is found
+# by matching $PY/$PYTHON (braced or not) the same way.
+_PY_CALL = re.compile(
+    r"""(?:\bpython3?(?:\.\d+)?|\$\{?(?:PYTHON3?|PY)\}?)(?![-\w])([^|;&\n]*)"""
+)
 _PY_ARG = re.compile(r"""([\w./$-]+\.py)\b""")
-# The interpreter name inside single or double quotes, for `"$PY" y.py`: a
-# variable holding an interpreter is not the word "python" and the regex above
-# does not see it, so the caller's quoting is stripped before the match.
-_PY_QUOTED = re.compile(r"""(["'])(\$?[A-Za-z_]\w*)\1""")
-
-
 def _read(path: str) -> str:
     with open(path, "r", encoding="utf-8", errors="replace") as handle:
         return handle.read()
@@ -422,8 +421,10 @@ def self_test() -> int:
         ),
         (
             "a .py on the line before the interpreter is not its argument",
-            "grep tools/earlier.py \"$f\" && python3 tools/later.py\n",
-            {"tools/later.py"},
+            "grep tools/earlier.py \"$f\" && python3 tools/later.py\n"
+            "\"$PYTHON\" tools/variable.py\n"
+            "$PY tools/plainvar.py\n",
+            {"tools/later.py", "tools/variable.py", "tools/plainvar.py"},
             {"tools/earlier.py"},
         ),
         (
@@ -509,7 +510,7 @@ def main(argv: list[str]) -> int:
         return self_test()
 
     repo_root = REPO_ROOT
-    build_dir = os.path.join(REPO_ROOT, "build")
+    build_dir = str(find_build_dir(REPO_ROOT))
     for index, token in enumerate(argv):
         if token == "--repo-root" and index + 1 < len(argv):
             repo_root = os.path.abspath(argv[index + 1])

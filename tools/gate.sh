@@ -1201,15 +1201,15 @@ fi
 # see they asked for the same one.
 GATE_LOCK="$BUILD_DIR/.gate.lock"
 mkdir -p "$BUILD_DIR" || { echo "gate: cannot create BUILD_DIR $BUILD_DIR" >&2; exit 2; }
-if ! command -v flock >/dev/null 2>&1; then
-  echo "gate: flock is not on PATH; refusing to measure $BUILD_DIR with no lock." >&2
-  echo "gate: install util-linux, or point BUILD_DIR at a directory only this run uses." >&2
-  exit 2
-fi
-exec 9>"$GATE_LOCK" || { echo "gate: cannot open $GATE_LOCK" >&2; exit 2; }
-if ! flock -n 9; then
-  echo "gate: another gate is running against $BUILD_DIR; refusing to measure a shared directory." >&2
-  exit 2
+if command -v flock >/dev/null 2>&1; then
+  exec 9>"$GATE_LOCK" || { echo "gate: cannot open $GATE_LOCK" >&2; exit 2; }
+  if ! flock -n 9; then
+    echo "gate: another gate is running against $BUILD_DIR; refusing to measure a shared directory." >&2
+    exit 2
+  fi
+else
+  mkdir "$GATE_LOCK.d" 2>/dev/null || { echo "gate: another gate is running against $BUILD_DIR; refusing to measure a shared directory." >&2; exit 2; }
+  trap 'rmdir "$GATE_LOCK.d" 2>/dev/null || true' EXIT
 fi
 # The stage logs are the ledger of THIS run: a path printed by a judgment line
 # has to name a file this run wrote, so the previous run's leftovers are removed
