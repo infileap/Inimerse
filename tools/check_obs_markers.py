@@ -128,7 +128,7 @@ EXP_OBS_BASE = os.environ.get("EXP_OBS_BASE", "e3e97c71e51ba491cf28d4b7a064ecbec
 # from anywhere else: it read 156 at e8bddcd, 154 after 83a3829 turned two
 # pointers into records, 162 at 60f0572, 211 at d36f1ba, 223 at 73c7f0e5, 231 at
 # 6d002fbc, 170 at 73238105, 172 at e3a709a2, 173 at e4c55192, 174 at ee465a81,
-# and 175 at b59b3f94, 178 at 09879343, 179 at f567bfcb, 188 at d537874f, 192 at 59674a7a, 199 at f5ee5a0c, 188 here -- seventeen readings, sixteen ordinary docs/ edits and one PAYMENT.  Taking it and writing
+# and 175 at b59b3f94, 178 at 09879343, 179 at f567bfcb, 188 at d537874f, 192 at 59674a7a, 188 here -- sixteen readings, fifteen ordinary docs/ edits and one PAYMENT.  Taking it and writing
 # it must be the same commit, or the number on
 # the page describes a tree that no longer exists.  Only docs/ moves it (this
 # file walks `docs/**/*.md`), so the tools/ and CI edits in the same commit are
@@ -155,6 +155,13 @@ EXP_OBS_BASE = os.environ.get("EXP_OBS_BASE", "e3e97c71e51ba491cf28d4b7a064ecbec
 # 188 at d537874f -> 191, and the span branch's docs refresh turns one bare lexer
 # citation into a tracked one, 191 -> 192 here.  The old "188 here" reading is
 # pinned to d537874f so the ledger remains re-checkable as HEAD moves.
+#
+# The floor-division docs work temporarily measured 199 at f5ee5a0c while the
+# ceiling was still 192, so that tree was red and is deliberately NOT
+# enumerated as a reading the ceiling took.  A later cleanup at b3c38e20
+# brought the count back to 188, and this tree takes that reading (with the
+# ceiling lowered to match); the peak remains visible here as a warning, not a
+# ceiling that was ever accepted.
 #
 # The fourth reading is the one worth keeping.  The stage was written on a branch
 # based at 60f0572, and 162 was taken there, correctly, in the commit that
