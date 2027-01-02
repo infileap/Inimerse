@@ -1491,6 +1491,7 @@ ARGV_CASES = {
 }
 
 MIR_ONLY = [
+    ("mir_floor_division", "say 7 // 2\nsay -7 // 2\n"),
     # THE BOUNDS A LONG LONG CANNOT HOLD.  A ray's omitted end arrives as the
     # compiler's +/-1.0e308 sentinel, and a written end can be any double, so
     # the reader must decide "outside int32" in DOUBLE space and only then

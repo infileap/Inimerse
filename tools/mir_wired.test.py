@@ -99,6 +99,9 @@ FLAGS = ["-std=gnu11", "-O1", "-g", "-DMIR_ROUNDTRIP_MAIN", "-Wall", "-Wextra"]
 # be on EXPECTED_UNREADABLE_INIM.
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from mir_corpus import IM_PATTERNS, INIM_PATTERNS, EXPECTED_UNCOMPILABLE  # noqa: E402
+EXPECTED_BASELINE_UNCOMPILABLE = {
+    "examples/inim_os/desktop.im",  # uses //, absent from the pinned baseline
+}
 EXPECTED_UNREADABLE_INIM = {
     "nst2.inim",
     "projects/exc_test.inim",
@@ -180,6 +183,10 @@ def corpus_compiled(workdir):
         brc, blog = compile_im(BASE, rel, base_out)
         if brc != 0:
             if rel in EXPECTED_UNCOMPILABLE:
+                declared.append(rel)
+                continue
+            if rel in EXPECTED_BASELINE_UNCOMPILABLE:
+                print("MIR-DECLARED|file=%s|baseline=refused|current=compiles|note=baseline-tree-predates-//" % rel)
                 declared.append(rel)
                 continue
             gaps.append((rel, "baseline-compile-failed"))

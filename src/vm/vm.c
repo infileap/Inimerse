@@ -5788,7 +5788,7 @@ typedef char g_ir_body_covers_the_enum[(OP_FLOOR_DIV + 1 == 69) ? 1 : -1];
 
 static const char *vm_ir_op_name(unsigned op) {
     static char buf[16];
-    if (op < 68 && g_op_names[op] && g_op_names[op][0]) return g_op_names[op];
+    if (op < 69 && g_op_names[op] && g_op_names[op][0]) return g_op_names[op];
     snprintf(buf, sizeof buf, "op%d", (int)op);
     return buf;
 }
@@ -5797,7 +5797,7 @@ const char *vm_opcode_name(unsigned op) { return vm_ir_op_name(op); }
 
 static int vm_ir_split_ops(char *buf, size_t cap) {
     int op, n = 0;
-    for (op = 0; op < 68; op++) {
+    for (op = 0; op < 69; op++) {
         int bits = __builtin_popcountll(g_ir_bodies[op][0]) + __builtin_popcountll(g_ir_bodies[op][1]);
         if (bits > 1) { n++; if (buf && cap) snprintf(buf + strlen(buf), cap - strlen(buf), "%s%s", n > 1 ? "," : "", vm_ir_op_name((unsigned)op)); }
     }
@@ -5806,7 +5806,7 @@ static int vm_ir_split_ops(char *buf, size_t cap) {
 
 static unsigned long long vm_ir_goto_total(void) {
     int op; unsigned long long n = 0;
-    for (op = 0; op < 68; op++) n += g_ir_goto[op];
+    for (op = 0; op < 69; op++) n += g_ir_goto[op];
     return n;
 }
 
@@ -5817,11 +5817,11 @@ static void vm_ir_body_name(unsigned body, char *out, size_t cap) {
 
 static void vm_ir_dump_splits(void) {
     int op, i;
-    for (op = 0; op < 68; op++) {
+    for (op = 0; op < 69; op++) {
         int bits = __builtin_popcountll(g_ir_bodies[op][0]) + __builtin_popcountll(g_ir_bodies[op][1]);
         char bodies[256] = "";
         if (bits <= 1) continue;
-        for (i = 0; i < 68; i++) {
+        for (i = 0; i < 69; i++) {
             int hi = i >> 6, lo = i & 63;
             if (!(g_ir_bodies[op][hi] & (1ULL << lo))) continue;
             char lbuf[32];
@@ -5878,7 +5878,7 @@ static void vm_ir_probe(unsigned op, unsigned body, void *self, int ip) {
     from_dispatch = g_ir_dispatch_src; g_ir_dispatch_src = 0;
     if (body == OP_THREAD_START) g_ir_threads = 1;
     if (!g_ir_same) return;
-    if (op >= 68) return;
+    if (op >= 69) return;
     if (body < 128) g_ir_bodies[op][body >> 6] |= 1ULL << (body & 63);
     if (!from_dispatch) {
         g_ir_goto[op]++;

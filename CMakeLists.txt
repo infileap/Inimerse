@@ -1802,7 +1802,7 @@ endif()
 # with every claim in it measured against this tree instead of remembered.  It
 # needs no built artifact and no node -- it reads src/compiler/bytecode.h and
 # src/vm/vm.c -- so it is registered outside the node block.  Today it asserts
-# that all 67 opcodes (codes 0..67 with 29 retired) have an operand shape, that
+# that all 68 opcodes (codes 0..68 with 29 retired) have an operand shape, that
 # the interpreter still dispatches all 67, and that the disassembler names all
 # 67 and each prints its own name; a gap may shrink but may not grow.
 # PASS_REGULAR_EXPRESSION takes precedence over the process exit code
@@ -1829,8 +1829,8 @@ endif()
 # here once: the property may not sit next to gated_run, and a registration that
 # moves its ok line above its failure branch would be the third instance.
 add_test(NAME ir_spec_regression
-         COMMAND ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/gated_run.py --shape "ir spec: ok \\(67 opcodes" -- ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/ir_spec.test.py)
-set_tests_properties(ir_spec_regression PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR} TIMEOUT 120 LABELS "compiler;regression" PASS_REGULAR_EXPRESSION "ir spec: ok \\(67 opcodes")
+         COMMAND ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/gated_run.py --shape "ir spec: ok \\(68 opcodes" -- ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/ir_spec.test.py)
+set_tests_properties(ir_spec_regression PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR} TIMEOUT 120 LABELS "compiler;regression" PASS_REGULAR_EXPRESSION "ir spec: ok \\(68 opcodes")
 # Registered here, after every line docs/ cites by number, for the same reason as
 # the line above: an insertion in the middle moves the citations that hold on this
 # file and turns them into unanchored references.  The census itself lives at the
@@ -2618,7 +2618,7 @@ set_tests_properties(self_test_registration_selfcheck PROPERTIES WORKING_DIRECTO
 # re-measures (13 readings today), so a ledger that gains a reading without this
 # shape moving fails here instead of passing quietly.
 add_test(NAME obs_ledger_regression
-         COMMAND ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/gated_run.py --shape "LEDGER\\|entries=15\\|checked=15\\|mismatched=0" --exit 0 -- ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/check_obs_ledger.py)
+         COMMAND ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/gated_run.py --shape "LEDGER\\|entries=17\\|checked=17\\|mismatched=0" --exit 0 -- ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/check_obs_ledger.py)
 set_tests_properties(obs_ledger_regression PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR} TIMEOUT 900 LABELS "docs;regression")
 add_test(NAME obs_ledger_selfcheck
          COMMAND ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/gated_run.py --shape "check_obs_ledger self-test: ok \\(18 checks\\)" --exit 0 -- ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/check_obs_ledger.py --self-test)

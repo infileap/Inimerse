@@ -32,10 +32,10 @@ PINNED = {
         274: "    for (int i = 0; i < func_count && i < 1024; i++) {",
     },
     "src/compiler/bytecode.h": {
-        76: "    int r1;            /* target or source1 */",
-        79: "} RegInstruction;",
-        104: "    struct Bytecode *funcs[1024];",
-        106: "    int func_argc[1024];       /* argc of each function */",
+        77: "    int r1;            /* target or source1 */",
+        80: "} RegInstruction;",
+        105: "    struct Bytecode *funcs[1024];",
+        107: "    int func_argc[1024];       /* argc of each function */",
     },
     "src/runtime/vm_exec_builtin.c": {
         62: "                if (m > 1) { x = vm_array_get(vm, ins.ival - 1, 1); r1 = (x.type == VAL_INT) ? x.ival : 0; }",
@@ -45,25 +45,25 @@ PINNED = {
         479: "    if (g_cur_thread->sp >= 1023) return;",
         3026: "    Value *R = t->R;",
         3085: "                t->base = 0;",
-        3799: "            if (ins.r2 < 0 || ins.r2 >= t->code->count) {",
-        3805: "            t->ip = ins.r2;",
-        4056: "            if (!t->closure_env || ins.r2 < 0 || (size_t)ins.r2 >= im_closure_env_size(t->closure_env)) {",
-        4090: "            if (fidx < 0 || fidx >= root->func_count || root->funcs[fidx] == NULL) {",
-        4096: "            if (t->sp + 1 < argc) {",
-        4102: "            if (t->frame_count >= t->frame_cap || t->base + VM_FRAME_REGS + VM_FRAME_REGS >= t->reg_cap) {",
-        4116: "            t->base += FRAME_REGS;",
-        4118: "            int param_slots = root->func_argc[fidx] > argc ? root->func_argc[fidx] : argc;",
-        4125: "            if (param_slots > VM_FRAME_REGS) param_slots = VM_FRAME_REGS;",
-        4126: "            for (int i = 0; i < param_slots; i++)",
-        4127: "                value_set(&FR[i + 1], VAL_NIL, 0, 0, NULL, NULL);",
-        4129: "            for (int i = argc - 1; i >= 0; i--) {",
-        4130: "                value_move(&FR[i + 1], &t->stack[t->sp]);",
-        4131: "                t->sp--;",
-        4134: "            t->frame_sp[t->frame_count - 1] = t->sp;   /* save sp AFTER popping args */",
-        4155: "                t->base = t->frame_base[t->frame_count];",
-        4546: "            nt->reg = malloc(nt->reg_cap * sizeof(Value));",
-        4548: "            nt->R = nt->reg;",
-        4550: "            nt->frame_code = calloc(nt->frame_cap, sizeof(Bytecode*));",
+        3829: "            if (ins.r2 < 0 || ins.r2 >= t->code->count) {",
+        3835: "            t->ip = ins.r2;",
+        4086: "            if (!t->closure_env || ins.r2 < 0 || (size_t)ins.r2 >= im_closure_env_size(t->closure_env)) {",
+        4120: "            if (fidx < 0 || fidx >= root->func_count || root->funcs[fidx] == NULL) {",
+        4126: "            if (t->sp + 1 < argc) {",
+        4132: "            if (t->frame_count >= t->frame_cap || t->base + VM_FRAME_REGS + VM_FRAME_REGS >= t->reg_cap) {",
+        4146: "            t->base += FRAME_REGS;",
+        4148: "            int param_slots = root->func_argc[fidx] > argc ? root->func_argc[fidx] : argc;",
+        4155: "            if (param_slots > VM_FRAME_REGS) param_slots = VM_FRAME_REGS;",
+        4156: "            for (int i = 0; i < param_slots; i++)",
+        4157: "                value_set(&FR[i + 1], VAL_NIL, 0, 0, NULL, NULL);",
+        4159: "            for (int i = argc - 1; i >= 0; i--) {",
+        4160: "                value_move(&FR[i + 1], &t->stack[t->sp]);",
+        4161: "                t->sp--;",
+        4164: "            t->frame_sp[t->frame_count - 1] = t->sp;   /* save sp AFTER popping args */",
+        4185: "                t->base = t->frame_base[t->frame_count];",
+        4576: "            nt->reg = malloc(nt->reg_cap * sizeof(Value));",
+        4578: "            nt->R = nt->reg;",
+        4580: "            nt->frame_code = calloc(nt->frame_cap, sizeof(Bytecode*));",
     },
     "src/vm/vm.h": {
         73: "#define VM_THREAD_REG_COUNT (2048 * 1024)",
@@ -78,8 +78,8 @@ PINNED = {
 # A negative pin: inside the executor body these are the only lines that
 # mention reg_cap.  If a register-index test is ever added, this set grows and
 # the generator stops instead of repeating an out-of-date "no guard" premise.
-EXECUTOR_SPAN = (3022, 4405)
-REG_CAP_LINES_IN_EXECUTOR = [4102]
+EXECUTOR_SPAN = (3022, 4435)
+REG_CAP_LINES_IN_EXECUTOR = [4132]
 
 CASTS = {"size_t", "int", "long", "unsigned"}
 SIZE_FUNCS = {"im_closure_env_size"}
@@ -377,31 +377,31 @@ def as_bool_py(text, ctx):
 # kind: measured = a reading this run's command can reproduce;
 #       asserted = written down because the code makes it true, not re-read here.
 AXIOMS = [
-    ("A1", "reg_cap", "measured", [("src/vm/vm.h", 73), ("src/vm/vm.c", 4546)],
+    ("A1", "reg_cap", "measured", [("src/vm/vm.h", 73), ("src/vm/vm.c", 4576)],
      "t->reg_cap == 2097152",
      "VM_THREAD_REG_COUNT is (2048 * 1024) and the register file is malloc'd with reg_cap elements"),
-    ("A2", "frame_cap", "measured", [("src/vm/vm.h", 74), ("src/vm/vm.c", 4550)],
+    ("A2", "frame_cap", "measured", [("src/vm/vm.h", 74), ("src/vm/vm.c", 4580)],
      "t->frame_cap == 2048",
      "VM_MAX_FRAMES is 2048 and frame_code is calloc(frame_cap, ...)"),
-    ("A3", "frame width", "measured", [("src/vm/vm.h", 82), ("src/vm/vm.c", 4116)],
+    ("A3", "frame width", "measured", [("src/vm/vm.h", 82), ("src/vm/vm.c", 4146)],
      "VM_FRAME_REGS == 1024",
      "one call advances base by FRAME_REGS, which is VM_FRAME_REGS (vm.c:3026)"),
     ("A4", "stack extent", "measured", [("src/vm/vm.h", 101), ("src/vm/vm.c", 479)],
      "t->sp >= -1 && t->sp <= 1023",
      "the stack is a fixed 1024-slot array and every push helper refuses at sp >= 1023"),
-    ("A5", "func_count band", "measured", [("src/compiler/bytecode.h", 104), ("src/compiler/bytecode.c", 274)],
+    ("A5", "func_count band", "measured", [("src/compiler/bytecode.h", 105), ("src/compiler/bytecode.c", 274)],
      "root->func_count >= 0 && root->func_count <= 1024",
      "the funcs[] array is 1024 wide and the reader refuses indices >= 1024"),
-    ("A6", "param_slots definition", "measured", [("src/vm/vm.c", 4118)],
+    ("A6", "param_slots definition", "measured", [("src/vm/vm.c", 4148)],
      "param_slots == (root->func_argc[fidx] > argc ? root->func_argc[fidx] : argc)",
      "the verbatim right-hand side of the declaration"),
-    ("A7", "frame width bounds param_slots (the clamp)", "measured", [("src/vm/vm.h", 82), ("src/vm/vm.c", 4125)],
+    ("A7", "frame width bounds param_slots (the clamp)", "measured", [("src/vm/vm.h", 82), ("src/vm/vm.c", 4155)],
      "param_slots >= 0 && param_slots <= 1024",
      "line 4125 clamps param_slots to VM_FRAME_REGS before the zero-fill loop, so the bound is "
      "code and not a regime assumption: in T1/T2 this axiom was asserted, and the c6570169 fix "
      "made it measured."),
     ("A8", "base is frame-aligned", "measured",
-     [("src/vm/vm.c", 4116), ("src/vm/vm.c", 4155), ("src/vm/vm.c", 3085)],
+     [("src/vm/vm.c", 4146), ("src/vm/vm.c", 4185), ("src/vm/vm.c", 3085)],
      "t->base >= 0 && t->base % 1024 == 0",
      "base starts at 0, advances by FRAME_REGS per call, and is restored from frame_base -- "
      "so every reachable base is a whole frame index"),
@@ -439,7 +439,7 @@ class Prop(object):
 PROPS = [
     Prop(
         "P1", "call-func index: the guard is the only thing between fidx and funcs[fidx]",
-        ("src/vm/vm.c", 4090),
+        ("src/vm/vm.c", 4120),
         "fidx < 0 || fidx >= root->func_count || root->funcs[fidx] == NULL",
         "fidx >= 0 && fidx < root->func_count",
         COMMON,
@@ -459,7 +459,7 @@ PROPS = [
     ),
     Prop(
         "P2", "closure slot: the (size_t) cast on the bound side is safe only because r2 < 0 is tested first",
-        ("src/vm/vm.c", 4056),
+        ("src/vm/vm.c", 4086),
         "!t->closure_env || ins.r2 < 0 || (size_t)ins.r2 >= im_closure_env_size(t->closure_env)",
         "ins.r2 >= 0 && ins.r2 < im_closure_env_size(t->closure_env)",
         COMMON,
@@ -473,7 +473,7 @@ PROPS = [
     ),
     Prop(
         "P3", "frame write: frame_code[frame_count] is inside calloc(frame_cap)",
-        ("src/vm/vm.c", 4102),
+        ("src/vm/vm.c", 4132),
         "t->frame_count >= t->frame_cap",
         "t->frame_count < t->frame_cap",
         COMMON,
@@ -486,7 +486,7 @@ PROPS = [
     ),
     Prop(
         "P4", "the call guard reserves a whole child frame; the pre-fix +8 slack is now the red variant",
-        ("src/vm/vm.c", 4102),
+        ("src/vm/vm.c", 4132),
         "t->frame_count >= t->frame_cap || t->base + VM_FRAME_REGS + VM_FRAME_REGS >= t->reg_cap",
         "t->base + VM_FRAME_REGS + param_slots < t->reg_cap",
         COMMON + ["A7", "A8"],
@@ -508,7 +508,7 @@ PROPS = [
     ),
     Prop(
         "P5", "param_slots is clamped to the frame width; without the clamp the guard fix alone is not enough",
-        ("src/vm/vm.c", 4102),
+        ("src/vm/vm.c", 4132),
         "t->frame_count >= t->frame_cap || t->base + VM_FRAME_REGS + VM_FRAME_REGS >= t->reg_cap",
         "t->base + VM_FRAME_REGS + param_slots < t->reg_cap",
         COMMON + ["A6", "A8"],
@@ -556,7 +556,7 @@ PROPS = [
     ),
     Prop(
         "P7", "argument pops: the sp+1 < argc guard is the only thing above the stack floor",
-        ("src/vm/vm.c", 4096),
+        ("src/vm/vm.c", 4126),
         "t->sp + 1 < argc",
         "t->sp + 1 - argc >= 0",
         COMMON,
@@ -571,7 +571,7 @@ PROPS = [
     ),
     Prop(
         "P8", "jump targets: the guard rejects an out-of-range target before it reaches t->ip",
-        ("src/vm/vm.c", 3799),
+        ("src/vm/vm.c", 3829),
         "ins.r2 < 0 || ins.r2 >= t->code->count",
         "ins.r2 >= 0 && ins.r2 < t->code->count",
         COMMON,
@@ -675,11 +675,11 @@ def git_blob_sha(root, path):
 # second pin, src/vm/vm.c:479, had been dropped from PINNED by the T5 re-pin: 32 of the 33
 # declared pins were being checked.  Restoring the pin adds one header line, so the model
 # fingerprint moves -- the model grew a checked pin, it did not change any constraint.
-# T8 added P8 (jump-target bounds), its guard at src/vm/vm.c:3799, and pins for both
+# T8 added P8 (jump-target bounds), its guard at src/vm/vm.c:3829, and pins for both
 # the guard and the store.  The bind guard and the try exception table then moved
 # pinned lines in vm.c/vm_exec_builtin.c, so the clean script's sha256 is now
 # 4477344c0fc86592 (43143 bytes).
-SELF_CHECK_EXPECT_SHA256 = "4477344c0fc86592"
+SELF_CHECK_EXPECT_SHA256 = "ffbe64062a558dc7"
 
 
 def self_check_pins(root):

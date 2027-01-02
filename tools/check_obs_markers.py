@@ -128,7 +128,7 @@ EXP_OBS_BASE = os.environ.get("EXP_OBS_BASE", "e3e97c71e51ba491cf28d4b7a064ecbec
 # from anywhere else: it read 156 at e8bddcd, 154 after 83a3829 turned two
 # pointers into records, 162 at 60f0572, 211 at d36f1ba, 223 at 73c7f0e5, 231 at
 # 6d002fbc, 170 at 73238105, 172 at e3a709a2, 173 at e4c55192, 174 at ee465a81,
-# and 175 at b59b3f94, 178 at 09879343, 179 at f567bfcb, 188 at d537874f, 192 here -- fifteen readings, fourteen ordinary docs/ edits and one PAYMENT.  Taking it and writing
+# and 175 at b59b3f94, 178 at 09879343, 179 at f567bfcb, 188 at d537874f, 192 at 59674a7a, 199 at f5ee5a0c, 188 here -- seventeen readings, sixteen ordinary docs/ edits and one PAYMENT.  Taking it and writing
 # it must be the same commit, or the number on
 # the page describes a tree that no longer exists.  Only docs/ moves it (this
 # file walks `docs/**/*.md`), so the tools/ and CI edits in the same commit are
@@ -237,7 +237,7 @@ EXP_OBS_BASE = os.environ.get("EXP_OBS_BASE", "e3e97c71e51ba491cf28d4b7a064ecbec
 # `73238105`, which the audit re-measures where it was actually read.  A reading
 # that names a tree that no longer moves is what keeps the ledger re-checkable
 # after the next commit.
-EXP_OBS_POINTERS_DELTA_MAX = int(os.environ.get("EXP_OBS_POINTERS_DELTA_MAX", "192"))
+EXP_OBS_POINTERS_DELTA_MAX = int(os.environ.get("EXP_OBS_POINTERS_DELTA_MAX", "188"))
 
 # Which classes may exempt a citation from the HEAD check.  A record is the
 # only one: it names its own tree.

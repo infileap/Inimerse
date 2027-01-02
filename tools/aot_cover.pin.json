@@ -1,7 +1,7 @@
 {
-  "tree": "d0e41f6199465e35544d712105c27d8f9ef62045",
+  "tree": "1c4bd031ece1fb51b989ea9faef71c3897f42870",
   "covered": 29,
-  "of": 67,
+  "of": 68,
   "corpus": {
     "inline_cases": 86,
     "repo_accepted": 1,
@@ -45,6 +45,7 @@
     "OP_CONCAT",
     "OP_DECLARE",
     "OP_EQK",
+    "OP_FLOOR_DIV",
     "OP_IN",
     "OP_INDEX_GET",
     "OP_INDEX_SET",

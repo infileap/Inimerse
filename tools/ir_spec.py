@@ -131,6 +131,7 @@ SHAPE = {
     "OP_SUB": "r1 = r2 - r3",
     "OP_MUL": "r1 = r2 * r3",
     "OP_DIV": "r1 = r2 / r3",
+    "OP_FLOOR_DIV": "r1 = r2 // r3",
     "OP_MOD": "r1 = r2 % r3  [authority: tools/mod_spec.py mod-rule-v1]",
     "OP_NEG": "r1 = -r2",
     "OP_EQ": "r1 = (r2 == r3)",
@@ -349,10 +350,10 @@ def _table_slots(vm):
     Parsed from the source for the same reason the cases were -- the reading
     has to describe this tree, not a copy of it.
     """
-    m = re.search(r"static void \*g_ir_body\[68\] = \{(.*?)\};", vm, re.S)
+    m = re.search(r"static void \*g_ir_body\[(\d+)\] = \{(.*?)\};", vm, re.S)
     if m is None:
         return None
-    body = m.group(1)
+    body = m.group(2)
     return {mm.group(1): mm.group(2) for mm in
             re.finditer(r"\[(OP_[A-Z0-9_]+)\] = &&(L_[A-Z0-9_]+)", body)}
 

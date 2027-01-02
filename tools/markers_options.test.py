@@ -31,14 +31,14 @@ ZH = [
 BAD = ["string only", "string hash"]
 
 SOURCE = """# @to do alpha
-// @to improve beta
+# @to improve beta
 #[ @author gamma
 @version 0.1
 @profile fast ]
 say "ok"
 s = "@to do string only"
 h = '# @author string hash'
-// @to do hidden
+# @to do hidden
 """
 
 
