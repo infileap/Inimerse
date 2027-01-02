@@ -1,6 +1,6 @@
 # 类型 = 集合与元格式设计草案
 
-> **状态：D1 原型已接入（E1 设计仍为唯一蓝图）。** 2027-01-02 起 `src/types/metaformat.c` 提供固定位宽子集的 C 验证器、独立文本解析器与进程内注册表；C 前端/自举前端已接入 D1a 语法（`format` 声明、`@size`/`@align`/`@endian`/`@version`、`@bits`、`bits:` 能力、`bool`/`reserved`）；C 引擎提供只读布局自省内置（`format_has`/`format_bits`/`format_align`/`format_endian`/`format_version`/`format_field_*`），Inim OS 自测已消费；**尚未实现** pack/unpack、命名集合字段类型（D1b）、`requires`/变量长/浮点/向量、selfhost/AOT/wasm/优化器接入。
+> **状态：D1 原型已接入（E1 设计仍为唯一蓝图）。** 2027-01-02 起 `src/types/metaformat.c` 提供固定位宽子集的 C 验证器、独立文本解析器与进程内注册表；C 前端/自举前端已接入 D1a 语法（`format` 声明、`@size`/`@align`/`@endian`/`@version`、`@bits`、`bits:` 能力、`bool`/`reserved`）；C 引擎提供只读布局自省内置（`format_has`/`format_bits`/`format_align`/`format_endian`/`format_version`/`format_field_*`、`format_storage_class`），Inim OS 自测已消费；**尚未实现** pack/unpack、命名集合字段类型（D1b）、`requires`/变量长/浮点/向量、selfhost/AOT/wasm/优化器接入。
 >
 > 相关但不等价的既成裁定见 [TYPESET_V06.md](../docs/TYPESET_V06.md)、[PLAN_V06.md](../docs/PLAN_V06.md)、[PLAN_V07.md](../docs/PLAN_V07.md)、[language-extension-roadmap.md](language-extension-roadmap.md) 与 [infiverse-inim-os-summary.md](infiverse-inim-os-summary.md)。实现状态以 [STATUS.md](../docs/STATUS.md) 为准。
 
@@ -224,3 +224,13 @@ iasm 的安全设计原则进入元格式；裸内存与不安全逃逸不进入
 7. 若所有类型都必须是集合，函数类型、可变资源、线程/通道等非值类型如何声明集合与布局？
 8. 定宽位运算的溢出/移位/回绕策略与 `bits:` 能力表语法；iasm 的物理寄存器/反汇编视图如何限定在后端而不回到用户表面语法？
 9. `@unsafe` 作为 V10 的“必须点名的保证放弃标记”保留后，哪些保证（bounds/sets/overflow/init/borrow 等）允许在元格式中开放、是否禁止对安全指针使用 `@unsafe(borrow)`，需要重新裁定；在该裁定与 safe 操作安全基线完成前不研究/不实现任何 `@unsafe` 逃逸。
+
+## 8. D1 B 布局分类（已实现，2027-01-02）
+
+- 在保持 D1a 语义不变的前提下，新增只读的布局分类查询 `format_storage_class(name)`，返回 `native`/`byte`/`nibble`/`bit`：
+  - `native`：总宽是 8/16/32/64 之一，且 `@align` 等于总宽（天然字对齐，后端可直接做定宽载入/存储优化）。
+  - `byte`：总宽是 8 的倍数且对齐至少 8 位（起始偏移落在字节边界）。
+  - `nibble`：总宽是 4 的倍数且对齐至少 4 位。
+  - `bit`：其余（紧凑位流，需要位移/掩码或两位宽度打包）。
+- 该分类只依赖 `@size` 与 `@align`，不改变字段的位寻址、集合域或错误诊断；C 的 `typeset_probe` 与 Inim OS 的 P1 selftest 覆盖四类代表格式。
+- B 轮允许的 `@align` 仍以 bit 为单位，必须是 2 的幂并整除总宽；非字节总宽继续由 `bit`/`nibble` 类承载。D1b（命名集合字段）、pack/unpack、`requires`/变长、selfhost/AOT/wasm/优化器接入仍未实现。

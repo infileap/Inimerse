@@ -42,7 +42,7 @@ format Pad @size(16) @align(8) @version(2) {
   a: u4 @bits(0..3)
   p: reserved @bits(4..15)
 }
-if format_has("Wire") and format_bits("Wire") == 32 and format_align("Wire") == 32 and format_endian("Wire") == "big" and format_version("Wire") == 1 and format_field_count("Wire") == 3 and format_field_offset("Wire", "b") == 8 and format_field_width("Wire", "c") == 8 and format_field_padding("Pad", "p") == true and format_field_width("Pad", "p") == 12 and format_field_signed("Wire", "a") == false {
+if format_has("Wire") and format_bits("Wire") == 32 and format_align("Wire") == 32 and format_endian("Wire") == "big" and format_version("Wire") == 1 and format_field_count("Wire") == 3 and format_field_offset("Wire", "b") == 8 and format_field_width("Wire", "c") == 8 and format_field_padding("Pad", "p") == true and format_field_width("Pad", "p") == 12 and format_field_signed("Wire", "a") == false and format_storage_class("Wire") == "native" and format_storage_class("Odd12") == "nibble" and format_storage_class("Pad") == "byte" {
   say "runtime-ok"
 } else {
   say "runtime-bad"

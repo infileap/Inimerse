@@ -280,6 +280,10 @@ int main(void) {
         assert(parsed.format.align_bits == 4);
         assert(parsed.format.endian == IM_META_ENDIAN_BIG);
         assert(parsed.format.version == 1);
+        assert(im_metaformat_storage_class(&parsed.format) == IM_META_STORAGE_NIBBLE);
+        assert(strcmp(im_metaformat_storage_class_name(
+                          im_metaformat_storage_class(&parsed.format)),
+                      "nibble") == 0);
         assert(parsed.format.field_count == 5);
         assert(parsed.format.fields[0].bit_offset == 0 &&
                parsed.format.fields[0].bit_width == 4);
@@ -302,6 +306,22 @@ int main(void) {
         assert(parsed.format.align_bits == 1);
         assert(parsed.format.endian == IM_META_ENDIAN_NATIVE);
         assert(parsed.format.version == 0);
+        assert(im_metaformat_storage_class(&parsed.format) == IM_META_STORAGE_BIT);
+        im_metaformat_parse_free(&parsed);
+
+        assert(PARSE_OK(
+            "format Word32 @size(32) @align(32) {\n"
+            "  v: u32 @bits(0..31)\n"
+            "}"));
+        assert(im_metaformat_storage_class(&parsed.format) == IM_META_STORAGE_NATIVE);
+        im_metaformat_parse_free(&parsed);
+
+        assert(PARSE_OK(
+            "format Packed64 @size(64) @align(8) {\n"
+            "  v: u32 @bits(0..31)\n"
+            "  w: u32 @bits(32..63)\n"
+            "}"));
+        assert(im_metaformat_storage_class(&parsed.format) == IM_META_STORAGE_BYTE);
         im_metaformat_parse_free(&parsed);
 
         assert(PARSE_OK(

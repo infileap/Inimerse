@@ -96,4 +96,20 @@ void im_metaformat_parse_free(ImMetaParsedFormat *parsed);
 bool im_metaformat_register_source(const char *text);
 const ImMetaFormat *im_metaformat_lookup(const char *name);
 
+/* B-layout specialisation class for compiler codegen.  The declared bit width
+   and bit alignment decide which storage tier a format can use: a native
+   8/16/32/64-bit word when the element is fully aligned, otherwise a byte
+   tier when every element starts on a byte boundary, a nibble tier when it
+   starts on a 4-bit boundary, or the generic bit-stream tier.  This is a
+   classification, not a new layout rule; fields stay bit-addressed. */
+typedef enum {
+    IM_META_STORAGE_BIT = 0,
+    IM_META_STORAGE_NIBBLE,
+    IM_META_STORAGE_BYTE,
+    IM_META_STORAGE_NATIVE
+} ImMetaStorageClass;
+
+ImMetaStorageClass im_metaformat_storage_class(const ImMetaFormat *format);
+const char *im_metaformat_storage_class_name(ImMetaStorageClass cls);
+
 #endif

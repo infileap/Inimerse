@@ -21,6 +21,14 @@ format OSWindow @size(64) @align(8) @endian(big) @version(1) {
     maximized: bool @bits(49..49)
     pad: reserved @bits(50..63)
 }
+# D1 B-layout classes: native word, nibble-aligned compact, generic bit-stream.
+format Word32 @size(32) @align(32) {
+    v: u32 @bits(0..31)
+}
+format Odd12 @size(12) @align(4) {
+    lo: u4 @bits(0..3)
+    hi: u8 @bits(4..11)
+}
 
 window(1280, 800, "Inim OS - Scratch-style Desktop")
 gui_viewport(1280, 800)
@@ -339,6 +347,12 @@ if env("INIMERSE_OS_P1_SELFTEST") != "" {
         say "INIM_OS_P1_SELFTEST_FORMAT: ok"
     } else {
         say "INIM_OS_P1_SELFTEST_FORMAT: bad"
+    }
+    st_layout_ok = format_storage_class("OSWindow") == "byte" and format_storage_class("Word32") == "native" and format_storage_class("Odd12") == "nibble"
+    if st_layout_ok {
+        say "INIM_OS_P1_SELFTEST_LAYOUT: ok"
+    } else {
+        say "INIM_OS_P1_SELFTEST_LAYOUT: bad"
     }
     say "INIM_OS_P1_SELFTEST_VFS: entries=" + str(len(st_files)) + " desktop=" + str(st_found)
     st_w = write_file(notes_path, "persist-aB")

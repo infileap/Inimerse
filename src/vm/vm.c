@@ -6182,6 +6182,19 @@ static int extra_builtin_format_field_width(VM *vm) { return extra_builtin_forma
 static int extra_builtin_format_field_signed(VM *vm) { return extra_builtin_format_field(vm, 2); }
 static int extra_builtin_format_field_padding(VM *vm) { return extra_builtin_format_field(vm, 3); }
 
+static int extra_builtin_format_storage_class(VM *vm) {
+    int sp = vm_cur_sp(vm);
+    if (sp < 0) return 0;
+    Value v = vm_cur_stack(vm)[sp];
+    const ImMetaFormat *fmt = (v.type == VAL_STRING && v.sval)
+        ? im_metaformat_lookup(v.sval) : NULL;
+    pop(vm);
+    if (!fmt) { push_nil(vm); return 1; }
+    push_string(vm, im_metaformat_storage_class_name(
+                        im_metaformat_storage_class(fmt)));
+    return 1;
+}
+
 void vm_register_extra_builtins(VM *vm) {
     vm_register_builtin(vm, "set_items", extra_builtin_set_items);
     vm_register_builtin(vm, "set_repr", extra_builtin_set_repr);
@@ -6203,4 +6216,5 @@ void vm_register_extra_builtins(VM *vm) {
     vm_register_builtin(vm, "format_field_width", extra_builtin_format_field_width);
     vm_register_builtin(vm, "format_field_signed", extra_builtin_format_field_signed);
     vm_register_builtin(vm, "format_field_padding", extra_builtin_format_field_padding);
+    vm_register_builtin(vm, "format_storage_class", extra_builtin_format_storage_class);
 }

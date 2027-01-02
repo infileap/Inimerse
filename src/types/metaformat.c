@@ -665,3 +665,24 @@ const ImMetaFormat *im_metaformat_lookup(const char *name) {
     }
     return NULL;
 }
+
+ImMetaStorageClass im_metaformat_storage_class(const ImMetaFormat *format) {
+    if (!format || format->total_bits == 0) return IM_META_STORAGE_BIT;
+    unsigned align = format->align_bits ? format->align_bits : 1u;
+    unsigned bits = format->total_bits;
+    if (align == bits && (bits == 8 || bits == 16 || bits == 32 || bits == 64))
+        return IM_META_STORAGE_NATIVE;
+    if (bits % 8 == 0 && align >= 8) return IM_META_STORAGE_BYTE;
+    if (bits % 4 == 0 && align >= 4) return IM_META_STORAGE_NIBBLE;
+    return IM_META_STORAGE_BIT;
+}
+
+const char *im_metaformat_storage_class_name(ImMetaStorageClass cls) {
+    switch (cls) {
+        case IM_META_STORAGE_NATIVE: return "native";
+        case IM_META_STORAGE_BYTE: return "byte";
+        case IM_META_STORAGE_NIBBLE: return "nibble";
+        case IM_META_STORAGE_BIT:
+        default: return "bit";
+    }
+}
