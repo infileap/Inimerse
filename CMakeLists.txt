@@ -2980,3 +2980,12 @@ if(INIMERSE_GUI_SDL3 AND NOT WIN32 AND INIMERSE_BUILD_ENGINE)
   target_link_libraries(inimerse_engine PUBLIC ${INIMERSE_GUI_SDL3_LIBS})
   message(STATUS "SDL3 GUI backend enabled: ${INIMERSE_GUI_SDL3_LIBS}")
 endif()
+
+# D1a metaformat surface syntax: C and selfhost accept the same declarations and
+# reject malformed ones.  Appended at the end so existing line references stay
+# stable.
+if(INIMERSE_BUILD_ENGINE)
+  add_test(NAME metaformat_syntax
+           COMMAND ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/metaformat_syntax.test.py $<TARGET_FILE:inimerse>)
+  set_tests_properties(metaformat_syntax PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR} TIMEOUT 90 LABELS "language;syntax;regression")
+endif()

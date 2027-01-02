@@ -519,9 +519,218 @@ func parse_let_stmt(p) {
     v = parse_expr(p)
     return {"t": "let", "n": name, "v": v, "line": line}
 }
+
+func format_error(p, msg) {
+    throw "Error at line " + str(pk(p)["line"]) + ": " + msg
+}
+
+func format_expect_op(p, op) {
+    if !is_op(pk(p), op) {
+        format_error(p, "bad-arg: expected '" + op + "'")
+    }
+    adv(p)
+}
+
+func format_take_nat(p) {
+    t = pk(p)
+    if t["k"] != "num" {
+        format_error(p, "bad-arg: expected a non-negative integer")
+    }
+    adv(p)
+    v = int(t["v"])
+    if v < 0 or v > 1000000 {
+        format_error(p, "bad-size: integer is too large")
+    }
+    return v
+}
+
+func format_is_pow2(n) {
+    if n <= 0 { return false }
+    while n > 1 {
+        if n % 2 != 0 { return false }
+        n = n / 2
+    }
+    return true
+}
+
+func format_is_cap(v) {
+    caps = ["bit_and", "bit_or", "bit_xor", "bit_not",
+            "shl", "shr", "bit_extract", "bit_insert"]
+    return contains(caps, v)
+}
+
+func format_type_width(typ) {
+    if len(typ) < 2 { return 0 }
+    c0 = typ[0]
+    if c0 != "u" and c0 != "i" { return 0 }
+    i = 1
+    w = 0
+    while i < len(typ) {
+        ch = typ[i]
+        if ch < "0" or ch > "9" { return 0 }
+        w = w * 10 + int(ch)
+        i = i + 1
+    }
+    return w
+}
+
+func parse_format_stmt(p) {
+    if !class_is_top_level(p) {
+        format_error(p, "format declarations are only allowed at top level")
+    }
+    line = pk(p)["line"]
+    adv(p)
+    name = expect_ident(p)
+    total = 0
+    align = 1
+    endian = "native"
+    version = 0
+    seen = {}
+    while is_op(pk(p), "@") {
+        adv(p)
+        an = expect_ident(p)
+        if seen[an] != nil {
+            format_error(p, "bad-arg: duplicate annotation '@" + an + "'")
+        }
+        if an != "size" and an != "align" and an != "endian" and an != "version" {
+            format_error(p, "bad-arg: unknown annotation '@" + an + "'")
+        }
+        seen[an] = true
+        format_expect_op(p, "(")
+        if an == "endian" {
+            ev = expect_ident(p)
+            if ev != "big" and ev != "little" and ev != "native" {
+                format_error(p, "bad-arg: @endian must be big, little, or native")
+            }
+            endian = ev
+        } else {
+            v = format_take_nat(p)
+            if an == "size" {
+                total = v
+            } elif an == "align" {
+                if v == 0 or v > 4096 or !format_is_pow2(v) {
+                    format_error(p, "bad-align: @align must be a power of two no larger than the size limit")
+                }
+                align = v
+            } else {
+                version = v
+            }
+        }
+        format_expect_op(p, ")")
+    }
+    if total == 0 or total > 4096 {
+        format_error(p, "bad-size: total bits out of range")
+    }
+    if total % align != 0 {
+        format_error(p, "bad-align: total width is not a multiple of @align")
+    }
+    if !is_op(pk(p), "{") {
+        format_error(p, "bad-arg: expected '{' after format header")
+    }
+    adv(p)
+    fields = []
+    fnames = {}
+    caps = false
+    covered = 0
+    while !is_op(pk(p), "}") {
+        if pk(p)["k"] == "eof" {
+            format_error(p, "bad-arg: expected a field name or '}'")
+        }
+        fname = expect_ident(p)
+        format_expect_op(p, ":")
+        typ = expect_ident(p)
+        if fname == "bits" and format_is_cap(typ) {
+            caps = true
+            while is_op(pk(p), ",") {
+                adv(p)
+                cap = expect_ident(p)
+                if !format_is_cap(cap) {
+                    format_error(p, "bad-arg: unknown bit capability in 'bits:'")
+                }
+            }
+            continue
+        }
+        format_expect_op(p, "@")
+        an = expect_ident(p)
+        if an != "bits" {
+            format_error(p, "bad-arg: field '" + fname + "' needs @bits(lo..hi)")
+        }
+        format_expect_op(p, "(")
+        lo = format_take_nat(p)
+        format_expect_op(p, "..")
+        hi = format_take_nat(p)
+        format_expect_op(p, ")")
+        if lo > hi {
+            format_error(p, "bad-field: '" + fname + "' has lo > hi")
+        }
+        if hi >= total {
+            format_error(p, "bad-field: field '" + fname + "' exceeds total width")
+        }
+        if fnames[fname] != nil {
+            format_error(p, "bad-field: duplicate field '" + fname + "'")
+        }
+        fnames[fname] = true
+        i = 0
+        while i < len(fields) {
+            pf = fields[i]
+            if !(hi < pf["lo"] or lo > pf["hi"]) {
+                format_error(p, "bad-overlap: field '" + fname + "' overlaps bit " + str(lo))
+            }
+            i = i + 1
+        }
+        width = hi - lo + 1
+        is_padding = false
+        if typ == "reserved" {
+            is_padding = true
+        } elif typ == "bool" {
+            if width != 1 {
+                format_error(p, "bad-field: a bool field must be exactly one bit")
+            }
+        } else {
+            w = format_type_width(typ)
+            if w == 0 {
+                format_error(p, "bad-domain-kind: unsupported field type '" + typ + "'")
+            }
+            if typ[0] == "u" and w > 62 {
+                format_error(p, "bad-domain-width: unsigned width " + str(w) + " is not provable as a fixed int64 set")
+            }
+            if typ[0] == "i" and w > 63 {
+                format_error(p, "bad-domain-width: signed width " + str(w) + " is not provable as a fixed int64 set")
+            }
+            if width < w {
+                format_error(p, "bad-domain-width: field width is smaller than the type width")
+            }
+        }
+        if len(fields) >= 128 {
+            format_error(p, "bad-size: too many fields")
+        }
+        push(fields, {"n": fname, "lo": lo, "hi": hi, "w": width, "pad": is_padding})
+        covered = covered + width
+    }
+    adv(p)
+    if len(fields) == 0 {
+        format_error(p, "bad-size: field count out of range")
+    }
+    if caps {
+        i = 0
+        while i < len(fields) {
+            f = fields[i]
+            if !f["pad"] and f["w"] > 64 {
+                format_error(p, "bad-bit-capability: field '" + f["n"] + "' cannot offer bit operations")
+            }
+            i = i + 1
+        }
+    }
+    if covered != total {
+        format_error(p, "bad-uncovered: layout does not cover every bit")
+    }
+    return {"t": "format", "n": name, "line": line}
+}
+
 func parse_stmt(p) {
     t = pk(p)
     if is_kw(t, "let") { return parse_let_stmt(p) }
+    if is_kw(t, "format") { return parse_format_stmt(p) }
     if is_kw(t, "case") { return parse_case_stmt(p) } elif is_kw(t, "class") { return parse_class_decl(p) }
     if is_kw(t, "int") or is_kw(t, "float") or is_kw(t, "str") or is_kw(t, "bool") or is_kw(t, "array") {
         adv(p)

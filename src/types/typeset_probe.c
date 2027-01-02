@@ -229,11 +229,29 @@ int main(void) {
         bad.capabilities = IM_META_CAP_NONE;
         assert(im_metaformat_validate(&bad, err, sizeof(err)) == IM_META_ERR_DOMAIN_KIND);
 
+        ImTypeValue bool_values[2];
+        memset(bool_values, 0, sizeof(bool_values));
+        bool_values[0].kind = IM_TYPE_BOOL;
+        bool_values[1].kind = IM_TYPE_BOOL;
+        bool_values[1].boolean = 1;
+        ImTypeSet *bool_domain = im_typeset_enum(
+            IM_TYPE_BOOL, bool_values,
+            sizeof(bool_values) / sizeof(bool_values[0]));
+        ImMetaField wide_bool = {.name = "b", .bit_offset = 0,
+                                 .bit_width = 2, .domain = bool_domain};
+        bad = ok;
+        bad.total_bits = 2;
+        bad.fields = &wide_bool;
+        bad.field_count = 1;
+        bad.capabilities = IM_META_CAP_NONE;
+        assert(im_metaformat_validate(&bad, err, sizeof(err)) == IM_META_ERR_FIELD);
+
         im_typeset_free(n_like);
         im_typeset_free(z_like);
         im_typeset_free(zp_like);
         im_typeset_free(zm_like);
         im_typeset_free(float_domain);
+        im_typeset_free(bool_domain);
 
         im_typeset_free(u4);
         im_typeset_free(s4);
@@ -259,6 +277,9 @@ int main(void) {
             "}"));
         assert(parsed.format.name && strcmp(parsed.format.name, "IPv4") == 0);
         assert(parsed.format.total_bits == 32);
+        assert(parsed.format.align_bits == 4);
+        assert(parsed.format.endian == IM_META_ENDIAN_BIG);
+        assert(parsed.format.version == 1);
         assert(parsed.format.field_count == 5);
         assert(parsed.format.fields[0].bit_offset == 0 &&
                parsed.format.fields[0].bit_width == 4);
@@ -278,6 +299,9 @@ int main(void) {
         assert(parsed.format.field_count == 1);
         assert(parsed.format.fields[0].is_signed);
         assert(parsed.format.capabilities == IM_META_CAP_BIT_OPS);
+        assert(parsed.format.align_bits == 1);
+        assert(parsed.format.endian == IM_META_ENDIAN_NATIVE);
+        assert(parsed.format.version == 0);
         im_metaformat_parse_free(&parsed);
 
         assert(PARSE_OK(
@@ -312,6 +336,45 @@ int main(void) {
         assert(im_metaformat_parse(
                    "format Bad @size(8) { a: u4 @bits(0..3) p: reserved @bits(4..7) } trailing",
                    &parsed, err, sizeof(err)) == IM_META_ERR_ARG);
+        assert(parsed.fields == NULL && parsed.name == NULL);
+
+        /* B semantics: @size need not be byte-sized, @align is in bits and
+           must divide the total width. */
+        assert(PARSE_OK(
+            "format Odd12 @size(12) @align(4) {\n"
+            "  lo: u4 @bits(0..3)\n"
+            "  hi: u8 @bits(4..11)\n"
+            "}"));
+        assert(parsed.format.total_bits == 12);
+        assert(parsed.format.align_bits == 4);
+        assert(parsed.format.field_count == 2);
+        im_metaformat_parse_free(&parsed);
+        assert(im_metaformat_parse(
+                   "format Bad @size(12) @align(8) { x: u12 @bits(0..11) }",
+                   &parsed, err, sizeof(err)) == IM_META_ERR_ALIGN);
+        assert(im_metaformat_parse(
+                   "format Bad @size(8) @align(3) { x: u8 @bits(0..7) }",
+                   &parsed, err, sizeof(err)) == IM_META_ERR_ALIGN);
+        assert(im_metaformat_parse(
+                   "format Bad @size(8) @size(16) { x: u8 @bits(0..7) }",
+                   &parsed, err, sizeof(err)) == IM_META_ERR_ARG &&
+               strstr(err, "duplicate annotation '@size'"));
+        assert(im_metaformat_parse(
+                   "format Bad @size(8) @align(8) @align(8) { x: u8 @bits(0..7) }",
+                   &parsed, err, sizeof(err)) == IM_META_ERR_ARG &&
+               strstr(err, "duplicate annotation '@align'"));
+        assert(im_metaformat_parse(
+                   "format Bad @size(8) @endian(big) @endian(little) { x: u8 @bits(0..7) }",
+                   &parsed, err, sizeof(err)) == IM_META_ERR_ARG &&
+               strstr(err, "duplicate annotation '@endian'"));
+        assert(im_metaformat_parse(
+                   "format Bad @size(8) @version(1) @version(2) { x: u8 @bits(0..7) }",
+                   &parsed, err, sizeof(err)) == IM_META_ERR_ARG &&
+               strstr(err, "duplicate annotation '@version'"));
+        assert(im_metaformat_parse(
+                   "format Bad @size(8) { aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa: u8 @bits(0..7) }",
+                   &parsed, err, sizeof(err)) == IM_META_ERR_ARG &&
+               strstr(err, "identifier is too long"));
         assert(parsed.fields == NULL && parsed.name == NULL);
         im_metaformat_parse_free(&parsed);
 #undef PARSE_OK

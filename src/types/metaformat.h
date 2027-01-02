@@ -25,8 +25,15 @@ typedef enum {
     IM_META_ERR_UNCOVERED,
     IM_META_ERR_DOMAIN_KIND,
     IM_META_ERR_DOMAIN_WIDTH,
-    IM_META_ERR_BIT_CAPABILITY
+    IM_META_ERR_BIT_CAPABILITY,
+    IM_META_ERR_ALIGN
 } ImMetaError;
+
+typedef enum {
+    IM_META_ENDIAN_NATIVE = 0,
+    IM_META_ENDIAN_BIG,
+    IM_META_ENDIAN_LITTLE
+} ImMetaEndian;
 
 typedef enum {
     IM_META_CAP_NONE = 0,
@@ -45,6 +52,9 @@ typedef struct {
 typedef struct {
     const char *name;
     unsigned total_bits;
+    unsigned align_bits;
+    ImMetaEndian endian;
+    unsigned version;
     const ImMetaField *fields;
     size_t field_count;
     unsigned capabilities;
@@ -66,12 +76,13 @@ const ImMetaField *im_metaformat_find_field(const ImMetaFormat *format,
                                             const char *name);
 
 /* Parse one fixed-layout `format` declaration:
-     format Name @size(N) [@align(A)] [@endian(big|little|native)] [@version(V)] {
+   format Name @size(N) [@align(A)] [@endian(big|little|native)] [@version(V)] {
          field: uW|iW|bool @bits(lo..hi)
          pad: reserved @bits(lo..hi)
          bits: bit_and, bit_or, ...
      }
-   and validate it with im_metaformat_validate().  This slice is intentionally
+   and validate it with im_metaformat_validate().  @align(A) is in bits and is
+   recorded together with @endian and @version for the layout stage.  This slice is intentionally
    fixed-width only: no `requires`, variable-length fields, floats, or vectors.
    On failure *out is zeroed and can still be passed to
    im_metaformat_parse_free(). */

@@ -44,7 +44,7 @@ static struct {
        标识符，旧写法会静默变成别的东西 —— `be = 5` 成了给变量 be 赋值，`x be Byte: 42`
        裂成表达式 x、表达式 be、声明 `Byte: 42`，于是**无声改写全局 Byte**。保留它，旧写法
        就在 src/parser/parser.c:1430 报到一行带行号的错。见 docs/SYNTAX.md §6.3。 */
-    {"be",      TOK_BE},     {"type",    TOK_TYPE},   {"class",   TOK_CLASS},  {"min",     TOK_MIN},    {"max",     TOK_MAX},
+    {"be",      TOK_BE},     {"type",    TOK_TYPE},   {"class",   TOK_CLASS},  {"min",     TOK_MIN},    {"max",     TOK_MAX}, {"format", TOK_FORMAT},
     {"try",     TOK_TRY},
     {"final",   TOK_FINAL}, {"finally", TOK_FINAL},   {"catch",   TOK_CATCH},
     {"match",   TOK_MATCH}, {"throw",   TOK_THROW},
@@ -330,6 +330,7 @@ Token lexer_next(Lexer *lex) {
         case '&': if (lex->src[lex->pos+1] == '&') { lex->pos += 2; return make_token(lex, TOK_AND, "&&", 2); } lex->pos++; return make_token(lex, TOK_AMP, "&", 1);
         case '~': lex->pos++; return make_token(lex, TOK_TILDE, "~", 1);
         case '?': lex->pos++; return make_token(lex, TOK_QUESTION, "?", 1);
+        case '@': lex->pos++; return make_token(lex, TOK_AT_SIGN, "@", 1);
         case '|': if (lex->src[lex->pos+1] == '|') { lex->pos += 2; return make_token(lex, TOK_OR, "||", 2); } if (lex->src[lex->pos+1] == '>') { lex->pos += 2; return make_token(lex, TOK_PIPELINE, "|>", 2); } lex->pos++; return make_token(lex, TOK_PIPE, "|", 1);
         case '.':
             if (lex->src[lex->pos+1] == '.') { lex->pos += 2; return make_token(lex, TOK_RANGE, "..", 2); }

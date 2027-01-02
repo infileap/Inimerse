@@ -102,7 +102,7 @@ typedef enum {
     STMT_BIND,
     STMT_TRY,
     STMT_THROW,
-    STMT_CONTINUE, STMT_LABEL, STMT_GOTO_LABEL, STMT_THREAD_GOTO, STMT_CLASS, STMT_LET /* appended: keeps all pre-existing numeric kinds stable */
+    STMT_CONTINUE, STMT_LABEL, STMT_GOTO_LABEL, STMT_THREAD_GOTO, STMT_CLASS, STMT_LET, STMT_FORMAT /* appended: keeps all pre-existing numeric kinds stable */
 } StmtType;
 
 struct Stmt {
@@ -180,7 +180,7 @@ struct Stmt {
         int count;
     } tagStmt;
     struct { StringView name; Expr *set; Expr *init; } bindStmt;
-    struct { StringView name; Expr *set; } typeStmt; struct { StringView name; ClassShapeExpr *shape; ClassMember *members; int memberCount; bool hasBody; } classStmt;
+    struct { StringView name; Expr *set; } typeStmt; struct { StringView name; ClassShapeExpr *shape; ClassMember *members; int memberCount; bool hasBody; } classStmt; struct { StringView name; } formatStmt;
     struct { Stmt **body; int bodyCount; StringView varName; Stmt **handler; int handlerCount; Stmt **finallyBody; int finallyCount; } tryStmt;
     struct { Expr *expr; } throwStmt;
     };

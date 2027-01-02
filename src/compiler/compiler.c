@@ -1582,7 +1582,7 @@ static void compile_case_pattern(Compiler *comp, int actual, Expr *pattern,
 static void compile_stmt(Compiler *comp, Stmt *stmt, int **break_list, int *break_count_ptr) {
     if (!stmt) return;
     if (stmt->line > 0) comp->curBC->cur_line = stmt->line;
-    switch (stmt->type) { case STMT_CLASS: break;
+    switch (stmt->type) { case STMT_CLASS: break; case STMT_FORMAT: break;
         case STMT_DECLARE: {
             /* resource declaration -> OP_DECLARE instructions (r1=kind, r2=float_pool idx) */
             for (int i = 0; i < stmt->declareStmt.count; i++) {
@@ -3893,6 +3893,7 @@ static void let_stmt(LetCtx *c, Stmt *s) {
         break;
     case STMT_USING:
     case STMT_BREAK:
+    case STMT_FORMAT:
     case STMT_IMPORT:
     case STMT_GLOBAL:
     case STMT_THREAD_CTRL:

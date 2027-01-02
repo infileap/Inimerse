@@ -104,6 +104,7 @@ static const char *stmt_name(StmtType t) {
     case STMT_GOTO_LABEL: return "GOTO_LABEL";
     case STMT_THREAD_GOTO: return "THREAD_GOTO";
     case STMT_CLASS: return "CLASS";
+    case STMT_FORMAT: return "FORMAT";
     }
     return "?";
 }

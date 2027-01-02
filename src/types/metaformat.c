@@ -17,6 +17,7 @@ const char *im_metaformat_error_name(ImMetaError error) {
         case IM_META_ERR_DOMAIN_KIND: return "unsupported-domain-kind";
         case IM_META_ERR_DOMAIN_WIDTH: return "domain-width";
         case IM_META_ERR_BIT_CAPABILITY: return "bit-capability";
+        case IM_META_ERR_ALIGN: return "bad-align";
     }
     return "unknown";
 }
@@ -124,6 +125,14 @@ ImMetaError im_metaformat_validate(const ImMetaFormat *format,
     if (format->total_bits == 0 ||
         format->total_bits > IM_METAFORMAT_MAX_BITS)
         return fail(IM_META_ERR_SIZE, errbuf, errcap, "total bits out of range");
+    unsigned align_bits = format->align_bits ? format->align_bits : 1u;
+    if (align_bits > IM_METAFORMAT_MAX_BITS ||
+        (align_bits & (align_bits - 1)) != 0)
+        return fail(IM_META_ERR_ALIGN, errbuf, errcap,
+                    "@align must be a power of two no larger than the size limit");
+    if (format->total_bits % align_bits != 0)
+        return fail(IM_META_ERR_ALIGN, errbuf, errcap,
+                    "total width is not a multiple of @align");
     if (format->field_count == 0 ||
         format->field_count > IM_METAFORMAT_MAX_FIELDS)
         return fail(IM_META_ERR_SIZE, errbuf, errcap, "field count out of range");
@@ -170,8 +179,9 @@ ImMetaError im_metaformat_validate(const ImMetaFormat *format,
         if (im_typeset_kind(f->domain) == IM_TYPESET_EMPTY) continue;
         switch (im_typeset_value_kind(f->domain)) {
             case IM_TYPE_BOOL:
-                /* false/true fit any non-empty bit pattern; width > 0 was
-                   checked above. */
+                if (f->bit_width != 1)
+                    return fail(IM_META_ERR_FIELD, errbuf, errcap,
+                                "a bool field must be exactly one bit");
                 continue;
             case IM_TYPE_INT: {
                 ImMetaError e = check_int_domain(f, errbuf, errcap);
@@ -202,15 +212,20 @@ typedef struct {
     size_t pos;
     char *errbuf;
     size_t errcap;
+    bool ident_overflow;
 } MetaParse;
 
 static ImMetaError mf_fail(MetaParse *p, ImMetaError error,
                            const char *fmt, ...) {
     char detail[200];
     va_list ap;
-    va_start(ap, fmt);
-    vsnprintf(detail, sizeof(detail), fmt, ap);
-    va_end(ap);
+    if (p->ident_overflow) {
+        snprintf(detail, sizeof(detail), "identifier is too long");
+    } else {
+        va_start(ap, fmt);
+        vsnprintf(detail, sizeof(detail), fmt, ap);
+        va_end(ap);
+    }
     return fail(error, p->errbuf, p->errcap, detail);
 }
 
@@ -254,9 +269,15 @@ static bool mf_ident(MetaParse *p, char *out, size_t cap) {
     unsigned char c = (unsigned char)p->src[p->pos];
     if (!(isalpha(c) || c == '_')) return false;
     size_t n = 0;
+    size_t len = 0;
     while (isalnum((unsigned char)p->src[p->pos]) || p->src[p->pos] == '_') {
         if (n + 1 < cap) out[n++] = p->src[p->pos];
+        len++;
         p->pos++;
+    }
+    if (len + 1 > cap) {
+        p->ident_overflow = true;
+        return false;
     }
     out[n] = 0;
     return true;
@@ -364,6 +385,7 @@ ImMetaError im_metaformat_parse(const char *text, ImMetaParsedFormat *out,
     p.pos = 0;
     p.errbuf = errbuf;
     p.errcap = errcap;
+    p.ident_overflow = false;
     char word[128], name[128], type[128];
 
     if (!mf_ident(&p, word, sizeof(word)) || strcmp(word, "format") != 0)
@@ -377,11 +399,22 @@ ImMetaError im_metaformat_parse(const char *text, ImMetaParsedFormat *out,
 
     unsigned total_bits = 0;
     unsigned capabilities = 0;
+    unsigned align_bits = 1;
+    unsigned version = 0;
+    ImMetaEndian endian = IM_META_ENDIAN_NATIVE;
+    bool has_size = false, has_align = false, has_endian = false;
+    bool has_version = false;
     while (mf_take(&p, '@')) {
         if (!mf_ident(&p, word, sizeof(word)))
             return (im_metaformat_parse_free(out),
                     mf_fail(&p, IM_META_ERR_ARG, "expected an annotation name"));
         if (strcmp(word, "size") == 0) {
+            if (has_size) {
+                im_metaformat_parse_free(out);
+                return mf_fail(&p, IM_META_ERR_ARG,
+                               "duplicate annotation '@size'");
+            }
+            has_size = true;
             unsigned n = 0;
             if (!mf_take(&p, '(')) goto need_paren;
             ImMetaError e = mf_number(&p, &n);
@@ -389,16 +422,31 @@ ImMetaError im_metaformat_parse(const char *text, ImMetaParsedFormat *out,
             if (!mf_take(&p, ')')) goto need_paren;
             total_bits = n;
         } else if (strcmp(word, "align") == 0) {
+            if (has_align) {
+                im_metaformat_parse_free(out);
+                return mf_fail(&p, IM_META_ERR_ARG,
+                               "duplicate annotation '@align'");
+            }
+            has_align = true;
             unsigned n = 0;
             if (!mf_take(&p, '(')) goto need_paren;
             ImMetaError e = mf_number(&p, &n);
             if (e != IM_META_OK) { im_metaformat_parse_free(out); return e; }
             if (!mf_take(&p, ')')) goto need_paren;
-            if (n == 0 || (n & (n - 1)) != 0) {
+            if (n == 0 || n > IM_METAFORMAT_MAX_BITS ||
+                (n & (n - 1)) != 0) {
                 im_metaformat_parse_free(out);
-                return mf_fail(&p, IM_META_ERR_ARG, "@align must be a power of two");
+                return mf_fail(&p, IM_META_ERR_ALIGN,
+                               "@align must be a power of two no larger than the size limit");
             }
+            align_bits = n;
         } else if (strcmp(word, "endian") == 0) {
+            if (has_endian) {
+                im_metaformat_parse_free(out);
+                return mf_fail(&p, IM_META_ERR_ARG,
+                               "duplicate annotation '@endian'");
+            }
+            has_endian = true;
             if (!mf_take(&p, '(')) goto need_paren;
             if (!mf_ident(&p, word, sizeof(word)) ||
                 (strcmp(word, "big") != 0 && strcmp(word, "little") != 0 &&
@@ -408,13 +456,22 @@ ImMetaError im_metaformat_parse(const char *text, ImMetaParsedFormat *out,
                                "@endian must be big, little, or native");
             }
             if (!mf_take(&p, ')')) goto need_paren;
+            endian = strcmp(word, "big") == 0 ? IM_META_ENDIAN_BIG
+                     : strcmp(word, "little") == 0 ? IM_META_ENDIAN_LITTLE
+                     : IM_META_ENDIAN_NATIVE;
         } else if (strcmp(word, "version") == 0) {
+            if (has_version) {
+                im_metaformat_parse_free(out);
+                return mf_fail(&p, IM_META_ERR_ARG,
+                               "duplicate annotation '@version'");
+            }
+            has_version = true;
             unsigned n = 0;
             if (!mf_take(&p, '(')) goto need_paren;
             ImMetaError e = mf_number(&p, &n);
             if (e != IM_META_OK) { im_metaformat_parse_free(out); return e; }
-            (void)n;
             if (!mf_take(&p, ')')) goto need_paren;
+            version = n;
         } else {
             im_metaformat_parse_free(out);
             return mf_fail(&p, IM_META_ERR_ARG,
@@ -422,6 +479,9 @@ ImMetaError im_metaformat_parse(const char *text, ImMetaParsedFormat *out,
         }
     }
     out->format.total_bits = total_bits;
+    out->format.align_bits = align_bits;
+    out->format.endian = endian;
+    out->format.version = version;
     if (!mf_take(&p, '{')) {
         im_metaformat_parse_free(out);
         return mf_fail(&p, IM_META_ERR_ARG, "expected '{' after format header");

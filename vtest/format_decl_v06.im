@@ -1,0 +1,15 @@
+# D1a metaformat surface syntax: a byte-sized format and a nibble-aligned
+# non-byte format.  D1a has no runtime values; parsing and validation are the
+# observable behavior here.
+format Wire @size(32) @align(32) @endian(big) @version(1) {
+  a: u8 @bits(0..7)
+  b: u16 @bits(8..23)
+  c: u8 @bits(24..31)
+}
+
+format Odd12 @size(12) @align(4) {
+  lo: u4 @bits(0..3)
+  hi: u8 @bits(4..11)
+}
+
+say "format-ok"

@@ -1,4 +1,5 @@
 #include "parser.h"
+#include "../types/metaformat.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -1351,7 +1352,7 @@ static Stmt *parse_throw(Parser *p) {
     return s;
 }
 
-static Stmt *parse_stmt_impl(Parser *p); static Stmt *parse_class_decl(Parser *p); static Stmt *parse_let(Parser *p);
+static Stmt *parse_stmt_impl(Parser *p); static Stmt *parse_class_decl(Parser *p); static Stmt *parse_let(Parser *p); static Stmt *parse_format_decl(Parser *p);
 
 /* parse_stmt: records the source line of the statement's first token for the
    debug line table (--debug-info sidecar), and records its full span. */
@@ -1370,6 +1371,7 @@ static Stmt *parse_stmt_impl(Parser *p) {
     if (t.type == TOK_DECLARE) return parse_declare(p);
     if (t.type == TOK_CASE) return parse_case(p);
     if (t.type == TOK_TYPE) return parse_type_stmt(p); if (t.type == TOK_CLASS) return parse_class_decl(p);
+    if (t.type == TOK_FORMAT) return parse_format_decl(p);
     if (t.type == TOK_RECORD) return parse_record_stmt(p);
     if (t.type == TOK_CONST || t.type == TOK_FINAL) return parse_const_stmt(p); if (t.type == TOK_LET) return parse_let(p);
     if (t.type == TOK_TAG) return parse_tag_stmt(p);
@@ -1975,6 +1977,124 @@ static void parse_class_error(Parser *p, const char *msg) {
     }
     fprintf(stderr, "Error at line %d: %s\n", t.span.line, msg);
     parse_fatal();
+}
+
+static bool format_is_capability(Token t) {
+    if (t.text.length == 0) return false;
+    static const char *const names[] = {
+        "bit_and", "bit_or", "bit_xor", "bit_not",
+        "shl", "shr", "bit_extract", "bit_insert"
+    };
+    for (size_t i = 0; i < sizeof(names) / sizeof(names[0]); i++)
+        if (sv_eq_cstr(t.text, names[i])) return true;
+    return false;
+}
+
+static bool format_is_word(Token t) {
+    if (t.type == TOK_IDENT) return true;
+    if (t.text.length == 0) return false;
+    unsigned char c = (unsigned char)t.text.start[0];
+    return isalpha(c) || c == '_';
+}
+
+static Token consume_format_word(Parser *p, const char *expected) {
+    if (!format_is_word(peek(p))) {
+        Token got = peek(p);
+        char buf[64];
+        snprintf(buf, sizeof(buf), "%.*s", (int)got.text.length, got.text.start);
+        if (g_err_json) {
+            err_json("parse", got.span.line, got.span.col, expected, buf,
+                     "check the format declaration syntax");
+            parse_fatal();
+        }
+        fprintf(stderr, "Error at line %d: expected '%s', but got '%s' (type %d)\n",
+                got.span.line, expected, buf, got.type);
+        parse_fatal();
+    }
+    Token t = peek(p);
+    advance(p);
+    return t;
+}
+
+static void parse_format_error(Parser *p, int line, int col, const char *msg) {
+    if (g_err_json) {
+        err_json("parse", line, col, "valid format declaration", msg,
+                 "check the format declaration syntax and layout");
+        parse_fatal();
+    }
+    fprintf(stderr, "Error at line %d: %s\n", line, msg);
+    parse_fatal();
+}
+
+/* D1a metaformat declaration.  The parser accepts the documented surface
+   form and hands the source slice to the standalone descriptor parser, which
+   performs the width/overlap/domain validation.  No runtime value is emitted:
+   the statement is metadata only until D2 adds packed access. */
+static Stmt *parse_format_decl(Parser *p) {
+    Token start = peek(p);
+    if (p->block_depth > 0) {
+        parse_format_error(p, start.span.line, start.span.col,
+                           "format declarations are only allowed at top level");
+    }
+    int source_start = start.span.start;
+    advance(p); /* format */
+    Token name = consume_format_word(p, "format name");
+
+    while (peek(p).type == TOK_AT_SIGN) {
+        advance(p);
+        consume_format_word(p, "format annotation name");
+        consume(p, TOK_LPAREN, "'('");
+        if (format_is_word(peek(p))) advance(p);
+        else consume(p, TOK_NUMBER, "annotation value");
+        consume(p, TOK_RPAREN, "')'");
+    }
+
+    consume(p, TOK_LBRACE, "'{'");
+    for (;;) {
+        if (match(p, TOK_RBRACE)) break;
+        Token field = consume_format_word(p, "field name or '}'");
+        consume(p, TOK_COLON, "':'");
+        Token type = consume_format_word(p, "field type");
+        if (sv_eq_cstr(field.text, "bits") && format_is_capability(type)) {
+            while (match(p, TOK_COMMA))
+                consume_format_word(p, "bit capability");
+            continue;
+        }
+        consume(p, TOK_AT_SIGN, "'@'");
+        Token annotation = consume_format_word(p, "'bits'");
+        if (!sv_eq_cstr(annotation.text, "bits"))
+            parse_format_error(p, annotation.span.line, annotation.span.col,
+                               "a field annotation must be @bits(lo..hi)");
+        consume(p, TOK_LPAREN, "'('");
+        consume(p, TOK_NUMBER, "bit offset");
+        consume(p, TOK_RANGE, "'..'");
+        consume(p, TOK_NUMBER, "bit end");
+        consume(p, TOK_RPAREN, "')'");
+    }
+    int source_end = p->last.end;
+
+    char *slice = malloc((size_t)(source_end - source_start) + 1);
+    if (!slice)
+        parse_format_error(p, start.span.line, start.span.col,
+                           "cannot allocate format declaration text");
+    memcpy(slice, p->lex.src + source_start, (size_t)(source_end - source_start));
+    slice[source_end - source_start] = '\0';
+
+    ImMetaParsedFormat parsed;
+    char err[256];
+    ImMetaError e = im_metaformat_parse(slice, &parsed, err, sizeof(err));
+    free(slice);
+    if (e != IM_META_OK) {
+        im_metaformat_parse_free(&parsed);
+        parse_format_error(p, start.span.line, start.span.col,
+                           err[0] ? err : im_metaformat_error_name(e));
+    }
+    im_metaformat_parse_free(&parsed);
+
+    Stmt *s = calloc(1, sizeof(*s));
+    s->type = STMT_FORMAT;
+    s->formatStmt.name = name.text;
+    return s;
 }
 
 static ClassShapeExpr *parse_shape_expr(Parser *p);
