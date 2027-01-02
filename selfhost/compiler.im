@@ -736,9 +736,9 @@ func compile_expr(ctx, e) {
     if t == "bin" {
         op = e["op"]
         if op == "and" or op == "or" {
-            // BOOLEAN semantics (docs/AUDIT.md §1.0/§5 O0): a truth-value, not
-            // an operand.  Short-circuit evaluation is preserved -- the right
-            // operand is compiled only on the taken path.
+            # BOOLEAN semantics (docs/AUDIT.md §1.0/§5 O0): a truth-value, not
+            # an operand.  Short-circuit evaluation is preserved -- the right
+            # operand is compiled only on the taken path.
             is_and = op == "and"
             left = compile_expr(ctx, e["l"])
             result = left
@@ -749,8 +749,8 @@ func compile_expr(ctx, e) {
                 emit(ctx, OP_JUMP_IF_TRUE, result, 0, 0)
             }
             right = compile_expr(ctx, e["r"])
-            // result is known truthy (and) / falsy (or) here, so AND/OR over
-            // both operands is exactly the truth-value of the right operand.
+            # result is known truthy (and) / falsy (or) here, so AND/OR over
+            # both operands is exactly the truth-value of the right operand.
             if is_and {
                 emit(ctx, OP_AND, result, result, right)
             } else {
@@ -758,7 +758,7 @@ func compile_expr(ctx, e) {
             }
             jend = len(ctx["code"])
             emit(ctx, OP_JUMP, 0, 0, 0)
-            // Short-circuited: the deciding operand settled the answer.
+            # Short-circuited: the deciding operand settled the answer.
             ctx["code"][jshort][2] = len(ctx["code"])
             if is_and {
                 emit(ctx, OP_LOADK_BOOL, result, 0, 0)

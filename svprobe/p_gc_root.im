@@ -1,4 +1,4 @@
-// svprobe: is an INLINE bound set still a GC root?
+# svprobe: is an INLINE bound set still a GC root?
 x be 0,1,2,3: 2
 say "before gc: x=" + str(x) + " range=" + str(x.range)
 gc_now()

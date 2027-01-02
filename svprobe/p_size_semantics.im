@@ -1,4 +1,4 @@
-// svprobe: size() on strings / arrays / dicts / scalars (must NOT change)
+# svprobe: size() on strings / arrays / dicts / scalars (must NOT change)
 say "str=" + str(size("hello"))
 say "empty=" + str(size(""))
 a = [1, 2, 3]

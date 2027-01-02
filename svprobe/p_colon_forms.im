@@ -1,4 +1,4 @@
-// svprobe: which inline-set spellings does `:` accept today?
+# svprobe: which inline-set spellings does `:` accept today?
 type Byte = [0~255]
 a: Byte = 42
 say "A named-type  a=" + str(a)

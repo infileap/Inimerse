@@ -1,4 +1,4 @@
-// svprobe: size() on a set with INTERVAL components (enumerator path)
+# svprobe: size() on a set with INTERVAL components (enumerator path)
 s = 1, 2, Z[7~9]
 say "size=" + str(size(s))
 say "len=" + str(len(s))
