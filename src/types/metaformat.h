@@ -10,8 +10,9 @@
    layouts built from bit fields whose domain is a set.  It validates the
    claim a format makes (covered bits, no overlap, total width, every member of
    each field's set representable in its field width) without inventing a
-   second set algebra.  Surface syntax is deliberately not part of this slice
-   yet; callers build the descriptor directly. */
+   second set algebra.  The standalone parser below reads the D1 textual
+   declaration form; wiring that form into the language frontend and Inim OS is
+   a later slice. */
 #define IM_METAFORMAT_MAX_BITS 4096u
 #define IM_METAFORMAT_MAX_FIELDS 128u
 
@@ -49,10 +50,33 @@ typedef struct {
     unsigned capabilities;
 } ImMetaFormat;
 
+/* Owned result of parsing the textual declaration form from
+   future/type-metaformat-design.md.  `format` borrows `name`, `fields`, and
+   each field's `domain`; im_metaformat_parse_free() releases all of them. */
+typedef struct {
+    ImMetaFormat format;
+    ImMetaField *fields;
+    char *name;
+} ImMetaParsedFormat;
+
 ImMetaError im_metaformat_validate(const ImMetaFormat *format,
                                    char *errbuf, size_t errcap);
 const char *im_metaformat_error_name(ImMetaError error);
 const ImMetaField *im_metaformat_find_field(const ImMetaFormat *format,
                                             const char *name);
+
+/* Parse one fixed-layout `format` declaration:
+     format Name @size(N) [@align(A)] [@endian(big|little|native)] [@version(V)] {
+         field: uW|iW|bool @bits(lo..hi)
+         pad: reserved @bits(lo..hi)
+         bits: bit_and, bit_or, ...
+     }
+   and validate it with im_metaformat_validate().  This slice is intentionally
+   fixed-width only: no `requires`, variable-length fields, floats, or vectors.
+   On failure *out is zeroed and can still be passed to
+   im_metaformat_parse_free(). */
+ImMetaError im_metaformat_parse(const char *text, ImMetaParsedFormat *out,
+                                char *errbuf, size_t errcap);
+void im_metaformat_parse_free(ImMetaParsedFormat *parsed);
 
 #endif

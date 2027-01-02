@@ -2,6 +2,7 @@
 #include "metaformat.h"
 
 #include <assert.h>
+#include <string.h>
 
 int main(void) {
     ImTypeValue values[] = {
@@ -238,6 +239,82 @@ int main(void) {
         im_typeset_free(s4);
         im_typeset_free(too_wide);
         im_typeset_free(empty);
+    }
+
+    /* The D1 textual declaration form parses into the same checked layout the
+       descriptor API consumes.  It is a deliberately fixed-width subset: no
+       requires clauses, floats, vectors, or variable-length fields. */
+    {
+        ImMetaParsedFormat parsed;
+        char err[256];
+#define PARSE_OK(src) (im_metaformat_parse((src), &parsed, err, sizeof(err)) == IM_META_OK)
+        assert(PARSE_OK(
+            "format IPv4 @size(32) @align(4) @endian(big) @version(1) {\n"
+            "  # a field and an explicit padding run\n"
+            "  version: u4 @bits(0..3)\n"
+            "  ihl:     u4 @bits(4..7)\n"
+            "  dscp:    u6 @bits(8..13)\n"
+            "  ecn:     u2 @bits(14..15)\n"
+            "  total:   u16 @bits(16..31)\n"
+            "}"));
+        assert(parsed.format.name && strcmp(parsed.format.name, "IPv4") == 0);
+        assert(parsed.format.total_bits == 32);
+        assert(parsed.format.field_count == 5);
+        assert(parsed.format.fields[0].bit_offset == 0 &&
+               parsed.format.fields[0].bit_width == 4);
+        assert(parsed.format.fields[2].is_signed == false);
+        assert(parsed.format.fields[4].bit_width == 16);
+        assert(im_metaformat_find_field(&parsed.format, "total") ==
+               &parsed.fields[4]);
+        assert(im_metaformat_find_field(&parsed.format, "missing") == NULL);
+        im_metaformat_parse_free(&parsed);
+        assert(parsed.fields == NULL && parsed.name == NULL);
+
+        assert(PARSE_OK(
+            "format Wire @size(8) {\n"
+            "  value: i8 @bits(0..7)\n"
+            "  bits: bit_and, bit_or, bit_xor\n"
+            "}"));
+        assert(parsed.format.field_count == 1);
+        assert(parsed.format.fields[0].is_signed);
+        assert(parsed.format.capabilities == IM_META_CAP_BIT_OPS);
+        im_metaformat_parse_free(&parsed);
+
+        assert(PARSE_OK(
+            "format Padded @size(8) {\n"
+            "  a: u4 @bits(0..3)\n"
+            "  pad: reserved @bits(4..7)\n"
+            "}"));
+        assert(parsed.format.field_count == 2);
+        assert(parsed.format.fields[1].is_padding);
+        assert(im_metaformat_find_field(&parsed.format, "pad")->bit_width == 4);
+        im_metaformat_parse_free(&parsed);
+
+        assert(im_metaformat_parse(
+                   "format Bad @size(8) { a: u4 @bits(0..5) b: u4 @bits(4..7) }",
+                   &parsed, err, sizeof(err)) == IM_META_ERR_OVERLAP);
+        assert(parsed.fields == NULL && parsed.name == NULL);
+        assert(im_metaformat_parse(
+                   "format Bad @size(8) { a: u4 @bits(0..3) }",
+                   &parsed, err, sizeof(err)) == IM_META_ERR_UNCOVERED);
+        assert(im_metaformat_parse(
+                   "format Bad @size(32) { f: f32 @bits(0..31) }",
+                   &parsed, err, sizeof(err)) == IM_META_ERR_DOMAIN_KIND);
+        assert(im_metaformat_parse(
+                   "format Bad @size(64) { x: u64 @bits(0..63) }",
+                   &parsed, err, sizeof(err)) == IM_META_ERR_DOMAIN_WIDTH);
+        assert(im_metaformat_parse(
+                   "format Bad @size(2) { b: bool @bits(0..1) }",
+                   &parsed, err, sizeof(err)) == IM_META_ERR_FIELD);
+        assert(im_metaformat_parse(
+                   "format Bad @size(8) { a: u4 }",
+                   &parsed, err, sizeof(err)) == IM_META_ERR_ARG);
+        assert(im_metaformat_parse(
+                   "format Bad @size(8) { a: u4 @bits(0..3) p: reserved @bits(4..7) } trailing",
+                   &parsed, err, sizeof(err)) == IM_META_ERR_ARG);
+        assert(parsed.fields == NULL && parsed.name == NULL);
+        im_metaformat_parse_free(&parsed);
+#undef PARSE_OK
     }
     return 0;
 }

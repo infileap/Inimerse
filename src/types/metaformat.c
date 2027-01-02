@@ -1,6 +1,9 @@
 #include "metaformat.h"
 
+#include <ctype.h>
+#include <stdarg.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 const char *im_metaformat_error_name(ImMetaError error) {
@@ -190,4 +193,358 @@ ImMetaError im_metaformat_validate(const ImMetaFormat *format,
         }
     }
     return IM_META_OK;
+}
+
+/* --- textual declaration parser (D1, fixed-width subset) ---------------- */
+
+typedef struct {
+    const char *src;
+    size_t pos;
+    char *errbuf;
+    size_t errcap;
+} MetaParse;
+
+static ImMetaError mf_fail(MetaParse *p, ImMetaError error,
+                           const char *fmt, ...) {
+    char detail[200];
+    va_list ap;
+    va_start(ap, fmt);
+    vsnprintf(detail, sizeof(detail), fmt, ap);
+    va_end(ap);
+    return fail(error, p->errbuf, p->errcap, detail);
+}
+
+static void mf_skip(MetaParse *p) {
+    for (;;) {
+        while (p->src[p->pos] &&
+               (p->src[p->pos] == ' ' || p->src[p->pos] == '\t' ||
+                p->src[p->pos] == '\r' || p->src[p->pos] == '\n'))
+            p->pos++;
+        if (p->src[p->pos] == '#') {
+            if (p->src[p->pos + 1] == '[') {
+                int depth = 1;
+                p->pos += 2;
+                while (p->src[p->pos] && depth > 0) {
+                    if (p->src[p->pos] == '[') depth++;
+                    else if (p->src[p->pos] == ']') depth--;
+                    p->pos++;
+                }
+            } else {
+                while (p->src[p->pos] && p->src[p->pos] != '\n') p->pos++;
+            }
+            continue;
+        }
+        if (p->src[p->pos] == '/' && p->src[p->pos + 1] == '/') {
+            while (p->src[p->pos] && p->src[p->pos] != '\n') p->pos++;
+            continue;
+        }
+        break;
+    }
+}
+
+static bool mf_take(MetaParse *p, char c) {
+    mf_skip(p);
+    if (p->src[p->pos] != c) return false;
+    p->pos++;
+    return true;
+}
+
+static bool mf_ident(MetaParse *p, char *out, size_t cap) {
+    mf_skip(p);
+    unsigned char c = (unsigned char)p->src[p->pos];
+    if (!(isalpha(c) || c == '_')) return false;
+    size_t n = 0;
+    while (isalnum((unsigned char)p->src[p->pos]) || p->src[p->pos] == '_') {
+        if (n + 1 < cap) out[n++] = p->src[p->pos];
+        p->pos++;
+    }
+    out[n] = 0;
+    return true;
+}
+
+static ImMetaError mf_number(MetaParse *p, unsigned *out) {
+    mf_skip(p);
+    if (!isdigit((unsigned char)p->src[p->pos]))
+        return mf_fail(p, IM_META_ERR_ARG, "expected a non-negative integer");
+    unsigned long value = 0;
+    while (isdigit((unsigned char)p->src[p->pos])) {
+        value = value * 10 + (unsigned long)(p->src[p->pos] - '0');
+        if (value > 1000000ul)
+            return mf_fail(p, IM_META_ERR_SIZE, "integer is too large");
+        p->pos++;
+    }
+    *out = (unsigned)value;
+    return IM_META_OK;
+}
+
+static bool mf_capability(const char *word) {
+    static const char *const names[] = {
+        "bit_and", "bit_or", "bit_xor", "bit_not",
+        "shl", "shr", "bit_extract", "bit_insert"
+    };
+    for (size_t i = 0; i < sizeof(names) / sizeof(names[0]); i++)
+        if (strcmp(word, names[i]) == 0) return true;
+    return false;
+}
+
+static ImMetaError mf_domain(MetaParse *p, const char *type,
+                             bool *is_signed, ImTypeSet **out) {
+    *out = NULL;
+    *is_signed = false;
+    if (strcmp(type, "bool") == 0) {
+        ImTypeValue vals[2];
+        memset(vals, 0, sizeof(vals));
+        vals[0].kind = IM_TYPE_BOOL;
+        vals[0].boolean = 0;
+        vals[1].kind = IM_TYPE_BOOL;
+        vals[1].boolean = 1;
+        *out = im_typeset_enum(IM_TYPE_BOOL, vals, 2);
+        return *out ? IM_META_OK
+                    : mf_fail(p, IM_META_ERR_ARG, "cannot allocate bool domain");
+    }
+    if ((type[0] != 'u' && type[0] != 'i') || type[1] == 0)
+        return mf_fail(p, IM_META_ERR_DOMAIN_KIND,
+                       "unsupported field type '%s' (only uW, iW, bool)", type);
+    unsigned long width = 0;
+    for (const char *q = type + 1; *q; q++) {
+        if (!isdigit((unsigned char)*q))
+            return mf_fail(p, IM_META_ERR_DOMAIN_KIND,
+                           "unsupported field type '%s'", type);
+        width = width * 10 + (unsigned long)(*q - '0');
+        if (width > 1000)
+            return mf_fail(p, IM_META_ERR_DOMAIN_WIDTH, "field width is too large");
+    }
+    if (width == 0)
+        return mf_fail(p, IM_META_ERR_DOMAIN_WIDTH, "field width must be positive");
+    *is_signed = type[0] == 'i';
+    if (*is_signed) {
+        /* The int64 set encoding reserves INT64_MIN/INT64_MAX as unbounded
+           sentinels, so the largest certifiable signed width is 63 bits. */
+        if (width > 63)
+            return mf_fail(p, IM_META_ERR_DOMAIN_WIDTH,
+                           "signed width %lu is not provable as a fixed int64 set",
+                           width);
+        int64_t lo = -((int64_t)1 << (width - 1));
+        int64_t hi = ((int64_t)1 << (width - 1)) - 1;
+        *out = im_typeset_int_interval(lo, hi, true, true);
+    } else {
+        if (width > 62)
+            return mf_fail(p, IM_META_ERR_DOMAIN_WIDTH,
+                           "unsigned width %lu is not provable as a fixed int64 set",
+                           width);
+        int64_t hi = ((int64_t)1 << width) - 1;
+        *out = im_typeset_int_interval(0, hi, true, true);
+    }
+    return *out ? IM_META_OK
+                : mf_fail(p, IM_META_ERR_ARG, "cannot allocate integer domain");
+}
+
+void im_metaformat_parse_free(ImMetaParsedFormat *parsed) {
+    if (!parsed) return;
+    if (parsed->fields) {
+        for (size_t i = 0; i < parsed->format.field_count; i++) {
+            ImMetaField *f = &parsed->fields[i];
+            if (f->domain) im_typeset_free((ImTypeSet *)f->domain);
+            free((void *)f->name);
+        }
+        free(parsed->fields);
+    }
+    free(parsed->name);
+    memset(parsed, 0, sizeof(*parsed));
+}
+
+ImMetaError im_metaformat_parse(const char *text, ImMetaParsedFormat *out,
+                                char *errbuf, size_t errcap) {
+    if (!out) return fail(IM_META_ERR_ARG, errbuf, errcap, "output is missing");
+    memset(out, 0, sizeof(*out));
+    if (!text) return fail(IM_META_ERR_ARG, errbuf, errcap, "source is missing");
+
+    MetaParse p;
+    p.src = text;
+    p.pos = 0;
+    p.errbuf = errbuf;
+    p.errcap = errcap;
+    char word[128], name[128], type[128];
+
+    if (!mf_ident(&p, word, sizeof(word)) || strcmp(word, "format") != 0)
+        return mf_fail(&p, IM_META_ERR_ARG, "expected 'format Name'");
+    if (!mf_ident(&p, name, sizeof(name)))
+        return mf_fail(&p, IM_META_ERR_ARG, "expected a format name");
+    out->name = strdup(name);
+    if (!out->name)
+        return mf_fail(&p, IM_META_ERR_ARG, "cannot allocate format name");
+    out->format.name = out->name;
+
+    unsigned total_bits = 0;
+    unsigned capabilities = 0;
+    while (mf_take(&p, '@')) {
+        if (!mf_ident(&p, word, sizeof(word)))
+            return (im_metaformat_parse_free(out),
+                    mf_fail(&p, IM_META_ERR_ARG, "expected an annotation name"));
+        if (strcmp(word, "size") == 0) {
+            unsigned n = 0;
+            if (!mf_take(&p, '(')) goto need_paren;
+            ImMetaError e = mf_number(&p, &n);
+            if (e != IM_META_OK) { im_metaformat_parse_free(out); return e; }
+            if (!mf_take(&p, ')')) goto need_paren;
+            total_bits = n;
+        } else if (strcmp(word, "align") == 0) {
+            unsigned n = 0;
+            if (!mf_take(&p, '(')) goto need_paren;
+            ImMetaError e = mf_number(&p, &n);
+            if (e != IM_META_OK) { im_metaformat_parse_free(out); return e; }
+            if (!mf_take(&p, ')')) goto need_paren;
+            if (n == 0 || (n & (n - 1)) != 0) {
+                im_metaformat_parse_free(out);
+                return mf_fail(&p, IM_META_ERR_ARG, "@align must be a power of two");
+            }
+        } else if (strcmp(word, "endian") == 0) {
+            if (!mf_take(&p, '(')) goto need_paren;
+            if (!mf_ident(&p, word, sizeof(word)) ||
+                (strcmp(word, "big") != 0 && strcmp(word, "little") != 0 &&
+                 strcmp(word, "native") != 0)) {
+                im_metaformat_parse_free(out);
+                return mf_fail(&p, IM_META_ERR_ARG,
+                               "@endian must be big, little, or native");
+            }
+            if (!mf_take(&p, ')')) goto need_paren;
+        } else if (strcmp(word, "version") == 0) {
+            unsigned n = 0;
+            if (!mf_take(&p, '(')) goto need_paren;
+            ImMetaError e = mf_number(&p, &n);
+            if (e != IM_META_OK) { im_metaformat_parse_free(out); return e; }
+            (void)n;
+            if (!mf_take(&p, ')')) goto need_paren;
+        } else {
+            im_metaformat_parse_free(out);
+            return mf_fail(&p, IM_META_ERR_ARG,
+                           "unknown annotation '@%s'", word);
+        }
+    }
+    out->format.total_bits = total_bits;
+    if (!mf_take(&p, '{')) {
+        im_metaformat_parse_free(out);
+        return mf_fail(&p, IM_META_ERR_ARG, "expected '{' after format header");
+    }
+
+    for (;;) {
+        if (mf_take(&p, '}')) break;
+        if (!mf_ident(&p, name, sizeof(name))) {
+            im_metaformat_parse_free(out);
+            return mf_fail(&p, IM_META_ERR_ARG, "expected a field name or '}'");
+        }
+        if (!mf_take(&p, ':')) {
+            im_metaformat_parse_free(out);
+            return mf_fail(&p, IM_META_ERR_ARG,
+                           "expected ':' after field '%s'", name);
+        }
+        if (!mf_ident(&p, type, sizeof(type))) {
+            im_metaformat_parse_free(out);
+            return mf_fail(&p, IM_META_ERR_ARG,
+                           "expected a field type after '%s:'", name);
+        }
+        if (strcmp(name, "bits") == 0 && mf_capability(type)) {
+            capabilities |= IM_META_CAP_BIT_OPS;
+            while (mf_take(&p, ',')) {
+                if (!mf_ident(&p, type, sizeof(type)) || !mf_capability(type)) {
+                    im_metaformat_parse_free(out);
+                    return mf_fail(&p, IM_META_ERR_ARG,
+                                   "unknown bit capability in 'bits:'");
+                }
+            }
+            continue;
+        }
+        if (out->format.field_count >= IM_METAFORMAT_MAX_FIELDS) {
+            im_metaformat_parse_free(out);
+            return mf_fail(&p, IM_META_ERR_SIZE, "too many fields");
+        }
+        if (!mf_take(&p, '@')) {
+            im_metaformat_parse_free(out);
+            return mf_fail(&p, IM_META_ERR_ARG,
+                           "field '%s' needs @bits(lo..hi)", name);
+        }
+        if (!mf_ident(&p, word, sizeof(word)) || strcmp(word, "bits") != 0) {
+            im_metaformat_parse_free(out);
+            return mf_fail(&p, IM_META_ERR_ARG,
+                           "field '%s' needs @bits(lo..hi)", name);
+        }
+        unsigned lo = 0, hi = 0;
+        ImMetaError e;
+        if (!mf_take(&p, '(')) {
+            im_metaformat_parse_free(out);
+            return mf_fail(&p, IM_META_ERR_ARG, "expected '(' after @bits");
+        }
+        e = mf_number(&p, &lo);
+        if (e != IM_META_OK) { im_metaformat_parse_free(out); return e; }
+        if (!mf_take(&p, '.') || !mf_take(&p, '.')) {
+            im_metaformat_parse_free(out);
+            return mf_fail(&p, IM_META_ERR_ARG, "expected '..' in @bits(lo..hi)");
+        }
+        e = mf_number(&p, &hi);
+        if (e != IM_META_OK) { im_metaformat_parse_free(out); return e; }
+        if (!mf_take(&p, ')')) {
+            im_metaformat_parse_free(out);
+            return mf_fail(&p, IM_META_ERR_ARG, "expected ')' after @bits");
+        }
+        if (lo > hi) {
+            im_metaformat_parse_free(out);
+            return mf_fail(&p, IM_META_ERR_FIELD, "'%s' has lo > hi", name);
+        }
+        if (strcmp(type, "bool") == 0 && hi - lo + 1 != 1) {
+            im_metaformat_parse_free(out);
+            return mf_fail(&p, IM_META_ERR_FIELD,
+                           "bool field '%s' must be exactly one bit", name);
+        }
+
+        bool is_padding = strcmp(type, "reserved") == 0;
+        bool is_signed = false;
+        ImTypeSet *domain = NULL;
+        if (!is_padding) {
+            e = mf_domain(&p, type, &is_signed, &domain);
+            if (e != IM_META_OK) { im_metaformat_parse_free(out); return e; }
+        }
+
+        size_t old_count = out->format.field_count;
+        ImMetaField *grown = (ImMetaField *)realloc(
+            out->fields, (old_count + 1) * sizeof(*grown));
+        if (!grown) {
+            if (domain) im_typeset_free(domain);
+            im_metaformat_parse_free(out);
+            return mf_fail(&p, IM_META_ERR_ARG, "cannot allocate field array");
+        }
+        out->fields = grown;
+        memset(&out->fields[old_count], 0, sizeof(out->fields[old_count]));
+        char *fname = strdup(name);
+        if (!fname) {
+            if (domain) im_typeset_free(domain);
+            im_metaformat_parse_free(out);
+            return mf_fail(&p, IM_META_ERR_ARG, "cannot allocate field name");
+        }
+        ImMetaField *f = &out->fields[old_count];
+        f->name = fname;
+        f->bit_offset = lo;
+        f->bit_width = hi - lo + 1;
+        f->is_signed = is_signed;
+        f->is_padding = is_padding;
+        f->domain = domain;
+        out->format.field_count = old_count + 1;
+    }
+    out->format.capabilities = capabilities;
+
+    mf_skip(&p);
+    if (p.src[p.pos] != 0) {
+        im_metaformat_parse_free(out);
+        return mf_fail(&p, IM_META_ERR_ARG, "trailing input after format body");
+    }
+    out->format.fields = out->fields;
+    ImMetaError e = im_metaformat_validate(&out->format, errbuf, errcap);
+    if (e != IM_META_OK) {
+        im_metaformat_parse_free(out);
+        return e;
+    }
+    return IM_META_OK;
+
+need_paren:
+    im_metaformat_parse_free(out);
+    return mf_fail(&p, IM_META_ERR_ARG, "expected '(' ... ')' after annotation");
 }

@@ -1,6 +1,6 @@
 # 类型 = 集合与元格式设计草案
 
-> **状态：design only / E1，尚未实现。** 本文件把仓库中已有的“元格式”“集合类型”设想与新的数值类型要求合成一份可讨论的设计草案；不代表编译器、VM 或类型检查器已经实现这些能力。
+> **状态：design only / E1，尚未实现语言层能力。** 本文件把仓库中已有的“元格式”“集合类型”设想与新的数值类型要求合成一份可讨论的设计草案；不代表编译器、VM 或类型检查器已经实现这些能力。2027-01-02 起 `src/types/metaformat.c` 提供 D1 固定位宽子集的 C 验证器与独立文本解析器（`@size`/`@align`/`@endian`/`@bits`，无 `requires`/变量长/浮点/向量），并由 `typeset_probe` 覆盖；语言前端、selfhost、AOT/wasm/优化器与 Inim OS 尚未接入。
 >
 > 相关但不等价的既成裁定见 [TYPESET_V06.md](../docs/TYPESET_V06.md)、[PLAN_V06.md](../docs/PLAN_V06.md)、[PLAN_V07.md](../docs/PLAN_V07.md)、[language-extension-roadmap.md](language-extension-roadmap.md) 与 [infiverse-inim-os-summary.md](infiverse-inim-os-summary.md)。实现状态以 [STATUS.md](../docs/STATUS.md) 为准。
 
