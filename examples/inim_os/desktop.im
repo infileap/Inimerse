@@ -478,12 +478,15 @@ if env("INIMERSE_OS_P1_SELFTEST") != "" {
     say "INIM_OS_P2_SELFTEST_RESIZE: w=" + str(st_wm_resize_w) + " h=" + str(st_wm_resize_h)
 
     # Minimum-size window: footer stays inside and only rows that fit are drawn.
-    ww = 320
-    wh = 220
-    os_layout_content()
-    st_min_footer = files_footer_y
-    st_min_rows = files_rows
-    say "INIM_OS_P2_SELFTEST_MIN: footer=" + str(st_min_footer) + " rows=" + str(st_min_rows)
+    st_min_ok = 1
+    for st_min_h in [220, 250, 330, 600] {
+        wh = st_min_h
+        os_layout_content()
+        if files_footer_y > wh - 28 or files_footer_y < 150 or files_rows < 1 or files_rows > 6 or 126 + (files_rows - 1) * 24 + 15 > files_footer_y - 4 or 126 + files_rows * 24 > files_footer_y {
+            st_min_ok = 0
+        }
+    }
+    say "INIM_OS_P2_SELFTEST_MIN: ok=" + str(st_min_ok)
 
     wx = 220
     wy = 92
