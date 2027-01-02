@@ -31,10 +31,12 @@
 #define MAX_BROADCAST_LEN 64
 
 typedef struct {
-    int kind; /* 0 rect, 1 frame, 2 circle */
+    int kind; /* 0 rect, 1 frame, 2 circle, 10..17 extended paint */
     int x, y, w, h;
     uint32_t color;
     int radius;
+    uint32_t color2;
+    int stroke, blur;
 } Shape;
 
 typedef struct {
@@ -303,6 +305,94 @@ static void shape_add(int kind, int x, int y, int w, int h, uint32_t color,
     s->h = h;
     s->color = color;
     s->radius = radius;
+    s->color2 = 0; s->stroke = 0; s->blur = 0;
+}
+
+static unsigned char ext_clamp8(double v) {
+    if (v <= 0) return 0; if (v >= 255) return 255; return (unsigned char)(v + 0.5);
+}
+static double ext_sd_rrect(double px, double py, double x, double y, double w, double h, double r) {
+    if (r < 0) r = 0;
+    if (r > w * 0.5) r = w * 0.5;
+    if (r > h * 0.5) r = h * 0.5;
+    double qx = fabs(px - (x + w * 0.5)) - (w * 0.5 - r);
+    double qy = fabs(py - (y + h * 0.5)) - (h * 0.5 - r);
+    double ax = qx > 0 ? qx : 0, ay = qy > 0 ? qy : 0;
+    return sqrt(ax * ax + ay * ay) + (qx > qy ? qx : qy) - r;
+}
+static void ext_px(unsigned char *buf, int i, uint32_t argb, double cover) {
+    int a = (int)(((argb >> 24) & 255) * cover + 0.5);
+    if (a <= 0) return;
+    buf[i * 4 + 0] = (unsigned char)((argb >> 16) & 255);
+    buf[i * 4 + 1] = (unsigned char)((argb >> 8) & 255);
+    buf[i * 4 + 2] = (unsigned char)(argb & 255);
+    buf[i * 4 + 3] = (unsigned char)a;
+}
+static uint32_t ext_mix(uint32_t c1, uint32_t c2, double u) {
+    int a = (int)((1 - u) * ((c1 >> 24) & 255) + u * ((c2 >> 24) & 255));
+    int r = (int)((1 - u) * ((c1 >> 16) & 255) + u * ((c2 >> 16) & 255));
+    int g = (int)((1 - u) * ((c1 >> 8) & 255) + u * ((c2 >> 8) & 255));
+    int b = (int)((1 - u) * (c1 & 255) + u * (c2 & 255));
+    if (a < 0) a = 0; if (a > 255) a = 255;
+    return ((uint32_t)a << 24) | ((uint32_t)r << 16) | ((uint32_t)g << 8) | (uint32_t)b;
+}
+static void ext_present(const Shape *s) {
+    int t = s->kind;
+    int x = s->x, y = s->y, w = s->w, h = s->h;
+    if (t == 16) { x = s->x - s->radius; y = s->y - s->radius; w = h = s->radius * 2; }
+    if (t == 15) { int blur = s->blur > 0 ? s->blur : 1; x -= blur; y -= blur; w += blur * 2; h += blur * 2; }
+    if (w <= 0 || h <= 0 || w > 4096 || h > 4096) return;
+    unsigned char *buf = (unsigned char *)calloc((size_t)w * h, 4);
+    if (!buf) return;
+    if (t == 10) {
+        for (int py = 0; py < h; py++) for (int px = 0; px < w; px++) ext_px(buf, py * w + px, s->color, 1.0);
+    } else if (t == 11 || t == 12 || t == 17) {
+        double radius = s->radius;
+        double half = s->stroke > 0 ? s->stroke * 0.5 : 0.0;
+        for (int py = 0; py < h; py++) for (int px = 0; px < w; px++) {
+            double sd = ext_sd_rrect(px + 0.5, py + 0.5, 0, 0, w, h, radius);
+            double cover = t == 12 ? 0.5 + (half - fabs(sd)) : 0.5 - sd;
+            if (cover <= 0) continue;
+            if (cover > 1) cover = 1;
+            uint32_t c = s->color;
+            if (t == 17) {
+                double u = h > 1 ? (double)py / (h - 1) : 0;
+                c = ext_mix(s->color, s->color2, u);
+            }
+            ext_px(buf, py * w + px, c, cover);
+        }
+    } else if (t == 13) {
+        for (int py = 0; py < h; py++) {
+            double u = h > 1 ? (double)py / (h - 1) : 0;
+            uint32_t c = ext_mix(s->color, s->color2, u);
+            for (int px = 0; px < w; px++) ext_px(buf, py * w + px, c, 1.0);
+        }
+    } else if (t == 14) {
+        double cx = w * 0.5, cy = h * 0.5;
+        for (int py = 0; py < h; py++) for (int px = 0; px < w; px++) {
+            double dx = (px + 0.5 - cx) / cx, dy = (py + 0.5 - cy) / cy;
+            double d = sqrt(dx * dx + dy * dy); if (d > 1) d = 1;
+            ext_px(buf, py * w + px, ext_mix(s->color, s->color2, d), 1.0);
+        }
+    } else if (t == 15) {
+        int blur = s->blur > 0 ? s->blur : 1;
+        for (int py = 0; py < h; py++) for (int px = 0; px < w; px++) {
+            double sd = ext_sd_rrect(px + 0.5, py + 0.5, blur, blur,
+                                     s->w, s->h, s->radius);
+            double cover = 1.0;
+            if (sd > 0) { if (sd >= blur) continue; double q = 1.0 - sd / blur; cover = q * q * (3 - 2 * q); }
+            ext_px(buf, py * w + px, s->color, cover);
+        }
+    } else if (t == 16) {
+        double r = s->radius > 0 ? s->radius : 1;
+        for (int py = 0; py < h; py++) for (int px = 0; px < w; px++) {
+            double dx = px + 0.5 - r, dy = py + 0.5 - r;
+            double cover = 0.5 - (sqrt(dx * dx + dy * dy) - r);
+            if (cover > 0) { if (cover > 1) cover = 1; ext_px(buf, py * w + px, s->color, cover); }
+        }
+    }
+    gui_sdl_draw_rgba(buf, w, h, x, y, w, h);
+    free(buf);
 }
 
 static void clear_shapes(void) { G.shape_count = 0; }
@@ -355,6 +445,8 @@ static void gui_present(void)
         else if (s->kind == 2)
             gui_sdl_draw_circle(s->x + s->radius, s->y + s->radius,
                                 s->radius, s->color);
+        else if (s->kind >= 10 && s->kind <= 17)
+            ext_present(s);
     }
 
     for (int i = 0; i < MAX_SPRITES; i++) {
@@ -417,6 +509,17 @@ static int builtin_gui_resize(VM *vm)
     int h = (int)gui_num(vm, argc, 1);
     gui_drop(vm, argc);
     if (w > 0 && h > 0) ensure_stage(w, h, NULL);
+    gui_ret_int(vm, 1);
+    return 1;
+}
+
+/* Logical viewport compatibility: SDL3 stages are already sized and scaled in
+ * the renderer's logical space by the window size. Accept the two arguments so
+ * cross-backend programs can set a fixed logical viewport; on SDL3 the window
+ * and logical canvas are the same size. */
+static int builtin_gui_viewport(VM *vm)
+{
+    gui_drop(vm, gui_argc(vm));
     gui_ret_int(vm, 1);
     return 1;
 }
@@ -642,6 +745,98 @@ static int builtin_gui_text_a(VM *vm)
     gui_touch();
     gui_ret_int(vm, 1);
     return 1;
+}
+
+/* P0 extended paint: same names/signatures as src/mod/gui_mod.c. */
+static int builtin_gui_fill_rect(VM *vm) {
+    int argc = gui_argc(vm);
+    int x = (int)gui_num(vm, argc, 0), y = (int)gui_num(vm, argc, 1);
+    int w = (int)gui_num(vm, argc, 2), h = (int)gui_num(vm, argc, 3);
+    uint32_t c = (uint32_t)gui_num(vm, argc, 4);
+    gui_drop(vm, argc);
+    shape_add(10, x, y, w, h, c, 0); gui_touch(); gui_ret_int(vm, 1); return 1;
+}
+static int builtin_gui_fill_rrect(VM *vm) {
+    int argc = gui_argc(vm);
+    int x = (int)gui_num(vm, argc, 0), y = (int)gui_num(vm, argc, 1);
+    int w = (int)gui_num(vm, argc, 2), h = (int)gui_num(vm, argc, 3);
+    int r = (int)gui_num(vm, argc, 4); uint32_t c = (uint32_t)gui_num(vm, argc, 5);
+    gui_drop(vm, argc);
+    shape_add(11, x, y, w, h, c, r); gui_touch(); gui_ret_int(vm, 1); return 1;
+}
+static int builtin_gui_stroke_rrect(VM *vm) {
+    int argc = gui_argc(vm);
+    int x = (int)gui_num(vm, argc, 0), y = (int)gui_num(vm, argc, 1);
+    int w = (int)gui_num(vm, argc, 2), h = (int)gui_num(vm, argc, 3);
+    int r = (int)gui_num(vm, argc, 4), sw = (int)gui_num(vm, argc, 5);
+    uint32_t c = (uint32_t)gui_num(vm, argc, 6);
+    gui_drop(vm, argc);
+    shape_add(12, x, y, w, h, c, r);
+    if (G.shape_count) G.shapes[G.shape_count - 1].stroke = sw;
+    gui_touch(); gui_ret_int(vm, 1); return 1;
+}
+static int builtin_gui_gradient_v(VM *vm) {
+    int argc = gui_argc(vm);
+    int x = (int)gui_num(vm, argc, 0), y = (int)gui_num(vm, argc, 1);
+    int w = (int)gui_num(vm, argc, 2), h = (int)gui_num(vm, argc, 3);
+    uint32_t c1 = (uint32_t)gui_num(vm, argc, 4), c2 = (uint32_t)gui_num(vm, argc, 5);
+    gui_drop(vm, argc);
+    shape_add(13, x, y, w, h, c1, 0);
+    if (G.shape_count) G.shapes[G.shape_count - 1].color2 = c2;
+    gui_touch(); gui_ret_int(vm, 1); return 1;
+}
+static int builtin_gui_radial_glow(VM *vm) {
+    int argc = gui_argc(vm);
+    int x = (int)gui_num(vm, argc, 0), y = (int)gui_num(vm, argc, 1);
+    int w = (int)gui_num(vm, argc, 2), h = (int)gui_num(vm, argc, 3);
+    uint32_t c1 = (uint32_t)gui_num(vm, argc, 4), c2 = (uint32_t)gui_num(vm, argc, 5);
+    gui_drop(vm, argc);
+    shape_add(14, x, y, w, h, c1, 0);
+    if (G.shape_count) G.shapes[G.shape_count - 1].color2 = c2;
+    gui_touch(); gui_ret_int(vm, 1); return 1;
+}
+static int builtin_gui_shadow_rrect(VM *vm) {
+    int argc = gui_argc(vm);
+    int x = (int)gui_num(vm, argc, 0), y = (int)gui_num(vm, argc, 1);
+    int w = (int)gui_num(vm, argc, 2), h = (int)gui_num(vm, argc, 3);
+    int r = (int)gui_num(vm, argc, 4), blur = (int)gui_num(vm, argc, 5);
+    uint32_t c = (uint32_t)gui_num(vm, argc, 6);
+    gui_drop(vm, argc);
+    shape_add(15, x, y, w, h, c, r);
+    if (G.shape_count) G.shapes[G.shape_count - 1].blur = blur;
+    gui_touch(); gui_ret_int(vm, 1); return 1;
+}
+static int builtin_gui_fill_circle(VM *vm) {
+    int argc = gui_argc(vm);
+    int cx = (int)gui_num(vm, argc, 0), cy = (int)gui_num(vm, argc, 1);
+    int r = (int)gui_num(vm, argc, 2); uint32_t c = (uint32_t)gui_num(vm, argc, 3);
+    gui_drop(vm, argc);
+    shape_add(16, cx, cy, r * 2, r * 2, c, r); gui_touch(); gui_ret_int(vm, 1); return 1;
+}
+static int builtin_gui_rrect_gradient(VM *vm) {
+    int argc = gui_argc(vm);
+    int x = (int)gui_num(vm, argc, 0), y = (int)gui_num(vm, argc, 1);
+    int w = (int)gui_num(vm, argc, 2), h = (int)gui_num(vm, argc, 3);
+    int r = (int)gui_num(vm, argc, 4);
+    uint32_t c1 = (uint32_t)gui_num(vm, argc, 5), c2 = (uint32_t)gui_num(vm, argc, 6);
+    gui_drop(vm, argc);
+    shape_add(17, x, y, w, h, c1, r);
+    if (G.shape_count) G.shapes[G.shape_count - 1].color2 = c2;
+    gui_touch(); gui_ret_int(vm, 1); return 1;
+}
+static int builtin_gui_text_styled(VM *vm) {
+    int argc = gui_argc(vm);
+    const char *s = gui_str(vm, argc, 0);
+    int x = (int)gui_num(vm, argc, 1), y = (int)gui_num(vm, argc, 2);
+    int size = (int)gui_num(vm, argc, 3);
+    uint32_t c = (uint32_t)gui_num(vm, argc, 4);
+    int align = (int)gui_num(vm, argc, 6), width = (int)gui_num(vm, argc, 7);
+    gui_drop(vm, argc);
+    int approx = (int)strlen(s) * (size > 0 ? size : 18) / 3;
+    if (align == 1) x += (width - approx) / 2;
+    else if (align == 2) x += width - approx;
+    text_add(x, y, s, size > 0 ? size : 18, c & 0xFFFFFFu);
+    gui_touch(); gui_ret_int(vm, 1); return 1;
 }
 
 static int builtin_gui_clear_shapes(VM *vm)
@@ -1361,6 +1556,7 @@ static const struct {
     {"gui_quit", builtin_gui_quit},
     {"gui_quit_on_escape", builtin_gui_quit_on_escape},
     {"gui_width", builtin_gui_width},
+    {"gui_viewport", builtin_gui_viewport},
     {"gui_height", builtin_gui_height},
     {"gui_screen_w", builtin_gui_width},
     {"gui_screen_h", builtin_gui_height},
@@ -1369,6 +1565,15 @@ static const struct {
     {"gui_frame_interval", builtin_gui_frame_interval},
 
     {"gui_rect", builtin_gui_rect},
+    {"gui_fill_rect", builtin_gui_fill_rect},
+    {"gui_fill_rrect", builtin_gui_fill_rrect},
+    {"gui_stroke_rrect", builtin_gui_stroke_rrect},
+    {"gui_gradient_v", builtin_gui_gradient_v},
+    {"gui_radial_glow", builtin_gui_radial_glow},
+    {"gui_shadow_rrect", builtin_gui_shadow_rrect},
+    {"gui_fill_circle", builtin_gui_fill_circle},
+    {"gui_rrect_gradient", builtin_gui_rrect_gradient},
+    {"gui_text_styled", builtin_gui_text_styled},
     {"gui_frame", builtin_gui_frame},
     {"gui_hline", builtin_gui_hline},
     {"gui_vline", builtin_gui_vline},

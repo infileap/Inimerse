@@ -287,7 +287,7 @@ def main() -> int:
             or "INIM_OS_P1_SELFTEST_NOTES_BACKSPACE: text=a" not in out
             or "INIM_OS_P1_SELFTEST_NOTES_ENTER: confirm=true text=" not in out
             or "INIM_OS_P1_SELFTEST_CLICK: files=1 switch=2 close=0 menu=1 menufile=1 notes=2" not in out
-            or "INIM_OS_P1_SELFTEST_DRAG: x=250 y=90 clampx=555 clampy=410 released=0" not in out
+            or "INIM_OS_P1_SELFTEST_DRAG: x=270 y=105 clampx=740 clampy=410 released=0" not in out
             or "INIM_OS_P1_EXIT" not in out
         ):
             failures.append(

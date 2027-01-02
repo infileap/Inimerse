@@ -1,4 +1,4 @@
-# Inim OS P0 - Scratch-style desktop prototype
+# Inim OS P1 - Scratch-style desktop prototype
 # Runs on the existing Inimerse GUI builtins (Windows Win32 or Linux SDL3).
 # It is intentionally a pure .im program: no native window manager yet.
 # Click the desktop icons or Start menu to open apps; drag a title bar.
@@ -10,13 +10,14 @@
 
 import "../scripts/textbox.im"
 
-window(800, 520, "Inim OS P1 - Scratch-style Desktop")
+window(1280, 800, "Inim OS - Scratch-style Desktop")
+gui_viewport(1280, 800)
 
 open_app = 0
-wx = 230
-wy = 76
-ww = 530
-wh = 356
+wx = 220
+wy = 92
+ww = 520
+wh = 330
 dragging = 0
 drag_dx = 0
 drag_dy = 0
@@ -36,27 +37,27 @@ if stop_env != "" {
 
 say "INIM_OS_P1_READY"
 say "INIM_OS_P1_INTERACTION: click Files / Notes / About or Start; drag title bar; type in Notes"
-say "INIM_OS_P1_FEATURES: icons, taskbar, windows, start menu, read-only VFS, in-memory Notes"
+say "INIM_OS_P1_FEATURES: icons, taskbar, windows, start menu, read-only VFS, persisted Notes"
 
 func os_handle_click(cx, cy) {
     global open_app, menu_open, dragging, drag_dx, drag_dy
 
     # Start menu is drawn last, so test it first.
     if menu_open != 0 {
-        if cx >= 8 {
-            if cx <= 198 {
-                if cy >= 348 {
-                    if cy <= 462 {
-                        if cy >= 358 {
-                            if cy <= 392 {
+        if cx >= 16 {
+            if cx <= 236 {
+                if cy >= 540 {
+                    if cy <= 728 {
+                        if cy >= 584 {
+                            if cy <= 618 {
                                 open_app = 1
                                 menu_open = 0
-                            } elif cy >= 396 {
-                                if cy <= 430 {
+                            } elif cy >= 622 {
+                                if cy <= 660 {
                                     open_app = 2
                                     menu_open = 0
-                                } elif cy >= 434 {
-                                    if cy <= 460 {
+                                } elif cy >= 664 {
+                                    if cy <= 700 {
                                         open_app = 3
                                         menu_open = 0
                                     }
@@ -71,10 +72,10 @@ func os_handle_click(cx, cy) {
 
     # Window close button / title bar drag.
     if open_app > 0 {
-        if cx >= wx + ww - 32 {
+        if cx >= wx + ww - 38 {
             if cx <= wx + ww - 8 {
-                if cy >= wy + 7 {
-                    if cy <= wy + 29 {
+                if cy >= wy + 8 {
+                    if cy <= wy + 30 {
                         open_app = 0
                         dragging = 0
                     }
@@ -84,7 +85,7 @@ func os_handle_click(cx, cy) {
         if cx >= wx {
             if cx <= wx + ww {
                 if cy >= wy {
-                    if cy <= wy + 32 {
+                    if cy <= wy + 36 {
                         dragging = 1
                         drag_dx = cx - wx
                         drag_dy = cy - wy
@@ -97,16 +98,16 @@ func os_handle_click(cx, cy) {
     # Desktop icons (left column). Icons stay visible left of the window,
     # so clicking another icon switches apps even while one is open.
     if menu_open == 0 {
-        if cx >= 30 {
-            if cx <= 98 {
-                if cy >= 94 {
-                    if cy <= 158 {
+        if cx >= 24 {
+            if cx <= 116 {
+                if cy >= 68 {
+                    if cy <= 166 {
                         open_app = 1
-                    } elif cy >= 196 {
-                        if cy <= 260 {
+                    } elif cy >= 176 {
+                        if cy <= 274 {
                             open_app = 2
-                        } elif cy >= 298 {
-                            if cy <= 362 {
+                        } elif cy >= 284 {
+                            if cy <= 382 {
                                 open_app = 3
                             }
                         }
@@ -117,10 +118,10 @@ func os_handle_click(cx, cy) {
     }
 
     # Taskbar Start button.
-    if cx >= 8 {
-        if cx <= 98 {
-            if cy >= 476 {
-                if cy <= 512 {
+    if cx >= 16 {
+        if cx <= 124 {
+            if cy >= 756 {
+                if cy <= 792 {
                     if menu_open == 0 {
                         menu_open = 1
                     } else {
@@ -138,8 +139,8 @@ func os_handle_drag(mx, my, down) {
         if down != 0 {
             wx = mx - drag_dx
             wy = my - drag_dy
-            if wx < 170 { wx = 170 }
-            if wx > 555 { wx = 555 }
+            if wx < 160 { wx = 160 }
+            if wx > 740 { wx = 740 }
             if wy < 40 { wy = 40 }
             if wy > 410 { wy = 410 }
         } else {
@@ -239,45 +240,45 @@ if env("INIMERSE_OS_P1_SELFTEST") != "" {
     os_handle_notes(st_nkeys)
     textbox_reset()
 
-    # Drive the same click router used by the event loop: Files icon -> close
-    # -> Start menu -> Files item -> close -> Start menu -> Notes item -> close.
+    # Drive the same click router used by the event loop: Files icon -> Notes
+    # icon -> close -> Start menu -> Files item -> close -> Start menu -> Notes.
     open_app = 0
     menu_open = 0
     dragging = 0
-    os_handle_click(60, 120)
+    os_handle_click(70, 110)
     st_click_files = open_app
-    os_handle_click(60, 230)
+    os_handle_click(70, 218)
     st_click_switch = open_app
-    os_handle_click(740, 94)
+    os_handle_click(717, 111)
     st_click_close = open_app
-    os_handle_click(50, 495)
+    os_handle_click(60, 774)
     st_click_menu = menu_open
-    os_handle_click(100, 380)
+    os_handle_click(100, 600)
     st_click_menufile = open_app
-    os_handle_click(740, 94)
-    os_handle_click(50, 495)
-    os_handle_click(100, 418)
+    os_handle_click(717, 111)
+    os_handle_click(60, 774)
+    os_handle_click(100, 642)
     st_click_notes = open_app
-    os_handle_click(740, 94)
+    os_handle_click(717, 111)
     dragging = 0
     say "INIM_OS_P1_SELFTEST_CLICK: files=" + str(st_click_files) + " switch=" + str(st_click_switch) + " close=" + str(st_click_close) + " menu=" + str(st_click_menu) + " menufile=" + str(st_click_menufile) + " notes=" + str(st_click_notes)
 
     # Synthetic title-bar drag follows the same helper the event loop uses;
     # this does not inject an SDL3/Win32 mouse event, it exercises the router.
     open_app = 1
-    wx = 230
-    wy = 76
+    wx = 220
+    wy = 92
     dragging = 0
-    os_handle_click(280, 86)
-    os_handle_drag(300, 100, 1)
+    os_handle_click(250, 107)
+    os_handle_drag(300, 120, 1)
     st_drag_x = wx
     st_drag_y = wy
-    os_handle_drag(900, 900, 1)
+    os_handle_drag(2000, 2000, 1)
     st_drag_clamp_x = wx
     st_drag_clamp_y = wy
-    os_handle_drag(300, 100, 0)
-    wx = 230
-    wy = 76
+    os_handle_drag(300, 120, 0)
+    wx = 220
+    wy = 92
     say "INIM_OS_P1_SELFTEST_DRAG: x=" + str(st_drag_x) + " y=" + str(st_drag_y) + " clampx=" + str(st_drag_clamp_x) + " clampy=" + str(st_drag_clamp_y) + " released=" + str(dragging)
     open_app = 0
     dragging = 0
@@ -292,7 +293,7 @@ forever {
     # Drag the open window while the mouse button is held.
     os_handle_drag(mouse_x(), mouse_y(), mouse_down())
 
-    # P1: keep keyboard state for the Notes app only while it is open.
+    # Keep keyboard state for the Notes app only while it is open.
     if open_app == 2 {
         keys = {"shift": key("shift"), "backspace": key("backspace"), "enter": false}
         for c in CHAR_KEYS {
@@ -305,100 +306,102 @@ forever {
     gui_clear_shapes()
     gui_clear_text()
 
-    # Desktop wallaper as horizontal bands (pure vector, no assets).
-    band = 0
-    while band < 10 {
-        col = 0x0B1220 + band * 0x010813
-        gui_rect(0, band * 52, 800, 52, col)
-        band = band + 1
-    }
-    gui_text(300, 190, "Inim OS", 42, 0x93C5FD)
-    gui_text(282, 242, "P1 / Scratch-style shell", 18, 0x64748B)
+    # Deep space background: soft radial glow over a dark base.
+    gui_radial_glow(0, 0, 1280, 800, 0xFF12254A, 0xFF020617)
 
-    # Top panel.
-    gui_rect(0, 0, 800, 34, 0x111827)
-    gui_text(12, 7, "Inim OS P1", 18, 0xE5E7EB)
-    if open_app == 1 { gui_text(200, 7, "Files", 18, 0x93C5FD) }
-    if open_app == 2 { gui_text(200, 7, "Notes", 18, 0x93C5FD) }
-    if open_app == 3 { gui_text(200, 7, "About", 18, 0x93C5FD) }
+    # Brand block to the right of the window.
+    gui_text_styled("Inim OS", 780, 200, 54, 0xFFE2E8F0, 300, 1, 460)
+    gui_text_styled("A calmer, sharper desktop.", 780, 268, 18, 0xFF94A3B8, 400, 1, 460)
 
-    # Desktop icons.
-    gui_rect(30, 94, 66, 64, 0x2563EB)
-    gui_rect(38, 102, 50, 48, 0xDBEAFE)
-    gui_text(42, 116, "F", 30, 0x1D4ED8)
-    gui_text(34, 162, "Files", 18, 0xE2E8F0)
+    # Top glass bar.
+    gui_fill_rect(0, 0, 1280, 40, 0xCC020617)
+    gui_fill_rect(0, 39, 1280, 1, 0x33FFFFFF)
+    gui_text_styled("INIM OS  ·  P1", 24, 11, 15, 0xFFE2E8F0, 500, 0, 400)
+    gui_text_styled("WORKSPACE 01 / 1280 × 800 / LOCAL", 0, 11, 13, 0xFF94A3B8, 400, 2, 1248)
 
-    gui_rect(30, 196, 66, 64, 0x059669)
-    gui_rect(38, 204, 50, 48, 0xD1FAE5)
-    gui_text(42, 218, "N", 30, 0x047857)
-    gui_text(32, 264, "Notes", 18, 0xE2E8F0)
+    # Desktop icons (left column).
+    gui_shadow_rrect(34, 72, 72, 72, 18, 14, 0x66000000)
+    gui_rrect_gradient(34, 72, 72, 72, 18, 0xFF2563EB, 0xFF1D4ED8)
+    gui_text_styled("F", 34, 88, 32, 0xFFFFFFFF, 600, 1, 72)
+    gui_text_styled("Files", 34, 150, 15, 0xFFE2E8F0, 500, 1, 72)
 
-    gui_rect(30, 298, 66, 64, 0xD97706)
-    gui_rect(38, 306, 50, 48, 0xFEF3C7)
-    gui_text(42, 320, "?", 30, 0xB45309)
-    gui_text(31, 366, "About", 18, 0xE2E8F0)
+    gui_shadow_rrect(34, 180, 72, 72, 18, 14, 0x66000000)
+    gui_rrect_gradient(34, 180, 72, 72, 18, 0xFF10B981, 0xFF059669)
+    gui_text_styled("N", 34, 196, 32, 0xFFFFFFFF, 600, 1, 72)
+    gui_text_styled("Notes", 34, 258, 15, 0xFFE2E8F0, 500, 1, 72)
+
+    gui_shadow_rrect(34, 288, 72, 72, 18, 14, 0x66000000)
+    gui_rrect_gradient(34, 288, 72, 72, 18, 0xFFF59E0B, 0xFFD97706)
+    gui_text_styled("?", 34, 304, 32, 0xFFFFFFFF, 600, 1, 72)
+    gui_text_styled("About", 34, 366, 15, 0xFFE2E8F0, 500, 1, 72)
 
     # Open window.
     if open_app > 0 {
-        gui_rect(wx + 5, wy + 5, ww, wh, 0x020617)
-        gui_rect(wx, wy, ww, wh - 32, 0xF8FAFC)
-        gui_rect(wx, wy, ww, 32, 0x2563EB)
-        if open_app == 1 { gui_text(wx + 10, wy + 7, "Files", 18, 0xFFFFFF) }
-        if open_app == 2 { gui_text(wx + 10, wy + 7, "Notes", 18, 0xFFFFFF) }
-        if open_app == 3 { gui_text(wx + 10, wy + 7, "About Inim OS", 18, 0xFFFFFF) }
-        gui_rect(wx + ww - 30, wy + 7, 22, 20, 0xDC2626)
-        gui_text(wx + ww - 24, wy + 7, "x", 18, 0xFFFFFF)
+        gui_shadow_rrect(wx, wy, ww, wh, 14, 26, 0x66000000)
+        gui_fill_rrect(wx, wy, ww, wh, 14, 0xFFF8FAFC)
+        gui_stroke_rrect(wx, wy, ww, wh, 14, 1, 0x33FFFFFF)
+        gui_gradient_v(wx + 1, wy + 1, ww - 2, 36, 0xFF2563EB, 0xFF1D4ED8)
+        if open_app == 1 { gui_text_styled("Files", wx + 18, wy + 9, 16, 0xFFFFFFFF, 500, 0, ww - 70) }
+        if open_app == 2 { gui_text_styled("Notes", wx + 18, wy + 9, 16, 0xFFFFFFFF, 500, 0, ww - 70) }
+        if open_app == 3 { gui_text_styled("About Inim OS", wx + 18, wy + 9, 16, 0xFFFFFFFF, 500, 0, ww - 70) }
+        gui_fill_rrect(wx + ww - 38, wy + 8, 24, 20, 6, 0xFFEF4444)
+        gui_text_styled("x", wx + ww - 38, wy + 8, 16, 0xFFFFFFFF, 600, 1, 24)
 
         if open_app == 1 {
             vfs_files = split(list_dir("."), "\n")
-            gui_text(wx + 16, wy + 46, "VFS read-only: ./ (" + str(len(vfs_files)) + " entries)", 20, 0x0F172A)
+            gui_text_styled("Files", wx + 24, wy + 56, 22, 0xFF0F172A, 600, 0, ww - 48)
+            gui_text_styled("VFS read-only: ./ (" + str(len(vfs_files)) + " entries)", wx + 24, wy + 92, 14, 0xFF475569, 400, 0, ww - 48)
             fi = 0
             for f in vfs_files {
-                if fi < 5 {
-                    gui_text(wx + 16, wy + 82 + fi * 24, f, 18, 0x334155)
+                if fi < 6 {
+                    gui_text_styled(f, wx + 24, wy + 126 + fi * 24, 15, 0xFF334155, 400, 0, ww - 48)
                 }
                 fi = fi + 1
             }
-            gui_text(wx + 16, wy + 232, "P1: real list_dir(.) VFS view", 18, 0x64748B)
+            gui_text_styled("P1: real list_dir(.) VFS view", wx + 24, wy + 282, 13, 0xFF64748B, 400, 0, ww - 48)
         } elif open_app == 2 {
-            gui_text(wx + 16, wy + 48, "Notes (Enter saves to file)", 20, 0x0F172A)
-            gui_text(wx + 16, wy + 96, "> " + note_text, 20, 0x1D4ED8)
-            gui_text(wx + 16, wy + 140, "file: " + notes_path, 16, 0x334155)
+            gui_text_styled("Notes", wx + 24, wy + 56, 22, 0xFF0F172A, 600, 0, ww - 48)
+            gui_text_styled("Notes (Enter saves to file)", wx + 24, wy + 92, 14, 0xFF475569, 400, 0, ww - 48)
+            gui_text_styled("> " + note_text, wx + 24, wy + 126, 18, 0xFF1D4ED8, 500, 0, ww - 48)
+            gui_text_styled("file: " + notes_path, wx + 24, wy + 166, 13, 0xFF334155, 400, 0, ww - 48)
             if note_saved != 0 {
-                gui_text(wx + 16, wy + 164, "saved", 18, 0x047857)
+                gui_text_styled("saved", wx + 24, wy + 190, 15, 0xFF047857, 600, 0, ww - 48)
             }
-            gui_text(wx + 16, wy + 204, "P1: keys feed examples/scripts/textbox.im", 18, 0x334155)
-            gui_text(wx + 16, wy + 232, "Enter writes; reopen loads the file.", 18, 0x64748B)
+            gui_text_styled("P1: keys feed examples/scripts/textbox.im", wx + 24, wy + 226, 13, 0xFF334155, 400, 0, ww - 48)
+            gui_text_styled("Enter writes; reopen loads the file.", wx + 24, wy + 250, 13, 0xFF64748B, 400, 0, ww - 48)
         } else {
-            gui_text(wx + 16, wy + 48, "Inim OS P1", 24, 0x0F172A)
-            gui_text(wx + 16, wy + 88, "A Scratch-style desktop shell in .im", 18, 0x334155)
-            gui_text(wx + 16, wy + 120, "GUI backend: Windows Win32 / Linux SDL3", 18, 0x334155)
-            gui_text(wx + 16, wy + 152, "P1 adds read-only VFS and keyboard Notes.", 18, 0x334155)
-            gui_text(wx + 16, wy + 184, "Still no native window manager or writes.", 18, 0x334155)
-            gui_text(wx + 16, wy + 222, "Drag the title bar; click x to close.", 18, 0x64748B)
+            gui_text_styled("Inim OS P1", wx + 24, wy + 56, 22, 0xFF0F172A, 600, 0, ww - 48)
+            gui_text_styled("A Scratch-style desktop shell in .im", wx + 24, wy + 96, 14, 0xFF334155, 400, 0, ww - 48)
+            gui_text_styled("GUI backend: Windows Win32 / Linux SDL3", wx + 24, wy + 124, 14, 0xFF334155, 400, 0, ww - 48)
+            gui_text_styled("P1 adds read-only VFS and keyboard Notes.", wx + 24, wy + 152, 14, 0xFF334155, 400, 0, ww - 48)
+            gui_text_styled("P1.5 persists Notes with Enter.", wx + 24, wy + 180, 14, 0xFF334155, 400, 0, ww - 48)
+            gui_text_styled("Still no native window manager or full VFS.", wx + 24, wy + 208, 14, 0xFF334155, 400, 0, ww - 48)
+            gui_text_styled("Drag the title bar; click x to close.", wx + 24, wy + 246, 13, 0xFF64748B, 400, 0, ww - 48)
         }
     }
 
     # Taskbar.
-    gui_rect(0, 470, 800, 50, 0x0F172A)
-    gui_rect(8, 476, 90, 36, 0x1D4ED8)
-    gui_text(30, 483, "Start", 18, 0xFFFFFF)
-    if open_app == 1 { gui_rect(110, 476, 90, 36, 0x334155) }
-    if open_app == 2 { gui_rect(204, 476, 90, 36, 0x334155) }
-    if open_app == 3 { gui_rect(298, 476, 90, 36, 0x334155) }
-    gui_text(126, 483, "Files", 18, 0xE2E8F0)
-    gui_text(220, 483, "Notes", 18, 0xE2E8F0)
-    gui_text(314, 483, "About", 18, 0xE2E8F0)
-    gui_text(680, 483, "uptime " + int(timer()) + "s", 18, 0x94A3B8)
+    gui_fill_rect(0, 748, 1280, 52, 0xCC020617)
+    gui_fill_rect(0, 748, 1280, 1, 0x33FFFFFF)
+    gui_rrect_gradient(16, 756, 108, 36, 10, 0xFF2563EB, 0xFF1D4ED8)
+    gui_text_styled("Start", 16, 764, 15, 0xFFFFFFFF, 500, 1, 108)
+    if open_app == 1 { gui_fill_rrect(144, 756, 96, 36, 10, 0x33FFFFFF) }
+    if open_app == 2 { gui_fill_rrect(248, 756, 96, 36, 10, 0x33FFFFFF) }
+    if open_app == 3 { gui_fill_rrect(352, 756, 96, 36, 10, 0x33FFFFFF) }
+    gui_text_styled("Files", 144, 764, 14, 0xFFE2E8F0, 400, 1, 96)
+    gui_text_styled("Notes", 248, 764, 14, 0xFFE2E8F0, 400, 1, 96)
+    gui_text_styled("About", 352, 764, 14, 0xFFE2E8F0, 400, 1, 96)
+    gui_text_styled("uptime " + int(timer()) + "s", 0, 763, 13, 0xFF94A3B8, 400, 2, 1244)
 
     # Start menu (drawn over the desktop).
     if menu_open != 0 {
-        gui_rect(8, 342, 190, 124, 0x1E293B)
-        gui_frame(8, 342, 190, 124, 0x60A5FA)
-        gui_text(20, 348, "Applications", 18, 0x93C5FD)
-        gui_text(24, 368, "Files", 18, 0xE2E8F0)
-        gui_text(24, 406, "Notes", 18, 0xE2E8F0)
-        gui_text(24, 444, "About", 18, 0xE2E8F0)
+        gui_shadow_rrect(16, 540, 220, 188, 12, 18, 0x66000000)
+        gui_fill_rrect(16, 540, 220, 188, 12, 0xF20F172A)
+        gui_stroke_rrect(16, 540, 220, 188, 12, 1, 0x3360A5FA)
+        gui_text_styled("Applications", 32, 558, 14, 0xFF93C5FD, 600, 0, 188)
+        gui_text_styled("Files", 40, 590, 16, 0xFFE2E8F0, 400, 0, 180)
+        gui_text_styled("Notes", 40, 632, 16, 0xFFE2E8F0, 400, 0, 180)
+        gui_text_styled("About", 40, 674, 16, 0xFFE2E8F0, 400, 0, 180)
     }
 
     if stop_after > 0 {
