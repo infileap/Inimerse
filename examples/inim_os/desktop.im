@@ -18,6 +18,8 @@ wx = 220
 wy = 92
 ww = 520
 wh = 330
+files_footer_y = 282
+files_rows = 6
 dragging = 0
 drag_dx = 0
 drag_dy = 0
@@ -47,6 +49,24 @@ if stop_env != "" {
 say "INIM_OS_P1_READY"
 say "INIM_OS_P1_INTERACTION: click Files / Notes / About or Start; drag title bar; type in Notes"
 say "INIM_OS_P1_FEATURES: icons, taskbar, windows, start menu, read-only VFS, persisted Notes"
+
+func os_layout_content() {
+    global wh, files_footer_y, files_rows
+    files_footer_y = 282
+    if files_footer_y > wh - 28 {
+        files_footer_y = wh - 28
+    }
+    if files_footer_y < 150 {
+        files_footer_y = 150
+    }
+    files_rows = (files_footer_y - 126) // 24
+    if files_rows < 1 {
+        files_rows = 1
+    }
+    if files_rows > 6 {
+        files_rows = 6
+    }
+}
 
 func os_handle_click(cx, cy) {
     global open_app, menu_open, dragging, drag_dx, drag_dy
@@ -456,6 +476,15 @@ if env("INIMERSE_OS_P1_SELFTEST") != "" {
     st_wm_resize_h = wh
     os_handle_drag(900, 600, 0)
     say "INIM_OS_P2_SELFTEST_RESIZE: w=" + str(st_wm_resize_w) + " h=" + str(st_wm_resize_h)
+
+    # Minimum-size window: footer stays inside and only rows that fit are drawn.
+    ww = 320
+    wh = 220
+    os_layout_content()
+    st_min_footer = files_footer_y
+    st_min_rows = files_rows
+    say "INIM_OS_P2_SELFTEST_MIN: footer=" + str(st_min_footer) + " rows=" + str(st_min_rows)
+
     wx = 220
     wy = 92
     ww = 520
@@ -520,6 +549,7 @@ forever {
     # Open window.
     if open_app > 0 {
        if minimized == 0 {
+        os_layout_content()
         gui_shadow_rrect(wx, wy, ww, wh, 14, 26, 0x66000000)
         gui_fill_rrect(wx, wy, ww, wh, 14, 0xFFF8FAFC)
         gui_stroke_rrect(wx, wy, ww, wh, 14, 1, 0x33FFFFFF)
@@ -542,12 +572,12 @@ forever {
             gui_text_styled("VFS read-only: ./ (" + str(len(vfs_files)) + " entries)", wx + 24, wy + 92, 14, 0xFF475569, 400, 0, ww - 48)
             fi = 0
             for f in vfs_files {
-                if fi < 6 {
+                if fi < files_rows {
                     gui_text_styled(f, wx + 24, wy + 126 + fi * 24, 15, 0xFF334155, 400, 0, ww - 48)
                 }
                 fi = fi + 1
             }
-            gui_text_styled("P1: real list_dir(.) VFS view", wx + 24, wy + 282, 13, 0xFF64748B, 400, 0, ww - 48)
+            gui_text_styled("P1: real list_dir(.) VFS view", wx + 24, wy + files_footer_y, 13, 0xFF64748B, 400, 0, ww - 48)
         } elif open_app == 2 {
             gui_text_styled("Notes", wx + 24, wy + 56, 22, 0xFF0F172A, 600, 0, ww - 48)
             gui_text_styled("Notes (Enter saves to file)", wx + 24, wy + 92, 14, 0xFF475569, 400, 0, ww - 48)
@@ -556,16 +586,24 @@ forever {
             if note_saved != 0 {
                 gui_text_styled("saved", wx + 24, wy + 190, 15, 0xFF047857, 600, 0, ww - 48)
             }
-            gui_text_styled("P1: keys feed examples/scripts/textbox.im", wx + 24, wy + 226, 13, 0xFF334155, 400, 0, ww - 48)
-            gui_text_styled("Enter writes; reopen loads the file.", wx + 24, wy + 250, 13, 0xFF64748B, 400, 0, ww - 48)
+            if wh >= 240 {
+                gui_text_styled("P1: keys feed examples/scripts/textbox.im", wx + 24, wy + 226, 13, 0xFF334155, 400, 0, ww - 48)
+            }
+            if wh >= 264 {
+                gui_text_styled("Enter writes; reopen loads the file.", wx + 24, wy + 250, 13, 0xFF64748B, 400, 0, ww - 48)
+            }
         } else {
             gui_text_styled("Inim OS P1", wx + 24, wy + 56, 22, 0xFF0F172A, 600, 0, ww - 48)
             gui_text_styled("A Scratch-style desktop shell in .im", wx + 24, wy + 96, 14, 0xFF334155, 400, 0, ww - 48)
             gui_text_styled("GUI backend: Windows Win32 / Linux SDL3", wx + 24, wy + 124, 14, 0xFF334155, 400, 0, ww - 48)
             gui_text_styled("P1 adds read-only VFS and keyboard Notes.", wx + 24, wy + 152, 14, 0xFF334155, 400, 0, ww - 48)
             gui_text_styled("P1.5 persists Notes with Enter.", wx + 24, wy + 180, 14, 0xFF334155, 400, 0, ww - 48)
-            gui_text_styled("Still no native window manager or full VFS.", wx + 24, wy + 208, 14, 0xFF334155, 400, 0, ww - 48)
-            gui_text_styled("Drag the title bar; click x to close.", wx + 24, wy + 246, 13, 0xFF64748B, 400, 0, ww - 48)
+            if wh >= 230 {
+                gui_text_styled("Still no native window manager or full VFS.", wx + 24, wy + 208, 14, 0xFF334155, 400, 0, ww - 48)
+            }
+            if wh >= 268 {
+                gui_text_styled("Drag the title bar; click x to close.", wx + 24, wy + 246, 13, 0xFF64748B, 400, 0, ww - 48)
+            }
         }
        }
     }
