@@ -424,10 +424,7 @@ EXP_LINE_REFS_BASE = os.environ.get("EXP_LINE_REFS_BASE", "26489efab812a85d091e1
 # CMakeLists.txt lines each carry the test name that sits on the cited line:
 # +15.  Net +14.  A reference removed is not a reference gained, and a
 # reference added is not one either.
-# Raised 3 -> 12 with the P0 renderer / floor-division docs repair, which
-# made nine previously bare references explicit.  Re-take this reading after
-# changing the explicit-form count; it is a pin, not a ceiling.
-EXP_LINE_REFS_DELTA = int(os.environ.get("EXP_LINE_REFS_DELTA", "12"))
+EXP_LINE_REFS_DELTA = int(os.environ.get("EXP_LINE_REFS_DELTA", "3"))
 # Re-taken 12 -> 14 by the commit that registers the five self-checks nothing
 # ran, and it is its OWN commit because the ratchet below says raising the
 # ceiling needs one.  The two are new references, not moved ones: `git show
