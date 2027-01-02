@@ -5,7 +5,17 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 ENGINE = Path(sys.argv[1]).resolve() if len(sys.argv) > 1 else ROOT / "build" / "inimerse"
-FIXTURE = ROOT / "vtest" / "format_decl_v06.im"
+VALID = """format Wire @size(32) @align(32) @endian(big) @version(1) {
+  a: u8 @bits(0..7)
+  b: u16 @bits(8..23)
+  c: u8 @bits(24..31)
+}
+format Odd12 @size(12) @align(4) {
+  lo: u4 @bits(0..3)
+  hi: u8 @bits(4..11)
+}
+say "format-ok"
+"""
 
 def run(args):
     return subprocess.run([str(ENGINE)] + args, cwd=ROOT,
@@ -25,11 +35,16 @@ def check(cond, msg):
         print("FAIL:", msg)
         sys.exit(1)
 
-positive = c_run(FIXTURE.read_text())
+positive = c_run(VALID)
 check(positive.returncode == 0 and "format-ok" in positive.stdout,
       f"C positive failed: {positive.returncode} {positive.stderr[-300:]}")
 
-sh_positive = run(["selfhost/main.im", str(FIXTURE)])
+with tempfile.NamedTemporaryFile("w", suffix=".im", dir="/tmp", delete=False) as f:
+    f.write(VALID); valid_path = f.name
+try:
+    sh_positive = run(["selfhost/main.im", valid_path])
+finally:
+    Path(valid_path).unlink(missing_ok=True)
 check(sh_positive.returncode == 0 and "format-ok" in sh_positive.stdout,
       f"selfhost positive failed: {sh_positive.returncode} {sh_positive.stderr[-300:]}")
 
