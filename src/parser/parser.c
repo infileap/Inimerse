@@ -160,8 +160,12 @@ static void parse_arrow_error(Parser *p, Token got) {
 
 static void check_lambda_body_type(Parser *p) {
     Token t = peek(p);
-    if (t.type == TOK_INT || t.type == TOK_FLOAT || t.type == TOK_STR || t.type == TOK_BOOL)
+    if (t.type == TOK_INT || t.type == TOK_FLOAT || t.type == TOK_STR || t.type == TOK_BOOL) {
+        /* `x -> str(x)` is a lambda whose body is a conversion call, not the
+           removed postfix cast.  Only a bare `-> type` is the old spelling. */
+        if (peek_next(p).type == TOK_LPAREN) return;
         parse_arrow_error(p, t);
+    }
 }
 
 static Token consume(Parser *p, InimerseTokenType type, const char *expected) {

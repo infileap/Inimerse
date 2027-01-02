@@ -211,6 +211,26 @@ def main():
                 return 1
             print("fixture_parse: arrow cast rejected (%s): %s" % (name, found))
 
+    # C1 regression guard: `x -> str(x)` is a lambda calling a conversion,
+    # not the removed postfix cast; docs/SYNTAX.md:220 is the reference.
+    with tempfile.TemporaryDirectory(prefix="inimerse-lambda-call-") as tmp:
+        path = Path(tmp) / "lambda_call.im"
+        path.write_text("f = x -> str(x)\nsay f(5)\n", encoding="utf-8")
+        proc = subprocess.run(
+            [str(engine), "--no-mods", str(path)],
+            cwd=str(ROOT),
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=TIMEOUT,
+        )
+        if proc.returncode != 0 or proc.stdout.strip() != "5":
+            print("fixture_parse: lambda conversion-call body rejected: rc=%d "
+                  "stdout=%r stderr=%r" % (proc.returncode, proc.stdout, proc.stderr))
+            return 1
+        print("fixture_parse: lambda body conversion call accepted: f(5) -> 5")
+
     # C4 deprecated infix `match`: it still evaluates, but must print a
     # stderr warning; the builtin call and `case ... match` forms stay quiet.
     with tempfile.TemporaryDirectory(prefix="inimerse-infix-match-") as tmp:
