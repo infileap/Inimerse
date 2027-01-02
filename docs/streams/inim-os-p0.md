@@ -41,3 +41,4 @@ SDL_VIDEODRIVER=dummy python3 tools/gui_sdl3_smoke.py --inimerse build-gui/inime
 - 没有新增 GUI 后端内建；仍使用 `docs/streams/gui-sdl3.md` 的 72 个 SDL3 内建（Windows 为既有 Win32 `gui_mod.c`）。
 - P2 建议：把图标/窗口/菜单/Notes 抽成可复用 `.im` 组件与事件循环库；接引擎完整 VFS 与 `inim` 的 `files`/`open`；再评估窗口管理器/进程隔离与 V0 能力分级，避免把演示壳误称为原生 OS。
 - 点击路由已抽成 `os_handle_click(cx, cy)`，拖拽约束抽成 `os_handle_drag(mx, my, down)`；P1 selftest 用合成坐标驱动 Files 图标、关闭按钮、Start 菜单、菜单项与标题栏拖拽（含边界 clamp 和释放），smoke 断言 `INIM_OS_P1_SELFTEST_DRAG: x=250 y=90 clampx=555 clampy=410 released=0`。仍未向 SDL3/Win32 输入层注入真实鼠标事件，因此不声称做过端到端鼠标自动化（合成坐标只覆盖路由与约束逻辑）。
+- 2027-01-02 P2 窗口管理切片：标题栏新增最小化与最大化/还原按钮，任务栏 Files/Notes/About 可恢复窗口，最小化隐藏窗口时关闭/拖拽路由不再生效，最大化态禁用标题栏拖动；最大化几何为 1280×800 逻辑画布下的 `(140,56,1000,680)`，还原恢复普通窗口几何。自测 `INIM_OS_P2_SELFTEST_WM: minimized=1 restored=0 maximized=1 maxw=1000 restore_max=0 w=520` 由 `tools/gui_sdl3_smoke.py` 的 `inim_os_p1 (dummy)` 用例断言；SDL3 dummy smoke 4 项 PASS，rc=0。该切片仍是 `.im` 层单窗口管理，不是原生窗口管理器/进程级多窗口。

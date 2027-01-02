@@ -21,6 +21,12 @@ wh = 330
 dragging = 0
 drag_dx = 0
 drag_dy = 0
+minimized = 0
+maximized = 0
+normal_wx = 220
+normal_wy = 92
+normal_ww = 520
+normal_wh = 330
 menu_open = 0
 stop_after = 0
 notes_path = "inim_os_notes.txt"
@@ -41,6 +47,8 @@ say "INIM_OS_P1_FEATURES: icons, taskbar, windows, start menu, read-only VFS, pe
 
 func os_handle_click(cx, cy) {
     global open_app, menu_open, dragging, drag_dx, drag_dy
+    global minimized, maximized, wx, wy, ww, wh
+    global normal_wx, normal_wy, normal_ww, normal_wh
 
     # Start menu is drawn last, so test it first.
     if menu_open != 0 {
@@ -72,23 +80,79 @@ func os_handle_click(cx, cy) {
 
     # Window close button / title bar drag.
     if open_app > 0 {
-        if cx >= wx + ww - 38 {
-            if cx <= wx + ww - 8 {
-                if cy >= wy + 8 {
-                    if cy <= wy + 30 {
-                        open_app = 0
-                        dragging = 0
+        if minimized == 0 {
+            if cx >= wx + ww - 38 {
+                if cx <= wx + ww - 8 {
+                    if cy >= wy + 8 {
+                        if cy <= wy + 30 {
+                            if maximized != 0 {
+                                wx = normal_wx
+                                wy = normal_wy
+                                ww = normal_ww
+                                wh = normal_wh
+                                maximized = 0
+                            }
+                            open_app = 0
+                            minimized = 0
+                            dragging = 0
+                        }
                     }
                 }
             }
         }
-        if cx >= wx {
-            if cx <= wx + ww {
-                if cy >= wy {
-                    if cy <= wy + 36 {
-                        dragging = 1
-                        drag_dx = cx - wx
-                        drag_dy = cy - wy
+        if minimized == 0 {
+            # Minimize button.
+            if cx >= wx + ww - 106 {
+                if cx <= wx + ww - 84 {
+                    if cy >= wy + 8 {
+                        if cy <= wy + 30 {
+                            minimized = 1
+                            dragging = 0
+                        }
+                    }
+                }
+            }
+            # Maximize / restore button.
+            if cx >= wx + ww - 72 {
+                if cx <= wx + ww - 50 {
+                    if cy >= wy + 8 {
+                        if cy <= wy + 30 {
+                            if maximized == 0 {
+                                normal_wx = wx
+                                normal_wy = wy
+                                normal_ww = ww
+                                normal_wh = wh
+                                wx = 140
+                                wy = 56
+                                ww = 1000
+                                wh = 680
+                                maximized = 1
+                            } else {
+                                wx = normal_wx
+                                wy = normal_wy
+                                ww = normal_ww
+                                wh = normal_wh
+                                maximized = 0
+                            }
+                            dragging = 0
+                        }
+                    }
+                }
+            }
+        }
+        if open_app > 0 {
+            if maximized == 0 {
+                if minimized == 0 {
+                    if cx >= wx {
+                        if cx <= wx + ww {
+                            if cy >= wy {
+                                if cy <= wy + 36 {
+                                    dragging = 1
+                                    drag_dx = cx - wx
+                                    drag_dy = cy - wy
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -103,12 +167,15 @@ func os_handle_click(cx, cy) {
                 if cy >= 68 {
                     if cy <= 166 {
                         open_app = 1
+                        minimized = 0
                     } elif cy >= 176 {
                         if cy <= 274 {
                             open_app = 2
+                            minimized = 0
                         } elif cy >= 284 {
                             if cy <= 382 {
                                 open_app = 3
+                                minimized = 0
                             }
                         }
                     }
@@ -126,6 +193,28 @@ func os_handle_click(cx, cy) {
                         menu_open = 1
                     } else {
                         menu_open = 0
+                    }
+                }
+            }
+        }
+    }
+
+    # Taskbar app buttons restore/focus the corresponding app window.
+    if cy >= 756 {
+        if cy <= 792 {
+            if cx >= 144 {
+                if cx <= 240 {
+                    open_app = 1
+                    minimized = 0
+                } elif cx >= 248 {
+                    if cx <= 344 {
+                        open_app = 2
+                        minimized = 0
+                    } elif cx >= 352 {
+                        if cx <= 448 {
+                            open_app = 3
+                            minimized = 0
+                        }
                     }
                 }
             }
@@ -280,6 +369,32 @@ if env("INIMERSE_OS_P1_SELFTEST") != "" {
     wx = 220
     wy = 92
     say "INIM_OS_P1_SELFTEST_DRAG: x=" + str(st_drag_x) + " y=" + str(st_drag_y) + " clampx=" + str(st_drag_clamp_x) + " clampy=" + str(st_drag_clamp_y) + " released=" + str(dragging)
+
+    # P2 window-manager controls: minimize, taskbar restore, maximize, restore.
+    open_app = 1
+    minimized = 0
+    maximized = 0
+    wx = 220
+    wy = 92
+    ww = 520
+    wh = 330
+    os_handle_click(wx + ww - 95, wy + 18)
+    st_wm_min = minimized
+    os_handle_click(200, 774)
+    st_wm_restored = minimized
+    os_handle_click(wx + ww - 61, wy + 18)
+    st_wm_max = maximized
+    st_wm_maxw = ww
+    os_handle_click(wx + ww - 61, wy + 18)
+    st_wm_restore = maximized
+    st_wm_w = ww
+    say "INIM_OS_P2_SELFTEST_WM: minimized=" + str(st_wm_min) + " restored=" + str(st_wm_restored) + " maximized=" + str(st_wm_max) + " maxw=" + str(st_wm_maxw) + " restore_max=" + str(st_wm_restore) + " w=" + str(st_wm_w)
+    wx = 220
+    wy = 92
+    ww = 520
+    wh = 330
+    minimized = 0
+    maximized = 0
     open_app = 0
     dragging = 0
 }
@@ -337,6 +452,7 @@ forever {
 
     # Open window.
     if open_app > 0 {
+       if minimized == 0 {
         gui_shadow_rrect(wx, wy, ww, wh, 14, 26, 0x66000000)
         gui_fill_rrect(wx, wy, ww, wh, 14, 0xFFF8FAFC)
         gui_stroke_rrect(wx, wy, ww, wh, 14, 1, 0x33FFFFFF)
@@ -344,6 +460,10 @@ forever {
         if open_app == 1 { gui_text_styled("Files", wx + 18, wy + 9, 16, 0xFFFFFFFF, 500, 0, ww - 70) }
         if open_app == 2 { gui_text_styled("Notes", wx + 18, wy + 9, 16, 0xFFFFFFFF, 500, 0, ww - 70) }
         if open_app == 3 { gui_text_styled("About Inim OS", wx + 18, wy + 9, 16, 0xFFFFFFFF, 500, 0, ww - 70) }
+        gui_fill_rrect(wx + ww - 106, wy + 8, 22, 20, 6, 0x33FFFFFF)
+        gui_text_styled("-", wx + ww - 106, wy + 8, 16, 0xFFFFFFFF, 600, 1, 22)
+        gui_fill_rrect(wx + ww - 72, wy + 8, 22, 20, 6, 0x33FFFFFF)
+        if maximized == 0 { gui_text_styled("o", wx + ww - 72, wy + 8, 13, 0xFFFFFFFF, 600, 1, 22) } else { gui_text_styled("#", wx + ww - 72, wy + 8, 13, 0xFFFFFFFF, 600, 1, 22) }
         gui_fill_rrect(wx + ww - 38, wy + 8, 24, 20, 6, 0xFFEF4444)
         gui_text_styled("x", wx + ww - 38, wy + 8, 16, 0xFFFFFFFF, 600, 1, 24)
 
@@ -378,6 +498,7 @@ forever {
             gui_text_styled("Still no native window manager or full VFS.", wx + 24, wy + 208, 14, 0xFF334155, 400, 0, ww - 48)
             gui_text_styled("Drag the title bar; click x to close.", wx + 24, wy + 246, 13, 0xFF64748B, 400, 0, ww - 48)
         }
+       }
     }
 
     # Taskbar.
