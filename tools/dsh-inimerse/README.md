@@ -3,7 +3,7 @@
 **Version 0.2.0.** A DSH (Cordis) **Host-only bundle** that turns the Inimerse
 engine from "something a session shells out to with ad-hoc `bash`" into a
 first-class harness capability. Requires DSH **0.3.0-rc.4 or newer**; this
-version was verified against 0.3.0-rc.4 and Inimerse 0.6.0.
+version was verified against 0.3.0-rc.4, 0.4.0-rc.2 and Inimerse 0.7.0.
 
 Instead of every session re-deriving the same pipelines — locate the checkout,
 configure CMake, parse `ctest` output, remember the `inimerse compile` option
@@ -176,7 +176,7 @@ paths, so a call cannot silently use binaries from a different build directory.
 
 ## Real CLI reference
 
-The plugin tracks these actual `inimerse` 0.6.0 commands; older notes that named
+The plugin tracks these actual `inimerse` 0.7.0 commands; older notes that named
 `--language`, `--markers` or `--bytecode` as options were wrong. The real
 spellings are `--lang en|zh`, `--show-markers`, and the `bytecode` **subcommand**
 (`inimerse bytecode <input.im>`).

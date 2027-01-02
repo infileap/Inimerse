@@ -8,7 +8,7 @@ were run to verify them.
 
 `entry.json` and the matching appended entry in `registry.json` describe the
 **0.2.0** plugin: seven tools (adding `inim_compile` and
-`inim_frontend_probe`), verified against DSH **0.3.0-rc.4**. The package
+`inim_frontend_probe`), verified against DSH **0.3.0-rc.4 and 0.4.0-rc.2**. The package
 version is 0.2.0 in `package.json`.
 
 This is a repository preview, not a publish record. The **npm registry still
