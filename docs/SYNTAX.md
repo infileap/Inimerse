@@ -440,21 +440,15 @@ declare { mem 64 MB }            # 见下
 
 **⚠ `declare` 的实际语法**：`parse_declare:927-1002` 逐个 `consume(TOK_IDENT)` 后 `consume(TOK_NUMBER)`。实测 `declare { mem64MB; threads8 }` → `Error: expected 'number', but got ';' (type 100)`，因为 `mem64MB` 是**一个标识符**。键与数值必须分开书写。
 
-**⚠ 死代码：`show`/`new`/`block`/`int x` 上的后置 `with` 子句不可达。** `src/parser/parser.c:1747`、`:1749`、`:1750`、`:1783` 都用
-
-```c
-if (peek(p).type == TOK_IDENT && sv_eq_cstr(peek(p).text, "with"))
-```
-
-判断后置 `with`，但 `with` 在 `keywords[]` 里是 `TOK_WITH`，**永远不会是 `TOK_IDENT`**。实测 `show "a.png" with foo` → 解析失败。独立的 `with … { }` 语句（`:1332` 经 `TOK_WITH`）是好的。见 §7.3。
+`show`/`new`/`block`/`int x` 不支持后置 `with tags` 子句；独立的 `with … { }` 语句（`:1332` 经 `TOK_WITH`）仍然是合法语法。见 §7.3。
 
 ### 4.8 GUI / 游戏指令
 
 ```im
 window(w, h [, title])
-show "path.png" [at x, y] [layer n] [with tags]
+show "path.png" [at x, y] [layer n]
 hide expr
-new proto [at x, y] [height h] [with tags] [{ init }]
+new proto [at x, y] [height h] [{ init }]
 delete expr
 cursor expr
 say expr
@@ -956,9 +950,9 @@ inimerse-driven with NO PASS/FAIL_REGULAR_EXPRESSION and not WILL_FAIL: 73
 
 见 §6.1。八组等价写法（`func`/`fn`、`say`/`print`、`until`/`till`、`record`/`recorded`、`final`/`finally`、`and`/`&&`、`or`/`||`、`not`/`!`）。**功能上无害，但每种都要在文档、示例与 lint 规则里各维护一遍**。
 
-#### R2. 后置 `with` 子句是死代码
+#### R2. 后置 `with` 子句已移除
 
-见 §4.7。`src/parser/parser.c:1747`、`:1749`、`:1750`、`:1783` 用 `peek(p).type == TOK_IDENT && sv_eq_cstr(text, "with")` 判断，而 `with` 是 `TOK_WITH`，**该条件恒假**。实测 `show "a.png" with foo` 解析失败。**四段代码不可达。**
+§4.7 所列 `show`/`new`/`block`/`int x` 的后置 `with tags` 死分支已删除；独立 `with … { }` 语句仍在。
 
 #### R3. `parse_stmt_impl` 里重复的条件
 
