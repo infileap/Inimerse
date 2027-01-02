@@ -180,6 +180,19 @@ def main():
         for name in sorted(ALLOWED):
             print("  %s -- %s" % (name, ALLOWED[name]))
 
+    # C3 removed the postfix `with`-tag branches after show/new/block/int.
+    # Keep a dedicated negative case so removing those dead branches cannot
+    # silently resurrect or alter the rejected syntax.
+    with tempfile.TemporaryDirectory(prefix="inimerse-postfix-with-") as tmp:
+        bad_src = Path(tmp) / "postfix_with.im"
+        bad_src.write_text('show "a.png" with tag { }\n', encoding="utf-8")
+        found = scan(engine, bad_src)
+    if not found:
+        print("fixture_parse: postfix `with` tag after show was accepted; "
+              "C3 expects a parse error")
+        return 1
+    print("fixture_parse: postfix with-tag rejected: %s" % found)
+
     print("fixture_parse tests: ok")
     return 0
 
