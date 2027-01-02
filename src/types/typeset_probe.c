@@ -1,4 +1,5 @@
 #include "typeset.h"
+#include "metaformat.h"
 
 #include <assert.h>
 
@@ -114,5 +115,77 @@ int main(void) {
     im_typeset_free(positive);
     im_typeset_free(byte);
     im_typeset_free(enum_set);
+
+    /* D1 prototype: a fixed-width format validates bit coverage and that each
+       field's member set fits the bits that hold it. */
+    {
+        ImTypeSet *u4 = im_typeset_int_interval(0, 15, true, true);
+        ImTypeSet *s4 = im_typeset_int_interval(-8, 7, true, true);
+        ImTypeSet *too_wide = im_typeset_int_interval(0, 16, true, true);
+        ImTypeSet *empty = im_typeset_empty();
+        ImMetaField fields[] = {
+            {.name = "a", .bit_offset = 0, .bit_width = 4, .is_signed = false,
+             .domain = u4},
+            {.name = "b", .bit_offset = 4, .bit_width = 4, .is_signed = true,
+             .domain = s4},
+        };
+        ImMetaFormat ok = {.name = "Pair8", .total_bits = 8,
+                           .fields = fields, .field_count = 2};
+        char err[128];
+        assert(im_metaformat_validate(&ok, err, sizeof(err)) == IM_META_OK);
+        assert(im_metaformat_find_field(&ok, "b") == &fields[1]);
+        assert(im_metaformat_find_field(&ok, "nope") == NULL);
+
+        ImMetaField overlap[] = {
+            {.name = "a", .bit_offset = 0, .bit_width = 5, .domain = u4},
+            {.name = "b", .bit_offset = 4, .bit_width = 4, .is_signed = true,
+             .domain = s4},
+        };
+        ImMetaFormat bad = ok;
+        bad.fields = overlap;
+        assert(im_metaformat_validate(&bad, err, sizeof(err)) == IM_META_ERR_OVERLAP);
+
+        ImMetaField uncover[] = {
+            {.name = "a", .bit_offset = 0, .bit_width = 4, .domain = u4},
+        };
+        bad = ok;
+        bad.fields = uncover;
+        bad.field_count = 1;
+        assert(im_metaformat_validate(&bad, err, sizeof(err)) == IM_META_ERR_UNCOVERED);
+
+        ImMetaField width[] = {
+            {.name = "a", .bit_offset = 0, .bit_width = 4, .domain = too_wide},
+            {.name = "pad", .bit_offset = 4, .bit_width = 4, .is_padding = true},
+        };
+        bad = ok;
+        bad.fields = width;
+        assert(im_metaformat_validate(&bad, err, sizeof(err)) == IM_META_ERR_DOMAIN_WIDTH);
+
+        ImMetaField padded[] = {
+            {.name = "a", .bit_offset = 0, .bit_width = 4, .domain = u4},
+            {.name = "pad", .bit_offset = 4, .bit_width = 4, .is_padding = true},
+        };
+        bad = ok;
+        bad.fields = padded;
+        assert(im_metaformat_validate(&bad, err, sizeof(err)) == IM_META_OK);
+
+        ImMetaField empties[] = {
+            {.name = "a", .bit_offset = 0, .bit_width = 4, .domain = empty},
+            {.name = "b", .bit_offset = 4, .bit_width = 4, .is_signed = true,
+             .domain = s4},
+        };
+        bad = ok;
+        bad.fields = empties;
+        assert(im_metaformat_validate(&bad, err, sizeof(err)) == IM_META_OK);
+
+        bad = ok;
+        bad.capabilities = IM_META_CAP_BIT_OPS;
+        assert(im_metaformat_validate(&bad, err, sizeof(err)) == IM_META_OK);
+
+        im_typeset_free(u4);
+        im_typeset_free(s4);
+        im_typeset_free(too_wide);
+        im_typeset_free(empty);
+    }
     return 0;
 }

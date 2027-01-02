@@ -154,7 +154,7 @@ if(NOT WIN32)
 endif()
 add_test(NAME closure_probe COMMAND closure_probe)
 
-add_executable(typeset_probe src/types/typeset.c src/types/typeset_probe.c)
+add_executable(typeset_probe src/types/typeset.c src/types/metaformat.c src/types/typeset_probe.c)
 target_include_directories(typeset_probe PRIVATE src/types)
 add_test(NAME typeset_probe COMMAND typeset_probe)
 add_executable(enum_probe src/types/typeset.c src/types/enum.c src/types/enum_probe.c)
@@ -414,7 +414,7 @@ if(INIMERSE_BUILD_ENGINE)
     src/platform/dir.c
     src/common/common.c src/common/sha256.c src/common/ed25519.c
     src/common/gzip.c src/common/vverse_pack.c
-    src/types/typeset.c src/types/typeset_eval.c src/types/enum.c src/types/error_types.c src/types/registry.c
+    src/types/typeset.c src/types/typeset_eval.c src/types/metaformat.c src/types/enum.c src/types/error_types.c src/types/registry.c
     src/vm/closure.c
     src/lexer/lexer.c src/parser/parser.c
     src/compiler/bytecode.c src/compiler/compiler.c src/compiler/class_shape.c src/compiler/mir.c src/compiler/optimize.c src/compiler/frontend.c

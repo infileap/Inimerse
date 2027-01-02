@@ -243,6 +243,10 @@ ImTypeSetKind im_typeset_kind(const ImTypeSet *set) {
     return set ? set->kind : IM_TYPESET_EMPTY;
 }
 
+ImTypeValueKind im_typeset_value_kind(const ImTypeSet *set) {
+    return set ? set->value_kind : IM_TYPE_NIL;
+}
+
 /* Forward declaration: used by exact-cardinality queries on finite expressions. */
 ImTypeSet *im_typeset_materialize_enum(const ImTypeSet *set);
 
@@ -365,4 +369,15 @@ ImTypeSet *im_typeset_clone(const ImTypeSet *set) {
     out->left = set->left;
     out->right = set->right;
     return out;
+}
+
+bool im_typeset_interval_bounds(const ImTypeSet *set,
+                                int64_t *lo, int64_t *hi,
+                                bool *lo_inclusive, bool *hi_inclusive) {
+    if (!set || set->kind != IM_TYPESET_INT_INTERVAL) return false;
+    if (lo) *lo = set->lo;
+    if (hi) *hi = set->hi;
+    if (lo_inclusive) *lo_inclusive = set->lo_inclusive;
+    if (hi_inclusive) *hi_inclusive = set->hi_inclusive;
+    return true;
 }
