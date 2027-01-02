@@ -109,7 +109,7 @@ $"hello {name}"
 | `==` `!=` `<` `>` `<=` `>=` | | 比较 |
 | `&&` `\|\|` `!` | `TOK_AND` `TOK_OR` `TOK_NOT` | 与 `and`/`or`/`not` 等价 |
 | `=` | `TOK_EQ` | 赋值 |
-| `->` | `TOK_ARROW` | **lambda 或类型转换**（见 §7.2） |
+| `->` | `TOK_ARROW` | **仅 lambda**（C1 已删除后缀类型转换；转换用 `int(x)`/`float(x)`/`str(x)`/`bool(x)`，见 §7.2） |
 | `..` | `TOK_RANGE` | 范围（仅 `for` 与个别位置） |
 | `~` | `TOK_TILDE` | 区间分隔符（`[1~5]`） |
 | `\|>` | `TOK_PIPELINE` | 管道 |
@@ -168,7 +168,7 @@ $"hello {name}"
 | 8 | `parse_add_sub:617` | `+` `-` | 左 |
 | 9 | `parse_mul_div:608` | `*` `/` `%` | 左 |
 | 10 | `parse_unary:596` | `-` `+` `not` `min` `max` | 前缀 |
-| 11 | `parse_postfix:503` | 调用、索引、成员、`?.`、`?`、`-> 类型`、集合区间 | 后缀 |
+| 11 | `parse_postfix:503` | 调用、索引、成员、`?.`、`?`、集合区间 | 后缀 |
 | 12 | `parse_primary:183` | 字面量、标识符、分组、列表、字典 | — |
 
 **链式比较**：`a < b < c` 不是 `(a<b)<c`，而是生成 `EXPR_CHAIN_COMPARE`（`src/parser/parser.c:671-680`、`:698-701`）。证据 `vtest/chained_comparison_v04.im`。
@@ -193,7 +193,7 @@ token 与种类码不变，报错的位置描述从「line 4 / expected '')''」
 | `.name` | 成员访问 | 对字典**实测恒为 `nil`**（D11(b)，命名空间读取，非缺陷）；`.` 后可跟保留字（见下） |
 | `[expr]` | 索引 | |
 | `?` | Result 传播（`EXPR_PROPAGATE`） | `??` 会让位（`:581-586`） |
-| `-> int\|float\|str\|bool` | 类型转换（`EXPR_ARROW_CAST`） | 与 lambda 冲突 |
+| ~~`-> int\|float\|str\|bool`~~ | **已移除**（C1）：不再有后缀类型转换 | 转换改用 `int(x)` 等函数 |
 | `(args)` | 调用 | 命名实参不支持 |
 
 **`.` 后可跟保留字**（`src/parser/parser.c:561-570`）：`x.int`、`x.float`、`x.str`、`x.bool`、`x.type`、`x.match` 都合法。这是**访问 `type` 的唯一途径**——`type` 是保留字，`type(x)` 直接是解析错误（见 §7.1）。**元属性 `.range` 与 `.declared`**（2026-10 T2 裁定）答的是两个不同的问题——`.range` 答**这个值**（与写法无关），`.declared` 答**这个名字被声明成什么**（对象不是裸标识符则答 `nil`）；完整对照表、T2 之前「答哪个问题取决于写法」的行为、以及两处诚实边界都记在 [TYPESET_V06.md](TYPESET_V06.md) §3.8。**这一节刻意不再展开**：本节及其后各节的行号被其它文档按行引用着，在这里多加一行，那些坐标会集体漂移（同 §7.4 H4 子项）。
@@ -211,12 +211,12 @@ token 与种类码不变，报错的位置描述从「line 4 / expected '')''」
 | Result 传播 | `f()?` | `vtest/result_propagation_v04.im` |
 | Result 解包 | `unwrap(e)`、`unwrap_or(e, d)`、`ok(e)`、`err(e)`、`is_ok(e)` | `vtest/result_v04.im` |
 
-**⚠ `->` 的双重身份**：`parse_lambda_prefix`（`:739-759`）在**表达式最顶端**运行，所以 `ident -> …` **永远是 lambda**；`->` 只在后置位置（非 ident 的操作数）才当类型转换。实测：
+**⚠ `->` 只有一种身份：lambda 运算符**（C1）：`parse_lambda_prefix`（`:739-759`）在**表达式最顶端**运行，`ident -> …` 是 lambda；后缀的 `-> 类型` 转换已删除，`value -> type` 在解析期报错并提示改用函数式转换。实测：
 
 ```
-x = 5 ; say str(x -> int)      → Error: expected 'expression', but got 'int' (type 29)
-x = 5 ; say str((x) -> int)    → Error: expected 'expression', but got 'int' (type 29)
-say str(5 -> str)              → Error: '->' cast requires a variable
+x = 5 ; say str(x -> int)      → Error at line 1: '->' only introduces a lambda; convert with int(x), float(x), str(x), or bool(x) (found 'int')
+x = 5 ; say str((x) -> int)    → 同上（found 'int'）
+x = 5 ; say 1 + x -> str       → 同上（found 'str'；旧版这里会输出 15）
 f = x -> str(x) ; say f(5)     → 5      （这是 lambda，不是「转成 str 再调用」）
 ```
 
@@ -830,9 +830,9 @@ n1=type_mismatch n2=type_mismatch n3=type_mismatch n4=0
 见 §3.1。`3 |> inc >> dbl` → `Error: expected 'expression', but got '>>' (type 137)`。原因：`parse_expr` 里那两个循环是**顺序执行**而非一个统一循环。用户看到的这条消息完全指不到真正的问题。
 （**2026-11 更正（§10.263）**：原记作 `Error at line 4: expected '')'', but got '>>' (type 137)`；token 与种类码不变，位置描述变了。）
 
-#### M2. `->` 既是 lambda 又是类型转换
+#### M2. `->` 只作 lambda，类型转换已移除（C1）
 
-见 §3.3。`x -> int` 被当 lambda（体内是保留字，解析错误）；`5 -> str` 被当转换但报 `'->' cast requires a variable`。**转换语法实际上只在非 ident、非字面量的操作数上可用**，而那种写法极其罕见。
+见 §3.3。`x -> int` 等 `value -> 类型` 写法现在统一在解析期报错，并提示改用 `int(x)`/`float(x)`/`str(x)`/`bool(x)`；`->` 只用于 lambda。
 
 #### M3. 命名实参不支持，报错误导
 

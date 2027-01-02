@@ -71,6 +71,7 @@ MARKERS = (
     "Error: case action expression runs into ':'",
     "Error: '++'/'--' currently only supported on simple variables",
     "Error: unterminated string literal",
+    "'->' only introduces a lambda",
 )
 
 # fixture name -> the reason it is allowed to be unparseable.
@@ -192,6 +193,23 @@ def main():
               "C3 expects a parse error")
         return 1
     print("fixture_parse: postfix with-tag rejected: %s" % found)
+
+    # C1 removed the postfix `-> type` cast; `->` is the lambda operator only.
+    # The second case is a lambda whose body starts with a type keyword: it
+    # must be rejected with the same hint instead of parsing as a cast.
+    with tempfile.TemporaryDirectory(prefix="inimerse-arrow-cast-") as tmp:
+        for name, src in (
+            ("op_cast.im", "x = 5\nsay 1 + x -> str\n"),
+            ("lambda_body_type.im", "x = 5\nsay str(x -> int)\n"),
+        ):
+            bad_src = Path(tmp) / name
+            bad_src.write_text(src, encoding="utf-8")
+            found = scan(engine, bad_src)
+            if not found or "'->' only introduces a lambda" not in found:
+                print("fixture_parse: %s no longer reports the C1 arrow hint; "
+                      "got %r" % (name, found))
+                return 1
+            print("fixture_parse: arrow cast rejected (%s): %s" % (name, found))
 
     print("fixture_parse tests: ok")
     return 0

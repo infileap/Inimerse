@@ -43,7 +43,6 @@ typedef enum {
     EXPR_INDEX, EXPR_LIST, EXPR_DICT, EXPR_TAG_ACCESS,
     EXPR_SETLIT, EXPR_SETINTERVAL,
     EXPR_SETCOMP,
-    EXPR_ARROW_CAST,
     EXPR_LAMBDA,
     EXPR_CHAIN_COMPARE,
     EXPR_PROPAGATE
@@ -66,7 +65,6 @@ struct Expr {
         struct { Expr **items; int count; } list;
         struct { Expr **items; int count; } dict;  /* 交替存储 key/value，count 为键值对个数 */
         struct { Expr *obj; StringView tagName; } tagAccess;
-        struct { Expr *object; int typeKind; } arrowCast;
     struct { Expr *set; StringView varName; Expr *cond; } setcomp;
         struct { Expr **items; int count; } setlit;
         struct { StringView base; Expr *lo; Expr *hi; int loInc; int hiInc; } setinterval;

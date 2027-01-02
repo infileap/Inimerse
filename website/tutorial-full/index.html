@@ -635,7 +635,7 @@ n=3</code></pre></div>
 <tr><td>比较</td><td><code>== != &lt; &gt; &lt;= &gt;=</code></td><td>可链式，如 <code>1 &lt; 2 &lt; 3</code></td></tr>
 <tr><td>逻辑</td><td><code>&& || !</code>、<code>and or not</code></td><td>两组同义</td></tr>
 <tr><td>赋值</td><td><code>=</code></td><td>没有 <code>:=</code> 或 <code>&lt;-</code>，见 §4.2</td></tr>
-<tr><td>函数/转换</td><td><code>-&gt;</code></td><td>lambda；类型转换语法保留但当前不可用，见 §5.3、§5.4</td></tr>
+<tr><td>函数/转换</td><td><code>-&gt;</code></td><td>仅 lambda；没有 <code>x -&gt; 类型</code> 后缀转换，转换用 <code>str(x)</code>/<code>int(x)</code> 等函数，见 §5.3、§5.4</td></tr>
 <tr><td>范围/区间</td><td><code>..</code>、<code>~</code></td><td><code>..</code> 只用于 for；<code>~</code> 构造闭区间</td></tr>
 <tr><td>管道/组合</td><td><code>|&gt;</code>、<code>&gt;&gt;</code></td><td>不能混用，见 §5.5</td></tr>
 <tr><td>守卫/空值/传播/成员</td><td><code>|</code>、<code>??</code>、<code>?</code>、<code>?.</code></td><td><code>|</code> 只在 case 绑定后；<code>?</code> 也有 Result 传播含义</td></tr>
@@ -670,7 +670,7 @@ say shr(8, 2)</code></pre></div>
 <tr><td>8</td><td><code>+</code> <code>-</code></td><td>左</td></tr>
 <tr><td>9</td><td><code>*</code> <code>/</code> <code>%</code></td><td>左</td></tr>
 <tr><td>10</td><td>一元 <code>-</code> <code>+</code> <code>not</code>、前缀 <code>min</code> <code>max</code></td><td>前缀</td></tr>
-<tr><td>11</td><td>调用、索引、成员、<code>?.</code>、<code>?</code>、<code>-&gt; 类型</code>、集合区间</td><td>后缀</td></tr>
+<tr><td>11</td><td>调用、索引、成员、<code>?.</code>、<code>?</code>、集合区间</td><td>后缀</td></tr>
 <tr><td>12</td><td>基本量</td><td>——</td></tr>
 </tbody></table></div>
 <p>逻辑运算恒产布尔且短路：<code>say 1 and 5</code> 输出 <code>true</code>，<code>say 0 or 7</code> 输出 <code>true</code>；不要把它当 Python 的“返回操作数”。比较可以链式：<code>1 &lt; 2 &lt; 3</code> 为 <code>true</code>；单独的中缀 <code>match</code> 会归约到内建 <code>match(a, b)</code>：</p>
@@ -1398,8 +1398,8 @@ say bool("")</code></pre></div>
 false
 true</code></pre></div>
 <p>注意 <code>bool("")</code> 为 <code>true</code>：非空判定不等于“非空字符串”。<code>int("abc")</code> 返回 0、<code>float("x")</code> 返回 0 这类“宽松转换”是设计的一部分（见 §7.6 内建错误契约），不要拿它做输入校验。</p>
-<div class="callout danger"><span class="ct">双目 `-&gt;` 的转换写法当前不可用</span>
-<p>语法里保留了 <code>x -&gt; 类型</code> 的类型转换，但它和 lambda 的 <code>x -&gt; expr</code> 共用 <code>-&gt;</code>。本页实测：<code>say str(5 -&gt; str)</code> 报 <code>'->' cast requires a variable</code>；即使 <code>x</code> 是变量，<code>say (x -&gt; str)</code> 也报 <code>Error: expected 'expression', but got 'str' (type 31)</code>。两种写法都失败，请一律使用 <code>str(x)</code>/<code>int(x)</code>/<code>float(x)</code>/<code>bool(x)</code>；<code>-&gt;</code> 只用于 lambda（§5.4）。</p></div>
+<div class="callout danger"><span class="ct">`-&gt;` 只用于 lambda</span>
+<p>语法里不再提供 <code>x -&gt; 类型</code> 的后缀类型转换（C1 已移除）。本页实测：<code>say str(5 -&gt; str)</code> 和 <code>x = 5 ; say str(x -&gt; int)</code> 都报 <code>Error at line 1: '->' only introduces a lambda; convert with int(x), float(x), str(x), or bool(x)</code>。请一律使用 <code>str(x)</code>/<code>int(x)</code>/<code>float(x)</code>/<code>bool(x)</code>；<code>-&gt;</code> 只用于 lambda（§5.4）。</p></div>
 </section>
 
 <section class="sec" id="s5-4">
@@ -2679,7 +2679,7 @@ say atomic_get("n")</code></pre></div>
 <tr><td><code>==</code> <code>!=</code> <code>&lt;</code> <code>&lt;=</code> <code>&gt;</code> <code>&gt;=</code></td><td>比较</td><td>支持链式比较：<code>1 &lt; 2 &lt; 3</code> 为 true（实测）</td></tr>
 <tr><td><code>&amp;&amp;</code> / <code>and</code>，<code>||</code> / <code>or</code>，<code>!</code> / <code>not</code></td><td>逻辑</td><td>返回布尔值并短路：<code>1 and 5</code> 为 true、<code>0 or 7</code> 为 true（实测）</td></tr>
 <tr><td><code>=</code></td><td>赋值</td><td>是语句不是表达式：<code>say x = 1</code> 解析失败（实测 type 83）</td></tr>
-<tr><td><code>-&gt;</code></td><td>lambda 或类型转换</td><td>表达式开头/标识符后跟 <code>-&gt;</code> 是 lambda；类型转换语法保留但当前不可用：<code>5 -&gt; str</code> 报 <code>'->' cast requires a variable</code>（实测）</td></tr>
+<tr><td><code>-&gt;</code></td><td>lambda</td><td>表达式开头/标识符后跟 <code>-&gt;</code> 是 lambda；后缀 <code>x -&gt; 类型</code> 转换已移除，<code>5 -&gt; str</code> 报 <code>Error at line 1: '->' only introduces a lambda; convert with int(x), float(x), str(x), or bool(x) (found 'str')</code>（实测）</td></tr>
 <tr><td><code>..</code></td><td>整数范围</td><td>只允许出现在 <code>for</code> 头（以及范围语法），<code>str(1..5)</code> 解析失败（实测 type 103）</td></tr>
 <tr><td><code>~</code></td><td>区间分隔</td><td>仅用于 <code>[a~b]</code> 形式，不是按位取反</td></tr>
 <tr><td><code>|&gt;</code></td><td>管道</td><td><code>x |&gt; f</code> 把 x 作为首参或唯一参数传给 f；不能与 <code>&gt;&gt;</code> 混用</td></tr>
@@ -2763,7 +2763,7 @@ say atomic_get("n")</code></pre></div>
 <thead><tr><th>编号</th><th>现象与结论</th><th>建议</th></tr></thead>
 <tbody>
 <tr><td>M1</td><td><span class="badge b-ok">实测</span><code>|&gt;</code> 与 <code>&gt;&gt;</code> 不能混用：<code>3 |&gt; inc &gt;&gt; dbl</code> 报 <code>Error: expected 'expression', but got '&gt;&gt;' (type 137)</code></td><td>只用一种：<code>dbl(inc(3))</code>、<code>3 |&gt; inc |&gt; dbl</code> 或 <code>(inc &gt;&gt; dbl)(3)</code></td></tr>
-<tr><td>M2</td><td><span class="badge b-ok">实测</span><code>-&gt;</code> 兼作 lambda 与类型转换：<code>x -&gt; x + 1</code> 是 lambda；<code>str(5 -&gt; str)</code> 报 <code>Error: '->' cast requires a variable</code></td><td>类型转换统一用函数式写法<code>str(5)</code>、<code>int(x)</code>、<code>float(x)</code>、<code>bool(x)</code>；<code>-&gt;</code> 只用于 lambda</td></tr>
+<tr><td>M2</td><td><span class="badge b-ok">实测</span><code>-&gt;</code> 只作 lambda；后缀类型转换已移除：<code>x -&gt; x + 1</code> 是 lambda；<code>str(5 -&gt; str)</code> 报 <code>Error at line 1: '->' only introduces a lambda; convert with int(x), float(x), str(x), or bool(x) (found 'str')</code></td><td>类型转换统一用函数式写法<code>str(5)</code>、<code>int(x)</code>、<code>float(x)</code>、<code>bool(x)</code>；<code>-&gt;</code> 只用于 lambda</td></tr>
 <tr><td>M3</td><td><span class="badge b-ok">实测</span>命名实参不支持：<code>f(a: 1, b: 2)</code> 报 <code>Error: expected ',' or '~', but got ':' (type 99)</code></td><td>按位置传参；需要“命名”就传字典或分开关</td></tr>
 <tr><td>M4</td><td><span class="badge b-ok">实测</span>保留字作成员名只被有限支持：<code>x.int</code> 会打印弃用警告后得到 5；<code>x.match</code> 为 nil、<code>x.float</code> 为 5、<code>x.str</code> 为 5、<code>x.bool</code> 为 true；其它保留字不保证能当字段名</td><td>不要用保留字命名数据字段；用字典键或换名</td></tr>
 <tr><td>M5</td><td><span class="badge b-ok">实测</span><code>until/till</code> 只属于 <code>do { } until 条件</code>：独立写 <code>until i &gt;= 2 { }</code> 报 <code>Error: expected 'expression', but got 'until' (type 20)</code></td><td>改用 <code>while not (...)</code> 或 <code>do { } until (...)</code></td></tr>
@@ -3201,7 +3201,7 @@ say time_ms() - t</code></pre></div>
 <tbody>
 <tr><td>☐</td><td>链式比较 <code>1 &lt; x &lt; 10</code>、<code>in</code>、中缀 <code>match</code></td><td><span class="badge b-ok">实测</span></td><td><a href="#s5-1">§5.1</a></td></tr>
 <tr><td>☐</td><td>索引 <code>a[i]</code>、成员 <code>a.k</code>、安全成员 <code>a?.k</code>（当前可用）</td><td><span class="badge b-ok">实测</span></td><td><a href="#s5-2">§5.2</a></td></tr>
-<tr><td>☐</td><td>调用 <code>f(args)</code>（无命名实参）；类型转换用 <code>str/int/float/bool</code> 函数式写法，<code>-&gt;</code> cast 当前不可用</td><td><span class="badge b-ok">实测</span></td><td><a href="#s5-3">§5.3</a></td></tr>
+<tr><td>☐</td><td>调用 <code>f(args)</code>（无命名实参）；类型转换用 <code>str/int/float/bool</code> 函数式写法，<code>-&gt;</code> 只用于 lambda</td><td><span class="badge b-ok">实测</span></td><td><a href="#s5-3">§5.3</a></td></tr>
 <tr><td>☐</td><td>lambda <code>x -&gt; 表达式</code>、<code>(a,b) -&gt; 表达式</code>、零参 <code>() -&gt; …</code>；捕获外层变量</td><td><span class="badge b-ok">实测</span></td><td><a href="#s5-4">§5.4</a></td></tr>
 <tr><td>☐</td><td>管道 <code>|&gt;</code>（左结合）与组合 <code>&gt;&gt;</code>（左结合）；二者不能混用</td><td><span class="badge b-ok">实测</span></td><td><a href="#s5-5">§5.5</a></td></tr>
 <tr><td>☐</td><td><code>??</code> 空值合并（nil 时取右侧，0/false 不触发）</td><td><span class="badge b-ok">实测</span></td><td><a href="#s5-6">§5.6</a></td></tr>

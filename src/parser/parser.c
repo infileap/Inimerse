@@ -141,6 +141,29 @@ static void parse_error_expected(Parser *p, const char *expected, Token got) {
     parse_fatal();
 }
 
+/* C1: `->` is the lambda operator only.  Type conversion is written as
+   int(x), float(x), str(x), or bool(x); point at the type token when the
+   removed `value -> type` form is what the user actually wrote. */
+static void parse_arrow_error(Parser *p, Token got) {
+    (void)p;
+    char buf[64];
+    snprintf(buf, sizeof(buf), "%.*s", (int)got.text.length, got.text.start);
+    if (g_err_json) {
+        err_json("parse", got.span.line, got.span.col, "expression", buf,
+                 "replace `value -> type` with int(value), float(value), str(value), or bool(value); '->' only introduces a lambda");
+        parse_fatal();
+    }
+    fprintf(stderr, "Error at line %d: '->' only introduces a lambda; convert with int(x), float(x), str(x), or bool(x) (found '%s')\n",
+            got.span.line, buf);
+    parse_fatal();
+}
+
+static void check_lambda_body_type(Parser *p) {
+    Token t = peek(p);
+    if (t.type == TOK_INT || t.type == TOK_FLOAT || t.type == TOK_STR || t.type == TOK_BOOL)
+        parse_arrow_error(p, t);
+}
+
 static Token consume(Parser *p, InimerseTokenType type, const char *expected) {
     if (peek(p).type != type) {
         char buf[64];
@@ -317,6 +340,7 @@ static Expr *parse_primary(Parser *p) {
         advance(p);
         consume(p, TOK_RPAREN, "')'");
         consume(p, TOK_ARROW, "'->'");
+        check_lambda_body_type(p);
         Expr *e = calloc(1, sizeof(*e));
         e->type = EXPR_LAMBDA;
         e->lambda.params = NULL;
@@ -334,6 +358,7 @@ static Expr *parse_primary(Parser *p) {
         advance(p);
         Token pn = consume(p, TOK_IDENT, "lambda parameter");
         consume(p, TOK_ARROW, "'->'");
+        check_lambda_body_type(p);
         Expr *e = calloc(1, sizeof(*e));
         e->type = EXPR_LAMBDA;
         e->lambda.params = malloc(sizeof(StringView));
@@ -350,6 +375,7 @@ static Expr *parse_primary(Parser *p) {
         Token pn = consume(p, TOK_IDENT, "lambda parameter");
         consume(p, TOK_RPAREN, "')'");
         consume(p, TOK_ARROW, "'->'");
+        check_lambda_body_type(p);
         Expr *e = calloc(1, sizeof(*e));
         e->type = EXPR_LAMBDA;
         e->lambda.params = malloc(sizeof(StringView));
@@ -639,21 +665,13 @@ static Expr *parse_postfix(Parser *p) {
             e = prop;
         }
         else if (t.type == TOK_ARROW) {
-            advance(p);
-            Token tt = peek(p);
-            int kind = -1;
-            if (tt.type == TOK_INT) kind = 0;
-            else if (tt.type == TOK_FLOAT) kind = 1;
-            else if (tt.type == TOK_STR) kind = 2;
-            else if (tt.type == TOK_BOOL) kind = 3;
-            if (kind < 0) { parse_error_expected(p, "type (int/float/str/bool) after '->'", tt); }
-            advance(p);
-            Expr *cast = calloc(1, sizeof(Expr));
-            cast->type = EXPR_ARROW_CAST;
-            cast->arrowCast.object = e;
-            cast->arrowCast.typeKind = kind;
-            cast->span = span_join(e->span, p->last);
-            e = cast;
+            /* C1 removed the postfix `value -> type` cast.  `->` now only
+               introduces a lambda; reaching it here means the left operand
+               cannot be a lambda parameter list, so no valid program takes
+               this branch. */
+            Token tt = peek_next(p);
+            parse_arrow_error(p, (tt.type == TOK_INT || tt.type == TOK_FLOAT ||
+                                  tt.type == TOK_STR || tt.type == TOK_BOOL) ? tt : t);
         }
         else if (t.type == TOK_LPAREN) {
                 Token after = peek_next(p); if (after.type == TOK_IDENT) { Token nxt2 = peek_next_next(p); if (nxt2.type == TOK_COLON || nxt2.type == TOK_EQ) break; }
@@ -785,7 +803,8 @@ static Expr *parse_coalesce(Parser *p) {
 static Expr *parse_lambda_prefix(Parser *p) {
     Token t = peek(p), n = peek_next(p);
     if (t.type == TOK_IDENT && n.type == TOK_ARROW) {
-        advance(p); advance(p); Expr *e = calloc(1, sizeof(*e)); e->type = EXPR_LAMBDA;
+        advance(p); advance(p); check_lambda_body_type(p);
+        Expr *e = calloc(1, sizeof(*e)); e->type = EXPR_LAMBDA;
         e->lambda.params = malloc(sizeof(StringView)); e->lambda.params[0] = t.text;
         e->lambda.paramCount = 1; e->lambda.body = parse_expr(p); e->span = span_join(t.span, p->last); return e;
     }
@@ -796,6 +815,7 @@ static Expr *parse_lambda_prefix(Parser *p) {
             do { Token pn = consume(p, TOK_IDENT, "lambda parameter"); ps = realloc(ps, (size_t)(count + 1) * sizeof(*ps)); ps[count++] = pn.text; } while (match(p, TOK_COMMA));
             consume(p, TOK_RPAREN, "')'");
             if (!match(p, TOK_ARROW)) { free(ps); return NULL; }
+            check_lambda_body_type(p);
             Expr *e = calloc(1, sizeof(*e)); e->type = EXPR_LAMBDA; e->lambda.params = ps;
             e->lambda.paramCount = count; e->lambda.body = parse_expr(p); e->span = span_join(t.span, p->last); return e;
         }

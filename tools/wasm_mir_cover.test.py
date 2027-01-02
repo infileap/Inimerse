@@ -700,9 +700,12 @@ CENSUS_FAIL_CLASSES = (
     ("removed-type-decl",
      lambda m: but_got(m)[0] == "type name"),
     # `->TYPE` casts are gone; the type keyword is no longer an expression.
+    # The new parser reports the unified C1 lambda-only hint instead of the
+    # old "expected expression, got <type>" wording, so accept both.
     ("removed-cast",
-     lambda m: but_got(m)[0] == "expression"
-     and but_got(m)[1] in ("float", "int", "str", "bool")),
+     lambda m: "only introduces a lambda" in m
+     or (but_got(m)[0] == "expression"
+         and but_got(m)[1] in ("float", "int", "str", "bool"))),
     # `type(x)` was a builtin call; the keyword kept its token, so it now lands
     # where an expression is expected.
     ("removed-builtin-call",

@@ -1435,19 +1435,6 @@ static int compile_expr(Compiler *comp, Expr *expr) {
             int unwrapped = emit_builtin_call(comp, "result_value", value, 1);
             comp->last_temp = 1; return unwrapped;
         }
-        case EXPR_ARROW_CAST: {            /* in-place cast: a->int / a->float / a->str / a->bool (same as a.toXXX) */
-            if (expr->arrowCast.object->type != EXPR_IDENT) {
-                fprintf(stderr, "Error: '->' cast requires a variable\n");
-                exit(1);
-            }
-            const char *cfn = expr->arrowCast.typeKind == 0 ? "int" :
-                              expr->arrowCast.typeKind == 1 ? "float" :
-                              expr->arrowCast.typeKind == 2 ? "str" : "bool";
-            char oname[256];
-            snprintf(oname, sizeof(oname), "%.*s", (int)expr->arrowCast.object->identName.length, expr->arrowCast.object->identName.start);
-            int r = compile_inplace_cast(comp, oname, cfn);
-            return r;
-        }
         default: return -1;
     }
 }
@@ -3674,9 +3661,6 @@ static void let_expr(LetCtx *c, Expr *e) {
         let_bind_identity(c, e->setcomp.varName, e->span.line);
         let_expr(c, e->setcomp.cond);
         let_pop(c);
-        break;
-    case EXPR_ARROW_CAST:
-        let_expr(c, e->arrowCast.object);
         break;
     case EXPR_LAMBDA:
         let_push(c);

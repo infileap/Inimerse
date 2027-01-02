@@ -218,7 +218,7 @@ CASES = [
 #            |           | (strings/collections need the interpreter)            | `say min(b)`
 #   interval | aot+wasm  | same as set (Z[a~b] is a set component)               | `z = Z[1~3]`
 #            |           |                                                       | `say len(z)`
-#   closure  | aot+wasm  | AOT: expression kind 17; wasm: expression type 17;    | `double = x -> x * 2`
+#   closure  | aot+wasm  | AOT: expression kind 16; wasm: expression type 16;    | `double = x -> x * 2`
 #            |           | capture: function '<name>' not found (builtins are    | `say double(21)`
 #            |           | not in the wasm MVP subset)                           |
 #   thread   | aot+wasm  | AOT: statement kind 6; wasm: statement type not       | `thread w { return 7 }`

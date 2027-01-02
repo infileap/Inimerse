@@ -42,7 +42,6 @@ static const char *expr_name(ExprType t) {
     case EXPR_SETLIT: return "SETLIT";
     case EXPR_SETINTERVAL: return "SETINTERVAL";
     case EXPR_SETCOMP: return "SETCOMP";
-    case EXPR_ARROW_CAST: return "ARROW_CAST";
     case EXPR_LAMBDA: return "LAMBDA";
     case EXPR_CHAIN_COMPARE: return "CHAIN_COMPARE";
     case EXPR_PROPAGATE: return "PROPAGATE";
@@ -142,9 +141,6 @@ static void dump_expr(const Expr *e) {
         break;
     case EXPR_TAG_ACCESS:
         dump_expr(e->tagAccess.obj);
-        break;
-    case EXPR_ARROW_CAST:
-        dump_expr(e->arrowCast.object);
         break;
     case EXPR_SETLIT:
         for (int i = 0; i < e->setlit.count; i++) dump_expr(e->setlit.items[i]);

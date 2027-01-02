@@ -369,7 +369,7 @@ def self_check():
     check("StmtType readable from src/parser/ast.h", stmts is not None, True)
     check("EXPR_STRING is kind 2", exprs.get(2), "EXPR_STRING")
     check("EXPR_LIST is kind 10", exprs.get(10), "EXPR_LIST")
-    check("EXPR_LAMBDA is kind 17", exprs.get(17), "EXPR_LAMBDA")
+    check("EXPR_LAMBDA is kind 16", exprs.get(16), "EXPR_LAMBDA")
     check("STMT_THREAD_DEF is kind 6", stmts.get(6), "STMT_THREAD_DEF")
     check("STMT_TYPE is kind 39", stmts.get(39), "STMT_TYPE")
     check("STMT_TRY is kind 45", stmts.get(45), "STMT_TRY")
