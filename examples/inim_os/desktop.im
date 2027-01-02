@@ -23,6 +23,9 @@ drag_dx = 0
 drag_dy = 0
 minimized = 0
 maximized = 0
+resizing = 0
+resize_off_x = 0
+resize_off_y = 0
 normal_wx = 220
 normal_wy = 92
 normal_ww = 520
@@ -48,6 +51,7 @@ say "INIM_OS_P1_FEATURES: icons, taskbar, windows, start menu, read-only VFS, pe
 func os_handle_click(cx, cy) {
     global open_app, menu_open, dragging, drag_dx, drag_dy
     global minimized, maximized, wx, wy, ww, wh
+    global resizing, resize_off_x, resize_off_y
     global normal_wx, normal_wy, normal_ww, normal_wh
 
     # Start menu is drawn last, so test it first.
@@ -160,6 +164,22 @@ func os_handle_click(cx, cy) {
                 }
             }
         }
+        if minimized == 0 {
+            if maximized == 0 {
+                if cx >= wx + ww - 24 {
+                    if cx <= wx + ww {
+                        if cy >= wy + wh - 24 {
+                            if cy <= wy + wh {
+                                resizing = 1
+                                resize_off_x = wx + ww - cx
+                                resize_off_y = wy + wh - cy
+                                dragging = 0
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
 
     # Desktop icons (left column). Icons stay visible left of the window,
@@ -227,6 +247,7 @@ func os_handle_click(cx, cy) {
 
 func os_handle_drag(mx, my, down) {
     global dragging, wx, wy, drag_dx, drag_dy
+    global ww, wh, resizing, resize_off_x, resize_off_y
     if dragging != 0 {
         if down != 0 {
             wx = mx - drag_dx
@@ -237,6 +258,18 @@ func os_handle_drag(mx, my, down) {
             if wy > 410 { wy = 410 }
         } else {
             dragging = 0
+        }
+    }
+    if resizing != 0 {
+        if down != 0 {
+            ww = mx + resize_off_x - wx
+            wh = my + resize_off_y - wy
+            if ww < 320 { ww = 320 }
+            if ww > 1280 - wx { ww = 1280 - wx }
+            if wh < 220 { wh = 220 }
+            if wh > 748 - wy { wh = 748 - wy }
+        } else {
+            resizing = 0
         }
     }
 }
@@ -399,6 +432,23 @@ if env("INIMERSE_OS_P1_SELFTEST") != "" {
     os_handle_click(100, 600)
     st_wm_menu_restore = minimized
     say "INIM_OS_P2_SELFTEST_MENU_RESTORE: minimized=" + str(st_wm_menu_restore)
+
+    # Bottom-right resize grip.
+    open_app = 1
+    minimized = 0
+    maximized = 0
+    dragging = 0
+    resizing = 0
+    wx = 220
+    wy = 92
+    ww = 520
+    wh = 330
+    os_handle_click(wx + ww - 8, wy + wh - 8)
+    os_handle_drag(900, 600, 1)
+    st_wm_resize_w = ww
+    st_wm_resize_h = wh
+    os_handle_drag(900, 600, 0)
+    say "INIM_OS_P2_SELFTEST_RESIZE: w=" + str(st_wm_resize_w) + " h=" + str(st_wm_resize_h)
     wx = 220
     wy = 92
     ww = 520
@@ -476,6 +526,8 @@ forever {
         if maximized == 0 { gui_text_styled("o", wx + ww - 72, wy + 8, 13, 0xFFFFFFFF, 600, 1, 22) } else { gui_text_styled("#", wx + ww - 72, wy + 8, 13, 0xFFFFFFFF, 600, 1, 22) }
         gui_fill_rrect(wx + ww - 38, wy + 8, 24, 20, 6, 0xFFEF4444)
         gui_text_styled("x", wx + ww - 38, wy + 8, 16, 0xFFFFFFFF, 600, 1, 24)
+        gui_fill_rrect(wx + ww - 22, wy + wh - 22, 14, 14, 4, 0x44000000)
+        gui_text_styled("+", wx + ww - 22, wy + wh - 24, 14, 0xFF64748B, 600, 1, 14)
 
         if open_app == 1 {
             vfs_files = split(list_dir("."), "\n")
