@@ -173,7 +173,7 @@ $"hello {name}"
 
 **链式比较**：`a < b < c` 不是 `(a<b)<c`，而是生成 `EXPR_CHAIN_COMPARE`（`src/parser/parser.c:671-680`、`:698-701`）。证据 `vtest/chained_comparison_v04.im`。
 
-**`in`** 是比较级运算符（`:668`）。**`match`** 在中缀位置降为 `match(a, b)` 内建调用（`:682-693`）；实测 `3 match 3` → `true`。
+**`in`** 是比较级运算符（`:668`）。**`match`** 在中缀位置降为 `match(a, b)` 内建调用（`:682-693`）；实测 `3 match 3` → `true`。**中缀 `match` 自 v0.7 起已弃用，解析时向 stderr 打印警告，v0.8 删除；新代码请写 `match(a, b)`。`case` 分支的 `match "regex":` 保持原样。**
 
 **`and` / `or` 的求值结果**（2026-10-03 定案，见 `docs/AUDIT.md` §1.0）：一律产出**布尔**，并且**短路**。`1 and 5` → `true`（**不是** `5`），`0 or 7` → `true`（**不是** `7`）。这与 Python/JS 的「返回决定结果的那个操作数」不同，是本仓的**有意选择**；选它的原因是另外两个后端（AOT、wasm）本来就给布尔，而「解释器给操作数」是三者中唯一的少数派。`not` 的优先级见上表（10 级），实测 `not 0` → `true`。
 
@@ -371,7 +371,7 @@ case [try] subject { ... }
 
 分支体可以是 `{ }` 或单个语句，以 `:` 引导（`:1109`）。证据：`vtest/case_collection_patterns_v04.im`、`vtest/case_structural_v04.im`、`vtest/case_nested_patterns_v04.im`、`vtest/case_try_v04.im`。
 
-**⚠ `match` 是上下文敏感关键字**（`src/parser/ast.h` 的 `no_infix_match`）：在 `case` 分支体里 `match` 是**分支关键字**，不是中缀运算符（`src/parser/parser.c:669` 的 `!p->no_infix_match && …`）。同一个词在两处含义不同。见 §7.2。
+**⚠ `match` 是上下文敏感关键字**（`src/parser/parser.h` 的 `no_infix_match`）：在 `case` 分支体里 `match` 是**分支关键字**，不是中缀运算符（`src/parser/parser.c:669` 的 `!p->no_infix_match && …`）。同一个词在两处含义不同。中缀 `match` 自 v0.7 起弃用并打印警告，v0.8 删除；`case` 分支的 `match "regex":` 与内建 `match(a, b)` 保留。见 §7.2。
 
 ### 4.5 并发
 
@@ -866,7 +866,7 @@ n1=type_mismatch n2=type_mismatch n3=type_mismatch n4=0
 
 #### M9. `match` 上下文敏感
 
-见 §4.4。`no_infix_match` 让 `match` 在 `case` 分支体里是分支关键字、在别处是中缀运算符。
+见 §4.4。`no_infix_match` 让 `match` 在 `case` 分支体里是分支关键字、在别处是中缀运算符。中缀 `match` 自 v0.7 起弃用（解析时向 stderr 打印警告），v0.8 删除；请改用内建 `match(a, b)`，`case` 分支的 `match "regex":` 不受影响。
 
 #### M10. 后缀 `if`/`unless` 的行敏感规则
 

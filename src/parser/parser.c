@@ -743,6 +743,9 @@ static Expr *parse_comparison(Parser *p) {
             continue;
         }
         if (op.type == TOK_MATCH) {
+            if (!g_err_json)
+                fprintf(stderr, "warning: line %d: infix 'match' is deprecated (removed in v0.8); use match(a, b)\n",
+                        op.span.line);
             /* a match b -> match(a, b) builtin call */
             Expr *call = calloc(1, sizeof(Expr));
             call->type = EXPR_CALL;

@@ -211,6 +211,39 @@ def main():
                 return 1
             print("fixture_parse: arrow cast rejected (%s): %s" % (name, found))
 
+    # C4 deprecated infix `match`: it still evaluates, but must print a
+    # stderr warning; the builtin call and `case ... match` forms stay quiet.
+    with tempfile.TemporaryDirectory(prefix="inimerse-infix-match-") as tmp:
+        warn = ("warning: line 1: infix 'match' is deprecated "
+                "(removed in v0.8); use match(a, b)")
+        for name, src, want_out, want_err in (
+            ("infix.im", "say 3 match 3\n", "true\n", warn),
+            ("call.im", 'say match("hello", "ell")\n', "true\n", ""),
+            ("case.im", 'x = "hello"\ncase x {\n  match "ell": say "yes"\n}\n',
+             "yes\n", ""),
+        ):
+            path = Path(tmp) / name
+            path.write_text(src, encoding="utf-8")
+            proc = subprocess.run(
+                [str(engine), "--no-mods", str(path)],
+                cwd=str(ROOT),
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+                timeout=TIMEOUT,
+            )
+            err_ok = want_err in proc.stderr if want_err else proc.stderr.strip() == ""
+            if proc.returncode != 0 or proc.stdout != want_out or not err_ok:
+                print("fixture_parse: C4 %s: rc=%d stdout=%r stderr=%r "
+                      "(want stdout=%r, stderr contains=%r)"
+                      % (name, proc.returncode, proc.stdout, proc.stderr,
+                         want_out, want_err))
+                return 1
+            if want_err:
+                print("fixture_parse: infix match still works with deprecation "
+                      "warning: %s" % want_err)
+
     print("fixture_parse tests: ok")
     return 0
 

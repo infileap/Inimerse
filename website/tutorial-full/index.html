@@ -673,12 +673,12 @@ say shr(8, 2)</code></pre></div>
 <tr><td>11</td><td>调用、索引、成员、<code>?.</code>、<code>?</code>、集合区间</td><td>后缀</td></tr>
 <tr><td>12</td><td>基本量</td><td>——</td></tr>
 </tbody></table></div>
-<p>逻辑运算恒产布尔且短路：<code>say 1 and 5</code> 输出 <code>true</code>，<code>say 0 or 7</code> 输出 <code>true</code>；不要把它当 Python 的“返回操作数”。比较可以链式：<code>1 &lt; 2 &lt; 3</code> 为 <code>true</code>；单独的中缀 <code>match</code> 会归约到内建 <code>match(a, b)</code>：</p>
+<p>逻辑运算恒产布尔且短路：<code>say 1 and 5</code> 输出 <code>true</code>，<code>say 0 or 7</code> 输出 <code>true</code>；不要把它当 Python 的“返回操作数”。比较可以链式：<code>1 &lt; 2 &lt; 3</code> 为 <code>true</code>；中缀 <code>match</code> 自 v0.7 起已弃用并会打印警告，v0.8 将删除，请直接使用内建 <code>match(a, b)</code>：</p>
 <div class="code" data-lang="Inimerse"><pre><code>say 1 and 5
 say 0 or 7
 say not 0
 say 1 &lt; 2 &lt; 3
-say 3 match 3</code></pre></div>
+say match(3, 3)</code></pre></div>
 <div class="code output" data-lang="输出"><pre><code>true
 true
 true
@@ -1340,18 +1340,18 @@ class C : A {}</code></pre></div>
 
 <section class="sec" id="s5-1">
 <h3>5.1 表达式总览与链式比较</h3>
-<p>表达式可以由字面量、名字、后缀（调用/索引/成员）、前缀一元、中缀二元、lambda 与集合区间组成。比较可链式，<code>in</code> 用于成员/集合，<code>match</code> 作为中缀会调用内建 <code>match(a, b)</code>：</p>
+<p>表达式可以由字面量、名字、后缀（调用/索引/成员）、前缀一元、中缀二元、lambda 与集合区间组成。比较可链式，<code>in</code> 用于成员/集合；中缀 <code>match</code> 自 v0.7 起已弃用并会打印警告，v0.8 将删除，请直接使用内建 <code>match(a, b)</code>：</p>
 <div class="code" data-lang="Inimerse"><pre><code>say 1 &lt; 2 &lt; 3
 say 3 &gt; 2 &gt; 1
 say 2 in [1, 2, 3]
 say 3 in [1, 2, 3]
-say "ell" match "hello"</code></pre></div>
+say match("ell", "hello")</code></pre></div>
 <div class="code output" data-lang="输出"><pre><code>true
 true
 true
 false
 false</code></pre></div>
-<p>中缀 <code>a match b</code> 等价于 <code>match(a, b)</code>：第一个参数是待匹配的字符串，第二个是正则模式。所以 <code>"hello" match "ell"</code> 为 <code>true</code>，而 <code>"ell" match "hello"</code> 为 <code>false</code>；函数调用形式 <code>match("hello", "ell")</code> 同样为 <code>true</code>。作为语句的表达式若没有被使用会被丢弃，不报错（见 §2.8）。</p>
+<p>内建 <code>match(a, b)</code> 的第一个参数是待匹配的字符串，第二个是正则模式。所以 <code>match("hello", "ell")</code> 为 <code>true</code>，而 <code>match("ell", "hello")</code> 为 <code>false</code>。中缀 <code>a match b</code> 虽仍等价于 <code>match(a, b)</code>，但自 v0.7 起弃用、会打印警告，并将在 v0.8 删除；新代码请用函数调用形式。作为语句的表达式若没有被使用会被丢弃，不报错（见 §2.8）。</p>
 </section>
 
 <section class="sec" id="s5-2">
