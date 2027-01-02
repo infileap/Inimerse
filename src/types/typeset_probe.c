@@ -182,6 +182,58 @@ int main(void) {
         bad.capabilities = IM_META_CAP_BIT_OPS;
         assert(im_metaformat_validate(&bad, err, sizeof(err)) == IM_META_OK);
 
+        /* Unbounded named integer domains are encoded as intervals with an
+           INT64_MIN/INT64_MAX sentinel; none of them may certify a fixed-width
+           field, even a 64-bit one. */
+        ImTypeSet *n_like = im_typeset_int_interval(0, INT64_MAX, true, true);
+        ImTypeSet *z_like = im_typeset_int_interval(INT64_MIN, INT64_MAX, true, true);
+        ImTypeSet *zp_like = im_typeset_int_interval(1, INT64_MAX, true, true);
+        ImTypeSet *zm_like = im_typeset_int_interval(INT64_MIN, -1, true, true);
+        ImMetaField unbounded_n[] = {
+            {.name = "n", .bit_offset = 0, .bit_width = 64,
+             .is_signed = false, .domain = n_like},
+        };
+        bad = ok;
+        bad.total_bits = 64;
+        bad.fields = unbounded_n;
+        bad.field_count = 1;
+        assert(im_metaformat_validate(&bad, err, sizeof(err)) == IM_META_ERR_DOMAIN_WIDTH);
+        for (int case_no = 0; case_no < 4; case_no++) {
+            ImTypeSet *domain = case_no == 0 ? z_like :
+                                case_no == 1 ? n_like :
+                                case_no == 2 ? zp_like : zm_like;
+            ImMetaField f = {.name = "x", .bit_offset = 0, .bit_width = 64,
+                             .is_signed = (case_no == 0 || case_no == 3),
+                             .domain = domain};
+            bad = ok;
+            bad.total_bits = 64;
+            bad.fields = &f;
+            bad.field_count = 1;
+            assert(im_metaformat_validate(&bad, err, sizeof(err)) == IM_META_ERR_DOMAIN_WIDTH);
+        }
+
+        /* A field that asks for bit operations while its domain is not an
+           integer/bit-sized domain is refused by the capability check, and the
+           same field without that capability falls to the domain-kind check. */
+        ImTypeValue float_value = {.kind = IM_TYPE_FLOAT, .real = 1.5};
+        ImTypeSet *float_domain = im_typeset_enum(IM_TYPE_FLOAT, &float_value, 1);
+        ImMetaField float_field = {.name = "f", .bit_offset = 0,
+                                    .bit_width = 1, .domain = float_domain};
+        bad = ok;
+        bad.total_bits = 1;
+        bad.fields = &float_field;
+        bad.field_count = 1;
+        bad.capabilities = IM_META_CAP_BIT_OPS;
+        assert(im_metaformat_validate(&bad, err, sizeof(err)) == IM_META_ERR_BIT_CAPABILITY);
+        bad.capabilities = IM_META_CAP_NONE;
+        assert(im_metaformat_validate(&bad, err, sizeof(err)) == IM_META_ERR_DOMAIN_KIND);
+
+        im_typeset_free(n_like);
+        im_typeset_free(z_like);
+        im_typeset_free(zp_like);
+        im_typeset_free(zm_like);
+        im_typeset_free(float_domain);
+
         im_typeset_free(u4);
         im_typeset_free(s4);
         im_typeset_free(too_wide);

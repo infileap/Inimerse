@@ -49,8 +49,10 @@ static void set_bit(unsigned char *bits, unsigned bit) {
 
 /* Check every member of an integer field's set against the representable range
    of its bit pattern.  Intervals are checked by their endpoints; a finite
-   compound set is materialized, and an unbounded set whose endpoints fit a
-   64-bit field is accepted.  An unprovable domain is refused, never guessed. */
+   compound set is materialized.  An unbounded integer domain is refused even
+   when its int64 sentinel endpoints would fit a 64-bit field: a sentinel is a
+   statement about the runtime, not a proof that every member fits this layout.
+   An unprovable domain is refused, never guessed. */
 static ImMetaError check_int_domain(const ImMetaField *field,
                                     char *errbuf, size_t errcap) {
     unsigned width = field->bit_width;
@@ -67,9 +69,22 @@ static ImMetaError check_int_domain(const ImMetaField *field,
         max_value = ((__int128)1 << width) - 1;
     }
 
+    size_t count = im_typeset_cardinality(field->domain);
+    if (count == SIZE_MAX)
+        return fail(IM_META_ERR_DOMAIN_WIDTH, errbuf, errcap,
+                    "domain is not provably finite");
+
     int64_t lo = 0, hi = 0;
     bool lo_inc = false, hi_inc = false;
     if (im_typeset_interval_bounds(field->domain, &lo, &hi, &lo_inc, &hi_inc)) {
+        /* `Z`, `N`, `Z+` and `Z-` are represented in the runtime as intervals
+           touching INT64_MIN or INT64_MAX.  Those endpoints are sentinels for
+           an unbounded integer domain, not a promise that every runtime value
+           fits a 64-bit field; refuse them instead of guessing from the
+           sentinel's numeric value. */
+        if (lo == INT64_MIN || hi == INT64_MAX)
+            return fail(IM_META_ERR_DOMAIN_WIDTH, errbuf, errcap,
+                        "unbounded integer domain has no fixed width");
         __int128 first = (__int128)lo + (lo_inc ? 0 : 1);
         __int128 last = (__int128)hi - (hi_inc ? 0 : 1);
         if (first > last) return IM_META_OK; /* empty interval */
@@ -79,10 +94,6 @@ static ImMetaError check_int_domain(const ImMetaField *field,
         return IM_META_OK;
     }
 
-    size_t count = im_typeset_cardinality(field->domain);
-    if (count == SIZE_MAX)
-        return fail(IM_META_ERR_DOMAIN_WIDTH, errbuf, errcap,
-                    "domain is not provably finite");
     ImTypeSet *mat = im_typeset_materialize_enum(field->domain);
     if (!mat) return fail(IM_META_ERR_DOMAIN_WIDTH, errbuf, errcap, NULL);
     ImMetaError result = IM_META_OK;
