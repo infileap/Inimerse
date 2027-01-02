@@ -30,7 +30,7 @@ WHAT IT CHECKS
       * the compile-time cardinality must match the count the case declares.
 
     The pair is what makes it evidence: a compiler that answered 255 or 257 for
-    `[0~255]` would still run, and only the boundary probes separate them.
+    `Z * [0~255]` would still run, and only the boundary probes separate them.
 
 WHAT IT DOES NOT CHECK
 
@@ -65,7 +65,7 @@ PREFIXES = ("[infiverse mod]", "[verse_dist mod]", "[mod]", "[TBP]")
 
 # (label, the `type` line, expected compile-time cardinality, inside, outside)
 CASES = [
-    ("interval-0-255", "type T = [0~255]", 256,
+    ("interval-0-255", "type T = Z * [0~255]", 256,
      [0, 1, 128, 255], [-1, 256, 1000]),
     ("enum-3", "type T = 1, 2, 3", 3,
      [1, 2, 3], [0, 4, -1]),
@@ -75,6 +75,11 @@ CASES = [
     # membership case here was this tool's first bug, and the disagreement it
     # reported was the tool's, not the engine's.
     ("scalar-is-not-a-set", "type T = 7", None,
+     [], []),
+    # A bare interval is R-based (`R implied` in the parser): it contains real
+    # numbers and has no finite integer cardinality.  The compile-time side must
+    # say unknown here rather than count it as an int interval.
+    ("real-interval-unknown", "type T = [0~255]", None,
      [], []),
 ]
 
@@ -176,7 +181,7 @@ def self_test():
     global CASES
     saved = CASES
     try:
-        CASES = [("narrowed-cardinality", "type T = [0~255]", 255,
+        CASES = [("narrowed-cardinality", "type T = Z * [0~255]", 255,
                   [0, 255], [-1, 256])]
         wrong_results = measure()
     finally:
@@ -187,7 +192,7 @@ def self_test():
     # (b) the set narrowed to [0~254]: 255 is now OUTSIDE, so a case that
     # declares 255 to be inside must be reported.  This is 6's own wording.
     try:
-        CASES = [("narrowed-set", "type T = [0~254]", 255,
+        CASES = [("narrowed-set", "type T = Z * [0~254]", 255,
                   [0, 255], [-1, 256])]
         narrow_results = measure()
     finally:

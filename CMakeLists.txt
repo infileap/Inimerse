@@ -2790,7 +2790,7 @@ set_tests_properties(mir_corpus_not_forked PROPERTIES WORKING_DIRECTORY ${CMAKE_
 # 10.360: the VM runs its own copy of "is this value in that set", so two
 # implementations existed and nothing compared them.  This asks both.
 add_test(NAME typeset_consumer_regression
-         COMMAND ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/gated_run.py --shape "TYPESET-CONSUMER\\|summary\\|cases=3\\|agree=3\\|disagree=0" --exit 0 -- ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/check_typeset_consumer.py)
+         COMMAND ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/gated_run.py --shape "TYPESET-CONSUMER\\|summary\\|cases=4\\|agree=4\\|disagree=0" --exit 0 -- ${INIMERSE_PYTHON} ${CMAKE_SOURCE_DIR}/tools/check_typeset_consumer.py)
 set_tests_properties(typeset_consumer_regression PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR} TIMEOUT 300 LABELS "docs;regression")
 
 # The fixture the consumer check runs, registered so that orphan-fixtures can

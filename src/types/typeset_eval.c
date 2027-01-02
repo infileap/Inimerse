@@ -145,6 +145,45 @@ static ImTypeSet *named_type_clone(const ImTypeSet *s) {
 
 static ImTypeSet *eval_set_expr(const Expr *e);
 
+static int sv_is(const StringView *sv, const char *lit) {
+    size_t n = strlen(lit);
+    return sv && sv->start && (size_t)sv->length == n &&
+           memcmp(sv->start, lit, n) == 0;
+}
+
+/* Bounds of a builtin integer base.  `Z`/`int` are the whole int64 domain the
+   runtime stores; `N`, `Z+` and `Z-` are its half-lines.  R (and every float
+   base) has no finite integer representation here, so NULL means unknown. */
+static int int_base_bounds(const StringView *base, int64_t *out_lo, int64_t *out_hi) {
+    if (sv_is(base, "Z")) {
+        *out_lo = INT64_MIN; *out_hi = INT64_MAX; return 1;
+    }
+    if (sv_is(base, "N")) { *out_lo = 0; *out_hi = INT64_MAX; return 1; }
+    if (sv_is(base, "Z+")) { *out_lo = 1; *out_hi = INT64_MAX; return 1; }
+    if (sv_is(base, "Z-")) { *out_lo = INT64_MIN; *out_hi = -1; return 1; }
+    return 0;
+}
+
+/* The runtime folds `Z * [0~255]` to an integer interval even though the bare
+   interval is R-based: intersecting with Z drops every non-integer.  The
+   type-layer algebra has no real interval kind, so an R interval alone stays
+   unknown; but a literal R interval with integer endpoints intersected with an
+   integer base is exactly that integer interval. */
+static ImTypeSet *filter_interval_with_base(const Expr *base_expr, const Expr *interval_expr) {
+    if (!base_expr || base_expr->type != EXPR_IDENT) return NULL;
+    if (!interval_expr || interval_expr->type != EXPR_SETINTERVAL) return NULL;
+    int64_t blo, bhi;
+    if (!int_base_bounds(&base_expr->identName, &blo, &bhi)) return NULL;
+    const Expr *lo = interval_expr->setinterval.lo, *hi = interval_expr->setinterval.hi;
+    if (!lo || !hi || lo->type != EXPR_NUMBER || hi->type != EXPR_NUMBER) return NULL;
+    int64_t l = (int64_t)lo->intVal, h = (int64_t)hi->intVal;
+    if (l < blo) l = blo;
+    if (h > bhi) h = bhi;
+    return im_typeset_int_interval(l, h,
+                                   interval_expr->setinterval.loInc ? true : false,
+                                   interval_expr->setinterval.hiInc ? true : false);
+}
+
 /* Is this comma-list item a SET rather than a scalar member?
  *
  * Both spellings reach EXPR_SETLIT: `1, 2, 3` lists scalars, while
@@ -248,20 +287,33 @@ static ImTypeSet *eval_set_expr(const Expr *e) {
     if (!e) return NULL;
 
     if (e->type == EXPR_IDENT) {
-        /* A bare name is a NAMED TYPE: `type Byte = [0~255]` then `x: Byte`.
-           The compiler installed Byte in the table before compiling the bind,
-           so the bind answers the cardinality its literal form would. */
+        /* A bare name can be a builtin integer base (`Z`, `N`, `Z+`, `Z-`) or
+           a NAMED TYPE declared earlier.  A real-typed name and every
+           undeclared/float name stay unknown. */
         const ImTypeSet *named = named_type_lookup(&e->identName);
-        return named ? named_type_clone(named) : NULL;
+        if (named) return named_type_clone(named);
+        int64_t blo, bhi;
+        if (int_base_bounds(&e->identName, &blo, &bhi))
+            return im_typeset_int_interval(blo, bhi, true, true);
+        return NULL;
     }
 
     if (e->type == EXPR_SETINTERVAL) {
         const Expr *lo = e->setinterval.lo, *hi = e->setinterval.hi;
-        /* An unbounded end is "the whole base set", which this evaluator does
-         * not model; answering `any` for it would claim knowledge it lacks. */
-        if (!lo || !hi) return NULL;
+        int64_t blo, bhi;
+        /* The base decides the domain.  A bare interval is R-based and real;
+           it has no integer cardinality, so it must stay unknown rather than
+           be counted as a finite integer set.  Only integer bases are modeled. */
+        if (!int_base_bounds(&e->setinterval.base, &blo, &bhi)) return NULL;
+        if (!lo || !hi) {
+            /* Unbounded ends are the whole half-line of this base. */
+            if (!lo && !hi) return im_typeset_int_interval(blo, bhi, true, true);
+            return NULL;
+        }
         if (lo->type != EXPR_NUMBER || hi->type != EXPR_NUMBER) return NULL;
         int64_t l = (int64_t)lo->intVal, h = (int64_t)hi->intVal;
+        if (l < blo) l = blo;
+        if (h > bhi) h = bhi;
         return im_typeset_int_interval(l, h,
                                        e->setinterval.loInc ? true : false,
                                        e->setinterval.hiInc ? true : false);
@@ -286,6 +338,15 @@ static ImTypeSet *eval_set_expr(const Expr *e) {
             case TOK_STAR:  want = IM_TYPESET_INTERSECTION; break;
             case TOK_MINUS: want = IM_TYPESET_DIFFERENCE; break;
             default: return NULL;
+        }
+        /* `Z * [0~255]` is the canonical integer set: the runtime folds the
+           real interval against Z.  The evaluator cannot represent an R
+           interval, so the filtered form is recognized before the generic
+           both-sides rules. */
+        if (want == IM_TYPESET_INTERSECTION) {
+            ImTypeSet *filtered = filter_interval_with_base(e->binary.left, e->binary.right);
+            if (!filtered) filtered = filter_interval_with_base(e->binary.right, e->binary.left);
+            if (filtered) return filtered;
         }
         /* Both sides must be statically known; a half-known compound would be a
            total answer built on a partial one. */

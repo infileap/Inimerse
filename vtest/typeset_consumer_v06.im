@@ -1,12 +1,12 @@
 # The set-type algebra (src/types/typeset.c) had zero consumers until now.
 # Two implementations of "is this value in that set" existed -- the algebra,
 # and the VM's vm_set_* -- and nothing compared them.  This fixture is the
-# comparison: the compile-time set says [0~255] holds 256 members, and the
+# comparison: the compile-time set says Z * [0~255] holds 256 members, and the
 # runtime membership test must agree on both sides of the boundary.
 #
 # A compiler that answered 255 or 257 would still print these lines; what
 # makes them evidence is the pair: 255 in, 256 out.
-type B = [0~255]
+type B = Z * [0~255]
 say "in0=" + str(0 in B)
 say "in255=" + str(255 in B)
 say "in256=" + str(256 in B)

@@ -11,7 +11,7 @@ WHY THIS EXISTS
 
     The VALUE that survives across instructions is (甲) the `globals[]` SLOT.  It
     is the only thing in the tree today that can survive a single instruction
-    boundary (§10.363 measured this), and `x: [0~255] = 42` -- a `STMT_BIND`
+    boundary (§10.363 measured this), and `x: Z * [0~255] = 42` -- a `STMT_BIND`
     declaration -- is the syntax that declares it.
 
     There are TWO implementations of "is this value in that set" in the tree:
@@ -37,7 +37,7 @@ WHAT IT CHECKS
 
     The two must agree on all three axes: the compile-time cardinality equals
     the declared one, an inside probe runs, an outside probe is refused.  A
-    compiler that answered 255 or 257 for `[0~255]` would still run; the
+    compiler that answered 255 or 257 for `Z * [0~255]` would still run; the
     boundary probes are what separate them.
 
 WHAT IT DOES NOT CHECK
@@ -94,7 +94,7 @@ PREFIXES = ("[infiverse mod]", "[verse_dist mod]", "[mod]", "[TBP]")
 # quotes, so the program reads `x = "a"` and not `x = a` (an undefined
 # identifier).  Getting this wrong was this tool's first bug.
 CASES = [
-    ("interval-0-255", "x: [0~255] = 42", 256,
+    ("interval-0-255", "x: Z * [0~255] = 42", 256,
      ["0", "1", "128", "255"], ["-1", "256", "1000"], True),
     ("enum-3", "x: 1, 2, 3 = 1", 3,
      ["1", "2", "3"], ["0", "4", "-1"], True),
@@ -106,7 +106,7 @@ CASES = [
     # the evaluator answered `unknown` for an EXPR_IDENT).  The prelude is the
     # declaration the bind needs; the criterion is the same three axes.
     ("named-interval", "x: Byte = 42", 256,
-     ["0", "1", "255"], ["-1", "256"], True, "type Byte = [0~255]\n"),
+     ["0", "1", "255"], ["-1", "256"], True, "type Byte = Z * [0~255]\n"),
     ("named-enum-string", 'x: Code = "a"', 2,
      ['"a"', '"b"'], ['"c"', '""'], True, 'type Code = "a","b"\n'),
     # A scalar is a VALUE binding, not a membership set: the evaluator answers
@@ -124,13 +124,13 @@ CASES = [
     # (`docs/TYPESET_V06.md` fixes `+` as union; the comma list is the spelling
     # `be` always had).  Both are cases so a fix that taught only one of them
     # would show up as a one-sided pass.
-    ("union-comma-intervals", "x: R[0~9], R[10~19] = 5", 20,
+    ("union-comma-intervals", "x: Z[0~9], Z[10~19] = 5", 20,
      ["0", "9", "10", "19"], ["-1", "20"], True),
-    ("union-operator-intervals", "x: (R[0~9] + R[10~19]) = 5", 20,
+    ("union-operator-intervals", "x: (Z[0~9] + Z[10~19]) = 5", 20,
      ["0", "9", "10", "19"], ["-1", "20"], True),
     # [0~99] * [10~89] is 10..89 -- eighty values, and the boundary probes are
     # what separate "eighty" from "the whole of [0~99]".
-    ("intersection-intervals", "x: (R[0~99] * R[10~89]) = 10", 80,
+    ("intersection-intervals", "x: (Z[0~99] * Z[10~89]) = 10", 80,
      ["10", "50", "89"], ["9", "90", "0", "99"], True),
     # DIFFERENCE, over enumerated members.  It is deliberately NOT the interval
     # form `(R[0~99] - R[10~89])`: the RUNTIME refuses that one and answers nil,
@@ -151,7 +151,7 @@ CASES = [
     # case goes red.
     ("named-compound-union", "x: C = 5", 20,
      ["0", "9", "10", "19"], ["-1", "20"], True,
-     "type A = [0~9]\ntype B = [10~19]\ntype C = A + B\n"),
+     "type A = Z[0~9]\ntype B = Z[10~19]\ntype C = A + B\n"),
 ]
 
 
@@ -272,7 +272,7 @@ def self_test():
     global CASES
     saved = CASES
     try:
-        CASES = [("narrowed-cardinality", "x: [0~255] = 42", 255,
+        CASES = [("narrowed-cardinality", "x: Z * [0~255] = 42", 255,
                   [0, 255], [-1, 256], True)]
         wrong_results = measure()
     finally:
@@ -283,7 +283,7 @@ def self_test():
     # (b) the set narrowed to [0~254]: 255 is now OUTSIDE, so a case that
     # declares 255 to be inside must be reported.  This is 6's own wording.
     try:
-        CASES = [("narrowed-set", "x: [0~254] = 42", 255,
+        CASES = [("narrowed-set", "x: Z * [0~254] = 42", 255,
                   [0, 255], [-1, 256], True)]
         narrow_results = measure()
     finally:
