@@ -1,4 +1,4 @@
-﻿#ifndef BYTECODE_H
+#ifndef BYTECODE_H
 #define BYTECODE_H
 
 #include "common.h"
@@ -60,8 +60,9 @@ typedef enum {
        both halves read as UNSIGNED 32-bit.  A separate opcode rather than a reuse of
        OP_LOADK_INT, whose r2 is a sign-extended int32 in every older stream — sharing
        one encoding would silently change what old bytecode means. */
-    OP_LOADK_I64
- } OpCode;
+    OP_LOADK_I64,
+    OP_FLOOR_DIV     /* floor division: r1 = floor(r2 / r3); // operator (appended at end) */
+} OpCode;
 
 /* ---------- versioning ---------- */
 /* .inim container: 8-byte header "INIMBC" + format version byte (bytecode.h

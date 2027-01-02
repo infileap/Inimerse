@@ -686,7 +686,7 @@ static Expr *parse_unary(Parser *p) {
 
 static Expr *parse_mul_div(Parser *p) {
     Expr *e = parse_unary(p);
-    while (peek(p).type == TOK_STAR || peek(p).type == TOK_SLASH || peek(p).type == TOK_PERCENT) {
+    while (peek(p).type == TOK_STAR || peek(p).type == TOK_SLASH || peek(p).type == TOK_FLOOR_DIV || peek(p).type == TOK_PERCENT) {
         Token op = peek(p); advance(p); Expr *right = parse_unary(p);
         Expr *bin = calloc(1, sizeof(Expr)); bin->type = EXPR_BINARY; bin->span = span_join(e->span, p->last); bin->binary.left = e; bin->binary.op = op.type; bin->binary.right = right; e = bin;
     }

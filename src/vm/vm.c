@@ -23,7 +23,7 @@
 static SetObj *vm_set_slot(VM *vm, int idx);
 int vm_set_new(VM *vm);
 static const char *builtin_set_name(int bi);
-static void value_assign(Value *dst, const Value *src); /* opcode census: the type is here so the hot path can see it, the table and the reading are at the end of this file; both stay on this line so no citation below them moves. */ static int g_op_hot, g_op_hot_asked; static unsigned long long g_op_hits[68], g_op_fetches; static void vm_op_hot_init(void); static void vm_reg_type_init(void); static void vm_reg_type_note(int reg, int type); static int g_reg_type_on; static void vm_ir_probe(unsigned op, unsigned body, void *self, int ip); void vm_ir_table_note_prog(const char *p); static int g_ir_same, g_ir_init_done, g_ir_dispatch_src;
+static void value_assign(Value *dst, const Value *src); /* opcode census: the type is here so the hot path can see it, the table and the reading are at the end of this file; both stay on this line so no citation below them moves. */ static int g_op_hot, g_op_hot_asked; static unsigned long long g_op_hits[69], g_op_fetches; static void vm_op_hot_init(void); static void vm_reg_type_init(void); static void vm_reg_type_note(int reg, int type); static int g_reg_type_on; static void vm_ir_probe(unsigned op, unsigned body, void *self, int ip); void vm_ir_table_note_prog(const char *p); static int g_ir_same, g_ir_init_done, g_ir_dispatch_src;
 
 #ifdef _WIN32
 #include <windows.h>
@@ -3152,16 +3152,17 @@ static void vm_execute_thread(VmThread *t) {
     
 
 
-        RegInstruction ins = t->code->code[t->ip++];  /* census, off unless INIMERSE_HOT_OPS asked */ if (g_op_hot) { unsigned _op = (unsigned)ins.op; g_op_fetches++; if (_op < 68) g_op_hits[_op]++; } if (g_ir_same || !g_ir_init_done) g_ir_dispatch_src = 1; /* ir-table: the address the probe will compare against is the one the dispatcher took; consumed once below */ if (g_reg_type_on) { if (ins.op == OP_LOADK_INT || ins.op == OP_LOADK_I64) vm_reg_type_note(ins.r1, VAL_INT); else if (ins.op == OP_LOADK_FLOAT) vm_reg_type_note(ins.r1, VAL_FLOAT); else if (ins.op == OP_LOADK_STRING) vm_reg_type_note(ins.r1, VAL_STRING); else if (ins.op == OP_LOADK_BOOL) vm_reg_type_note(ins.r1, VAL_BOOL); }
+        RegInstruction ins = t->code->code[t->ip++];  /* census, off unless INIMERSE_HOT_OPS asked */ if (g_op_hot) { unsigned _op = (unsigned)ins.op; g_op_fetches++; if (_op < 69) g_op_hits[_op]++; } if (g_ir_same || !g_ir_init_done) g_ir_dispatch_src = 1; /* ir-table: the address the probe will compare against is the one the dispatcher took; consumed once below */ if (g_reg_type_on) { if (ins.op == OP_LOADK_INT || ins.op == OP_LOADK_I64) vm_reg_type_note(ins.r1, VAL_INT); else if (ins.op == OP_LOADK_FLOAT) vm_reg_type_note(ins.r1, VAL_FLOAT); else if (ins.op == OP_LOADK_STRING) vm_reg_type_note(ins.r1, VAL_STRING); else if (ins.op == OP_LOADK_BOOL) vm_reg_type_note(ins.r1, VAL_BOOL); }
         if (t->is_task && t->budget > 0 && --t->budget == 0) {
             t->budget = VM_TASK_BUDGET;
             SwitchToFiber(t->fiber_sched);
         }
         /* The table is the dispatcher: one row per opcode, each the address of the body that serves it. */
-        static void *g_ir_body[68] = {
+        static void *g_ir_body[69] = {
         [OP_MOV] = &&L_MOV,
         [OP_LOADK_INT] = &&L_LOADK_INT,
         [OP_LOADK_I64] = &&L_LOADK_I64,
+        [OP_FLOOR_DIV] = &&L_FLOOR_DIV,
         [OP_LOADK_FLOAT] = &&L_LOADK_FLOAT,
         [OP_LOADK_STRING] = &&L_LOADK_STRING,
         [OP_LOADK_BOOL] = &&L_LOADK_BOOL,
@@ -3227,7 +3228,7 @@ static void vm_execute_thread(VmThread *t) {
         [OP_SET_ADD] = &&L_SET_ADD,
         [OP_THREAD_GOTO] = &&L_THREAD_GOTO,
         };
-        typedef char g_ir_body_has_a_slot_per_op[(sizeof g_ir_body / sizeof g_ir_body[0]) == 68 ? 1 : -1];
+        typedef char g_ir_body_has_a_slot_per_op[(sizeof g_ir_body / sizeof g_ir_body[0]) == 69 ? 1 : -1];
             void *ir_body_next = g_ir_body[(unsigned)ins.op];
             if (!ir_body_next) { fprintf(stderr, "[vm] bad opcode %d at ip %d\n", ins.op, t->ip - 1); t->running = false; continue; }
             g_ir_dispatch_src = 1; goto *ir_body_next;
@@ -3515,6 +3516,35 @@ static void vm_execute_thread(VmThread *t) {
                 }
             }
             double res = val_as_double(vm, a) / val_as_double(vm, b);
+            value_set(&R[ins.r1], VAL_FLOAT, 0, res, NULL, NULL);
+            continue;
+        }
+        L_FLOOR_DIV: { vm_ir_probe((unsigned)ins.op, OP_FLOOR_DIV, &&L_FLOOR_DIV, t->ip - 1);
+            Value *a = &R[ins.r2], *b = &R[ins.r3];
+            if (val_is_intlike(a) && val_is_intlike(b)) {
+                long long ia = val_i64(a), ib = val_i64(b);
+                if (ib == 0) {
+                    vm_throw_kind(vm, "division_by_zero");
+                    R = t->reg + t->base;
+                    continue;
+                }
+                if (ia == LLONG_MIN && ib == -1) {
+                    value_set(&R[ins.r1], VAL_FLOAT, 0, (double)ia / (double)ib, NULL, NULL);
+                    continue;
+                }
+                long long q = ia / ib;
+                long long r = ia % ib;
+                if (r != 0 && ((r < 0) != (ib < 0))) q--;
+                value_set(&R[ins.r1], VAL_INT, q, 0, NULL, NULL);
+                continue;
+            }
+            double db = val_as_double(vm, b);
+            if (db == 0.0) {
+                vm_throw_kind(vm, "division_by_zero");
+                R = t->reg + t->base;
+                continue;
+            }
+            double res = floor(val_as_double(vm, a) / db);
             value_set(&R[ins.r1], VAL_FLOAT, 0, res, NULL, NULL);
             continue;
         }
@@ -5364,6 +5394,7 @@ static void vm_disasm_ins(Bytecode *code, int ip, char *out, size_t outsz) {
     case OP_SUB:            snprintf(out, outsz, "SUB r%d, r%d, r%d", ins->r1, ins->r2, ins->r3); return;
     case OP_MUL:            snprintf(out, outsz, "MUL r%d, r%d, r%d", ins->r1, ins->r2, ins->r3); return;
     case OP_DIV:            snprintf(out, outsz, "DIV r%d, r%d, r%d", ins->r1, ins->r2, ins->r3); return;
+    case OP_FLOOR_DIV:      snprintf(out, outsz, "FLOOR_DIV r%d, r%d, r%d", ins->r1, ins->r2, ins->r3); return;
     case OP_NEG:            snprintf(out, outsz, "NEG r%d, r%d", ins->r1, ins->r2); return;
     case OP_MOD:            snprintf(out, outsz, "MOD r%d, r%d, r%d", ins->r1, ins->r2, ins->r3); return;
     case OP_EQ:             snprintf(out, outsz, "EQ r%d, r%d, r%d", ins->r1, ins->r2, ins->r3); return;
@@ -5706,17 +5737,18 @@ static const char *const g_op_names[] = {
     "OP_CALL_VALUE",
     "OP_LOAD_CAPTURE",
     "OP_LOADK_I64",
+    "OP_FLOOR_DIV",
 };
 typedef char vm_op_hot_table_covers_the_enum[
-    (OP_LOADK_I64 + 1 == 68) ? 1 : -1];
+    (OP_FLOOR_DIV + 1 == 69) ? 1 : -1];
 typedef char vm_op_hot_table_has_a_name_per_slot[
-    (sizeof(g_op_names) / sizeof(g_op_names[0]) == 68) ? 1 : -1];
+    (sizeof(g_op_names) / sizeof(g_op_names[0]) == 69) ? 1 : -1];
 
 static void vm_op_hot_dump(void) {
     unsigned long long total = 0;
     int seen = 0;
     int i;
-    for (i = 0; i < 68; i++) {
+    for (i = 0; i < 69; i++) {
         if (!g_op_hits[i]) continue;
         total += g_op_hits[i];
         seen++;
@@ -5737,17 +5769,17 @@ static void vm_op_hot_init(void) {
 }
 
 /* ---------- IR-TABLE (P2): the table is the dispatcher, and the gauge reads what ran ---------- */
-static unsigned long long g_ir_sw[68];
-static unsigned long long g_ir_goto[68];
-static unsigned long long g_ir_bodies[68][2];
-static unsigned char g_ir_disp_body[68], g_ir_goto_body[68];
+static unsigned long long g_ir_sw[69];
+static unsigned long long g_ir_goto[69];
+static unsigned long long g_ir_bodies[69][2];
+static unsigned char g_ir_disp_body[69], g_ir_goto_body[69];
 static char g_ir_prog[1024];
 static int g_ir_threads;
 
 /* The table's addresses are label addresses that only exist inside the function,
    and its size is a fact about the enum; a table that stops covering the enum
    would dispatch a hole, so the build fails instead of the program. */
-typedef char g_ir_body_covers_the_enum[(OP_LOADK_I64 + 1 == 68) ? 1 : -1];
+typedef char g_ir_body_covers_the_enum[(OP_FLOOR_DIV + 1 == 69) ? 1 : -1];
 
 /* The last tree that still had a switch.  A readout that stops answering a
    question has to name the tree where the question could still be asked, or a

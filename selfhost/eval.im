@@ -158,6 +158,7 @@ func binop(op, l, r) {
     if op == ">" { return l > r }
     if op == "!=" { return !(l == r) }
     if op == "/" { return l / r }
+    if op == "//" { return l // r }
     if op == "%" { return l % r }
     if op == "<=" { return l <= r }
     if op == ">=" { return l >= r }

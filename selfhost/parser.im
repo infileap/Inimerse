@@ -129,7 +129,7 @@ func parse_add(p) {
 func parse_mul(p) {
     e = parse_unary(p)
     t = pk(p)
-    while t["k"] == "op" and (t["v"] == "*" or t["v"] == "/" or t["v"] == "%") {
+    while t["k"] == "op" and (t["v"] == "*" or t["v"] == "/" or t["v"] == "//" or t["v"] == "%") {
         op = t["v"]
         adv(p)
         r = parse_unary(p)

@@ -1087,6 +1087,20 @@ static const char *const kMirValBlock =
 "    if (!mv_numeric(a) || !mv_numeric(b)) { mv_throw(mv_str(\"type_mismatch\")); return mv_boo(0); }\n"
 "    return mv_from_nv(nv_div(mv_as_nv(a), mv_as_nv(b)));\n"
 "}\n"
+"static inline MirVal mv_floor_div(MirVal a, MirVal b) {\n"
+"    if (!mv_numeric(a) || !mv_numeric(b)) { mv_throw(mv_str(\"type_mismatch\")); return mv_boo(0); }\n"
+"    if (a.type == MV_FLT || b.type == MV_FLT) {\n"
+"        double x = (a.type == MV_FLT) ? a.fval : (double)a.ival;\n"
+"        double y = (b.type == MV_FLT) ? b.fval : (double)b.ival;\n"
+"        if (y == 0.0) { mv_throw(mv_str(\"division_by_zero\")); return mv_boo(0); }\n"
+"        return mv_flt(floor(x / y));\n"
+"    }\n"
+"    if (b.ival == 0) { mv_throw(mv_str(\"division_by_zero\")); return mv_boo(0); }\n"
+"    if (a.ival == (-9223372036854775807LL - 1) && b.ival == -1) return mv_flt((double)a.ival / (double)b.ival);\n"
+"    { long long q = a.ival / b.ival, r = a.ival % b.ival;\n"
+"      if (r != 0 && ((r < 0) != (b.ival < 0))) q--;\n"
+"      return mv_int(q); }\n"
+"}\n"
 "static inline MirVal mv_mod(MirVal a, MirVal b) {\n"
 "    if (!mv_numeric(a) || !mv_numeric(b)) { mv_throw(mv_str(\"type_mismatch\")); return mv_boo(0); }\n"
 "    return mv_from_nv(nv_mod(mv_as_nv(a), mv_as_nv(b)));\n"
@@ -5130,7 +5144,7 @@ static int op_regs(int op) {
        the container, the subscript and the value, and the generic bound loop
        below is the only thing that does. */
     case OP_INDEX_SET: return R1 | R2 | R3;
-    case OP_ADD: case OP_SUB: case OP_MUL: case OP_DIV: case OP_MOD:
+    case OP_ADD: case OP_SUB: case OP_MUL: case OP_DIV: case OP_FLOOR_DIV: case OP_MOD:
     case OP_EQ: case OP_NEQ: case OP_LT: case OP_GT: case OP_LE: case OP_GE:
     case OP_AND: case OP_OR: return R1 | R2 | R3;
     case OP_CONCAT: return R1 | R2;   /* r3 is an OPERAND COUNT, not a register:
@@ -6592,6 +6606,13 @@ static int emit_one(Ctx *c, Buf *b, int i) {
             return 0;
         }
         buf_fmt(b, "    v[%d] = mv_div(v[%d], v[%d]);", r1, r2, r3); return 0;
+    case OP_FLOOR_DIV:
+        if (g_try_used) {
+            buf_fmt(b, "    v[%d] = mv_try_floor_div(v[%d], v[%d]);", r1, r2, r3);
+            emit_try_check(b, c, i);
+            return 0;
+        }
+        buf_fmt(b, "    v[%d] = mv_floor_div(v[%d], v[%d]);", r1, r2, r3); return 0;
     case OP_MOD:
         if (g_try_used) {
             buf_fmt(b, "    v[%d] = mv_try_mod(v[%d], v[%d]);", r1, r2, r3);
@@ -8016,6 +8037,16 @@ int aot_mir_translate(const IrModule *m, const char *out_path) {
             "    x = mv_as_nv(a); y = mv_as_nv(b);\n"
             "    if (x.t != NV_FLT && y.t != NV_FLT && y.i == 0) { mv_throw(mv_str(\"division_by_zero\")); return mv_nil(); }\n"
             "    return mv_div(a, b);\n"
+            "}\n"
+            "static inline MirVal mv_try_floor_div(MirVal a, MirVal b) {\n"
+            "    NV x, y;\n"
+            "    if (!mv_numeric(a) || !mv_numeric(b)) return mv_floor_div(a, b);   /* see mv_try_sub */\n"
+            "    x = mv_as_nv(a); y = mv_as_nv(b);\n"
+            "    if ((x.t != NV_FLT && y.t != NV_FLT && y.i == 0) ||\n"
+            "        ((x.t == NV_FLT || y.t == NV_FLT) && (y.t == NV_FLT ? y.f : (double)y.i) == 0.0)) {\n"
+            "        mv_throw(mv_str(\"division_by_zero\")); return mv_nil();\n"
+            "    }\n"
+            "    return mv_floor_div(a, b);\n"
             "}\n"
             "static inline MirVal mv_try_mod(MirVal a, MirVal b) {\n"
             "    if (!mv_numeric(a) || !mv_numeric(b)) return mv_mod(a, b);   /* see mv_try_sub */\n"

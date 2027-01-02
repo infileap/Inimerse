@@ -295,6 +295,13 @@ if env("INIMERSE_OS_P1_SELFTEST") != "" {
             st_found = 1
         }
     }
+    st_floor_n = len(st_files) + 7 - (len(st_files) % 2)
+    st_floor_neg = -st_floor_n
+    if (st_floor_n // 2) * 2 == st_floor_n - 1 and (st_floor_neg // 2) * 2 == st_floor_neg - 1 and (st_floor_n * 1.0 // 2) * 2.0 == st_floor_n * 1.0 - 1.0 and (st_floor_neg * 1.0 // 2) * 2.0 == st_floor_neg * 1.0 - 1.0 {
+        say "INIM_OS_P1_SELFTEST_FLOOR: ok"
+    } else {
+        say "INIM_OS_P1_SELFTEST_FLOOR: bad"
+    }
     say "INIM_OS_P1_SELFTEST_VFS: entries=" + str(len(st_files)) + " desktop=" + str(st_found)
     st_w = write_file(notes_path, "persist-aB")
     st_read = read_file(notes_path)

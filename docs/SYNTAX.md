@@ -36,15 +36,15 @@
 
 ### 1.2 注释
 
-两种行注释，**加一种嵌套块注释**（`src/lexer/lexer.c:89-115` 的 `skip_comment`、`:119-122` 的跳过循环）：
+行注释只有 `#`（另一种是**嵌套块注释**；`src/lexer/lexer.c:89-115` 的 `skip_comment`、`:119-122` 的跳过循环）。`//` 是向下取整除法，不是注释：
 
 ```im
-// C/JS 风格行注释
 # 井号行注释
 #[ 块注释：可嵌套，#[ 与 ] 配对计数，配平即止 ]
+say 7 // 2
 ```
 
-三者可连续使用，且与空白一起在 `lexer_next` 之前被跳过。自举词法器同样支持块注释（`selfhost/lexer.im:6`）。
+注释与空白一起在 `lexer_next` 之前被跳过。自举词法器同样支持块注释（`selfhost/lexer.im:6`）。
 
 **块注释的两条实测性质**（本机，`build/inimerse` 实测）：
 
@@ -121,7 +121,8 @@ $"hello {name}"
 | `.` `,` `:` `;` `(` `)` `[` `]` `{` `}` | | 分隔符 |
 | `$`（单独） | `TOK_UNKNOWN` | 非法 |
 | `&`（单独） | `TOK_UNKNOWN` | 非法 |
-| `<<` `>>=` `**` `//` `&=` `\|=` `^` | | **不存在** |
+| `//` | `TOK_FLOOR_DIV` | 向下取整除法（Python 语义：`7 // 2`=3，`-7 // 2`=-4） |
+| `<<` `>>=` `**` `&=` `\|=` `^` | | **不存在** |
 
 **⚠ 无按位运算符**：`&` 单独是 `TOK_UNKNOWN`，`|` 是管道 token，`>>` 被函数组合占用，`<<` 与 `^` 完全没有词法规则。要做位运算只能走内建函数。见 §7.3。★ **这句今天是真的，曾经不是**：六个内建 `bit_and`/`bit_or`/`bit_xor`/`bit_not`/`shl`/`shr` 已在 `995436ab`（2026-10-08）注册到两条路径（`src/runtime/runtime.c`、`runtime_posix.c`）。★ **但它们仍有界**：`shl(1,62)`=`4611686018427387904`、`shl(1,63)` 起 `numeric_overflow`；任意精度是 `docs/PLAN_V07.md` §1.5 的 `V2`/A3，**未落地**。调用必须带括号，见 §1.8。
 
@@ -258,11 +259,11 @@ f = x -> str(x) ; say f(5)     → 5      （这是 lambda，不是「转成 str
 ### 4.1 赋值
 
 ```im
-x = 1                 // 简单赋值
+x = 1                 # 简单赋值
 x += 1  x -= 1  x *= 2  x /= 2
-x++     x--           // 仅简单变量
-x = 1 (scope: "a")    // 赋值后接记录标签（src/parser/parser.c:1712-1714）
-int x = 1             // 带类型标注
+x++     x--           # 仅简单变量
+x = 1 (scope: "a")    # 赋值后接记录标签（src/parser/parser.c:1712-1714）
+int x = 1             # 带类型标注
 array xs = [1, 2]
 ```
 
@@ -283,23 +284,23 @@ bool y = [1, 2]   → say str(y) 输出 [1, 2]
 
 ```im
 if cond { } [elif cond { }] [else { }]
-unless cond { } [else { }]          // = if not cond
+unless cond { } [else { }]          # = if not cond
 while cond { }
 for x in <expr> { }
-for x in a..b { }  /  a..b..c { }   // 步长可选
+for x in a..b { }  /  a..b..c { }   # 步长可选
 for x in range(n) / range(a, b) / range(a, b, step) { }
 repeat n { }
 do { } until cond
 break [label]
 continue
-to Label                            // 跳转到标签
-Label: { }                          // 标签块：对所有语句体都成立
-Label: <以关键字开头的语句>          // `C: case 2 { }`、`W: while … { }`、`SKIP: say "x"`
-                                    // ⚠ `Label: x = 1` 自 2026-10 起是**声明**，见 §6.3
-x = 1 if cond                       // 后缀 if
-x = 1 unless cond                   // 后缀 unless
-say "hi" if cond                    // 后缀 if 也可挂在 say 上
-wait 100                            // 等待
+to Label                            # 跳转到标签
+Label: { }                          # 标签块：对所有语句体都成立
+Label: <以关键字开头的语句>          # `C: case 2 { }`、`W: while … { }`、`SKIP: say "x"`
+                                    # ⚠ `Label: x = 1` 自 2026-10 起是**声明**，见 §6.3
+x = 1 if cond                       # 后缀 if
+x = 1 unless cond                   # 后缀 unless
+say "hi" if cond                    # 后缀 if 也可挂在 say 上
+wait 100                            # 等待
 wait until cond
 ```
 
@@ -314,11 +315,11 @@ wait until cond
 
 ```im
 f(a)
-if true { ... }     // 块形式，OK
+if true { ... }     # 块形式，OK
 ```
 与
 ```im
-f(a) if true        // 后缀形式，OK
+f(a) if true        # 后缀形式，OK
 ```
 都行，但把后缀条件**换行**写就会变成块形式（或直接报错）。这是本次修复引入的显式规则，已在 §7.2 说明残留风险。
 
@@ -326,7 +327,7 @@ f(a) if true        // 后缀形式，OK
 
 ```im
 func name(a, b) { }
-fn name(a, b) { }          // 别名
+fn name(a, b) { }          # 别名
 return
 return expr
 ```
@@ -346,7 +347,7 @@ h()      → nil   （缺少实参得 nil）
 ### 4.4 错误处理
 
 ```im
-try { } catch (err) { } final { }        // final / finally 等价
+try { } catch (err) { } final { }        # final / finally 等价
 try { } catch (err) { } finally { }
 throw expr
 case [try] subject { ... }
@@ -375,19 +376,19 @@ case [try] subject { ... }
 ### 4.5 并发
 
 ```im
-main [endless|daemon|restart|single] { }   // 修饰符可任意顺序/重复；C 与 selfhost parser 同等接受
+main [endless|daemon|restart|single] { }   # 修饰符可任意顺序/重复；C 与 selfhost parser 同等接受
 task [endless|daemon|restart|single] name[(params)][:] { }
 thread [endless|daemon|restart|single] name[(params)][:] { }
-on start { }                       // 经 GUI 通路
+on start { }                       # 经 GUI 通路
 start name(args)
 pause name | this     resume name | this     kill name | this
 stop name | stop all
-join name [, timeout]              // join(...) 是内建，见下
+join name [, timeout]              # join(...) 是内建，见下
 send name expr
 recv var [, timeout]
 lock name { }  /  lock name  /  unlock name
 yield
-Label:  /  thread1 to Label        // 线程跳转（异步：请求在目标线程下一次检查点生效，已执行的语句不回滚；需要确定性顺序请先 pause → to Label → resume，或从标签直接启动）
+Label:  /  thread1 to Label        # 线程跳转（异步：请求在目标线程下一次检查点生效，已执行的语句不回滚；需要确定性顺序请先 pause → to Label → resume，或从标签直接启动）
 ```
 
 - 定义 `:1582-1615`；`task` 与 `thread` 只差 `THREAD_FLAG_TASK`（`:1590`）。
@@ -422,13 +423,13 @@ using thread
 const NAME = expr
 global a, b, c
 type Name = <集合或表达式>
-name: <集合或表达式> [= 初值]        // 受约束全局，`:` 后接完整集合表达式；见 §6.3
+name: <集合或表达式> [= 初值]        # 受约束全局，`:` 后接完整集合表达式；见 §6.3
 record name = expr [, tags]
 record default store = expr
 recorded name = expr
 tag Label item1, item2
 with scope: "entity", store: "both" { }
-declare { mem 64 MB }            // 见下
+declare { mem 64 MB }            # 见下
 ```
 
 - `名字: <集合> [= 初值]` 走 `STMT_BIND`（`src/parser/parser.c:1469-1474`）；旧的 `be` 路径已删除，`be` 现在是**带行号的解析错误**（`src/parser/parser.c:1430`），不是别名。
@@ -457,7 +458,7 @@ new proto [at x, y] [height h] [with tags] [{ init }]
 delete expr
 cursor expr
 say expr
-sprite name            // 以下为「通用 GUI 动词」
+sprite name            # 以下为「通用 GUI 动词」
 stage / background / goto / move / box / costume / face / turn / point_to
 velocity / gravity / bounce / size / sound / music / text / broadcast
 clone / forever / when / on / autosave / quit_on_escape / fullscreen
@@ -474,7 +475,7 @@ fixed / ghost / clickable / drag / secret
 编译器侧（`src/compiler/compiler.c:1927-1962`）把它变成 `OP_CALL_BUILTIN "gui_<verb>"`：
 
 ```c
-snprintf(bname, sizeof(bname), "gui_%s", verb);      // compiler.c:1945
+snprintf(bname, sizeof(bname), "gui_%s", verb);      # compiler.c:1945
 ```
 
 并且**精灵名参数位置是靠 `argc >= N` 猜出来的**（`compiler.c:1931-1943`），例如 `sprite` 要求 `argc >= 1`、`box` 要求 `argc >= 5`、`move`/`size`/`bounce` 要求 `argc >= 2`。
@@ -583,9 +584,9 @@ Error: expected 'expression', but got 'type' (type 129)
 2026-10 人裁定：**`be` 立即移除、不留等价别名**，声明形状唯一化为 `名字: 集合 [= 初值]`（[TYPESET_V06.md](TYPESET_V06.md) §3.1）。「唯一化」的意思是 `be` **不是脱糖别名**：旧写法不再是声明，而是一条**带行号的解析错误**。
 
 ```im
-name: <集合或表达式> [= 初值]         // 现行唯一形式
-age: [0~120] = 18                    // `:` 后接完整集合表达式；这里 `[0~120]` 求值为集合
-name be <集合或表达式> [: init]       // 已移除：报错，不静默
+name: <集合或表达式> [= 初值]         # 现行唯一形式
+age: [0~120] = 18                    # `:` 后接完整集合表达式；这里 `[0~120]` 求值为集合
+name be <集合或表达式> [: init]       # 已移除：报错，不静默
 ```
 
 - 新形式：`src/parser/parser.c:1469-1474`，`STMT_BIND`；`:` 之后走 `looks_like_set_start(p) ? parse_set_literal(p) : parse_expr(p)`（与 `type` 同一条规则，`src/parser/parser.c:1295`），末尾的 `= 初值` 可选。按方案1（2026-12），**`[a, b]` 永远是数组、不是集合**，闭区间必须写 `[a~b]`；`[0, 120]` 走 `parse_expr` 得到数组。`src/vm/vm.c` 的 `L_BIND` 现在在绑定前检查 `R[setReg].type != VAL_SET`，非集合（数组、未定义标识符的 `nil`）一律抛 `type_mismatch` 拒绝，不再静默退化成无约束（2026-12 落地）。实测：`age: [0, 120] = 18` / `x: NoSuchSet = 5` ⇒ `uncaught: type_mismatch`；`age: [0~120] = 18` 后 `age = 200` ⇒ `uncaught: type_mismatch`；`age: 0, 120 = 18` ⇒ `initial value out of range`（**`0, 120` 是集合 {0,120}，不是区间 0..120**）。
@@ -983,7 +984,7 @@ t.type == TOK_BOUNCE || t.type == TOK_SIZE || t.type == TOK_SOUND ||
 
 #### R7. 完全没有按位运算符
 
-见 §1.7。`&` 是 `TOK_UNKNOWN`、`|` 是管道、`>>` 被函数组合占用、`<<`/`^`/`>>=`/`**`/`//` 无词法规则。**这是能力缺口而非重复**，但对一门带 VM 的语言来说值得记账。
+见 §1.7。`&` 是 `TOK_UNKNOWN`、`|` 是管道、`>>` 被函数组合占用、`<<`/`^`/`>>=`/`**` 无词法规则；`//` 已是向下取整除法。**这是能力缺口而非重复**，但对一门带 VM 的语言来说值得记账。
 
 ### 7.4 卫生（源码层面的问题）
 
@@ -1183,15 +1184,15 @@ printf 's = "a\\0b"\nsay str(len(s))\n' > /tmp/t.im && ./build/inimerse /tmp/t.i
 ```im
 let x = 1
 {
-  let x = 2        // 内层新绑定，遮蔽外层
-  say x            // 2
+  let x = 2        # 内层新绑定，遮蔽外层
+  say x            # 2
 }
-say x              // 1
+say x              # 1
 
-let y = y + 1      // 右侧先读外层 y
+let y = y + 1      # 右侧先读外层 y
 let ys = [1, 2]
 for v in ys {
-  let z = v        // 每一轮都是新的 z
+  let z = v        # 每一轮都是新的 z
 }
 ```
 
@@ -1200,4 +1201,3 @@ for v in ys {
 - `let` 暂不支持类型标注；`let x: int = 1` 报 `let type annotations are not supported yet`（C 与自举前端一致）。
 - 该语义由 C 前端的 `lower_lets` 词法 alpha-renaming 与自举编译器的同名作用域逻辑实现；回归见 `vtest/let_scope_v07.imt`、`vtest/let_duplicate_v07.imt`、`selfhost/tests/let_shadow.im` 与 `tools/compile_opt.test.py`。`let` 不改变原有 `int x = 1` 类型标注装饰语义。
 - 已知边界：`let` 造出的绑定与普通变量共享运行时全局表，导出名以内部唯一名形式出现；自举侧重复绑定当前打印错误后继续执行（C 侧以非零退出）。
-

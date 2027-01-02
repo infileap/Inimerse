@@ -500,7 +500,7 @@ say "你好，世界！"</code></pre></div>
 <h4>1.9.3 语言标记显示：<code>--show-markers</code> 与 <code>--lang</code></h4>
 <p>这两个开关只做<strong>诊断显示</strong>：扫描源码注释中的语言标记，把命中的标记按固定格式打印到 stdout，然后照常执行或编译程序。默认关闭；标记内容不会写进 <code>.inim</code>，程序中的字符串或普通代码不会被当成标记，也不会触发宏执行。</p>
 <ul>
-<li>识别的标记名：<code>@to do</code>、<code>@to improve</code>、<code>@author</code>、<code>@version</code>、<code>@profile</code>；只扫描注释（<code>#</code>、<code>//</code>、块注释 <code>#[...]#</code>），内容取到注释行尾并去掉两端空白。</li>
+<li>识别的标记名：<code>@to do</code>、<code>@to improve</code>、<code>@author</code>、<code>@version</code>、<code>@profile</code>；只扫描注释（<code>#</code>、块注释 <code>#[...]#</code>），内容取到注释行尾并去掉两端空白。</li>
 <li><code>--lang en|zh</code> 只改变标记的标签语言（默认 <code>en</code>）：<code>@to do</code> 在 <code>en</code> 下打印 <code>To Do: ...</code>，在 <code>zh</code> 下打印 <code>待实现：...</code>；其它错误诊断保持英文。<code>--lang</code> 只对标记显示有意义，缺少值时退出码 2。</li>
 </ul>
 <div class="code" data-lang="Inimerse"><pre><code># @to do later
@@ -545,9 +545,8 @@ say 1</code></pre></div>
 
 <section class="sec" id="s2-2">
 <h3>2.2 注释</h3>
-<p>行注释有 <code>//</code> 与 <code>#</code> 两种；块注释是 <code>#[ ... ]</code>，支持嵌套：</p>
+<p>行注释只有 <code>#</code>；<code>//</code> 是向下取整除法运算符。块注释是 <code>#[ ... ]</code>，支持嵌套：</p>
 <div class="code" data-lang="Inimerse"><pre><code># 井号行注释
-// 双斜杠行注释
 #[ 外层 #[ 内层 ] 仍在注释里 ]
 say "after"</code></pre></div>
 <div class="code output" data-lang="输出"><pre><code>after</code></pre></div>
@@ -2430,7 +2429,7 @@ true</code></pre></div>
 <li><code>random</code> 需要至少一个参数（无参调用实测 <code>type_mismatch</code>）；<code>random(10)</code> 与 <code>random(1, 10)</code> 可用；<code>rand</code> 是 <span class="badge b-win">仅 Windows</span> 名字，Linux 上未注册。</li>
 <li><code>min</code>、<code>max</code> 是关键字（词法表），但实测 <code>say min(1, 5)</code> 与 <code>say max(1, 5)</code> 都打印 <code>nil</code>，不要当数学内建用；<code>abs</code> 未注册（<code>unknown builtin function 'abs'</code>）。需要极值/绝对值时请用循环或条件表达式手动实现。</li>
 <li>没有位运算符（<code>&amp;</code>、<code>|</code>、<code>^</code>、<code>&lt;&lt;</code>、<code>&gt;&gt;</code> 不是运算符）；用 <code>bit_and/bit_or/bit_xor/bit_not/shl/shr</code>。像 <code>shl(1, 63)</code> 这种越界位移会以 <code>numeric_overflow</code> 报错（文档；未逐项实测）。</li>
-<li>数字模型：整数是 64 位有符号整数加 double 浮点；整数溢出报 <code>numeric_overflow</code> 而不提升为浮点/大整数（实测 <code>9223372036854775807 + 1</code> 未捕获异常 <code>numeric_overflow</code>，rc=1）。<code>7 / 2</code> 为 3.5，<code>4 / 2</code> 为 2：<code>/</code> 是真除法，不是整除；没有 <code>//</code>、<code>**</code>（<code>2 ** 3</code> 解析失败）。</li>
+<li>数字模型：整数是 64 位有符号整数加 double 浮点；整数溢出报 <code>numeric_overflow</code> 而不提升为浮点/大整数（实测 <code>9223372036854775807 + 1</code> 未捕获异常 <code>numeric_overflow</code>，rc=1）。<code>7 / 2</code> 为 3.5，<code>4 / 2</code> 为 2：<code>/</code> 是真除法，不是整除；有 <code>//</code>（向下取整，如 <code>7 // 2</code> 为 3），但没有 <code>**</code>（<code>2 ** 3</code> 解析失败）。</li>
 </ul>
 </section>
 
@@ -2691,12 +2690,12 @@ say atomic_get("n")</code></pre></div>
 <tr><td><code>??</code></td><td>nil 合并</td><td><code>nil ?? 9</code> 为 9、<code>0 ?? 7</code> 为 0、<code>5 ?? 9</code> 为 5（实测）；与 Result 无关</td></tr>
 <tr><td><code>.</code> / <code>[]</code> / <code>()</code></td><td>成员 / 索引或集合区间 / 调用</td><td><code>a[1~2]</code> 是集合键不是切片；<code>a.b</code> 对字典返回 nil；调用必须带括号</td></tr>
 <tr><td><code>$"..."</code></td><td>f-string</td><td>插值内只能是纯标识符；<code>$"x={1+2}"</code> 报错（实测）</td></tr>
-<tr><td><code>#</code> / <code>//</code> / <code>#[ ... ]#</code></td><td>注释</td><td><code>#[ ]#</code> 可嵌套；块注释会吞掉同一行剩余内容（§2.1，实测）</td></tr>
+<tr><td><code>#</code> / <code>#[ ... ]#</code></td><td>注释</td><td><code>#[ ]#</code> 可嵌套；块注释会吞掉同一行剩余内容（§2.1，实测）</td></tr>
 <tr><td><code>@</code></td><td>外部 desugar 语法</td><td>裸用报 <code>Error: expected 'expression', but got '@' (type 142)</code>；只有 <code>--desugar</code> 支持 <code>say@目标 expr</code>（文档）</td></tr>
 <tr><td><code>&amp;</code> <code>|</code> <code>-</code></td><td>class 形状运算</td><td>只在 <code>class C = 形状表达式</code> 中解析为集合交集/并集/差集（优先级 <code>&amp;</code> 高于 <code>-</code> 高于 <code>|</code>）；普通表达式里仍没有按位运算，见 §4.10</td></tr>
 <tr><td><code>;</code></td><td>可选语句分隔符</td><td>顶层可用，但在 <code>try/catch</code> 块里写 <code>;</code> 报 <code>Error: expected 'expression', but got ';' (type 100)</code>（实测）</td></tr>
 </tbody></table></div>
-<p><strong>不存在的运算符/语法</strong>（本页核实或文档明示）：普通表达式中没有 <code>**</code>、<code>//</code>、<code>%=</code>、<code>&lt;&lt;</code>、<code>&gt;&gt;=</code>、按位的 <code>&amp;</code>、<code>|</code>、<code>^</code>（或按位取反 <code>~</code>）；没有三元 <code>?:</code>、没有元组、没有 <code>export</code>；函数参数不支持命名实参、默认值、变长参数与类型标注（§6.2、§6.6）。按位运算请用 <code>bit_and/bit_or/bit_xor/bit_not/shl/shr</code>（§11.6）。<code>&amp;</code>/<code>|</code>/<code>-</code> 仅在上表的 class 形状声明语境中有集合运算含义。</p>
+<p><strong>不存在的运算符/语法</strong>（本页核实或文档明示）：普通表达式中没有 <code>**</code>、<code>%=</code>、<code>&lt;&lt;</code>、<code>&gt;&gt;=</code>、按位的 <code>&amp;</code>、<code>|</code>、<code>^</code>（或按位取反 <code>~</code>）；没有三元 <code>?:</code>、没有元组、没有 <code>export</code>；函数参数不支持命名实参、默认值、变长参数与类型标注（§6.2、§6.6）。按位运算请用 <code>bit_and/bit_or/bit_xor/bit_not/shl/shr</code>（§11.6）。<code>&amp;</code>/<code>|</code>/<code>-</code> 仅在上表的 class 形状声明语境中有集合运算含义。</p>
 </section>
 
 <section class="sec" id="s12-3">
@@ -3004,11 +3003,11 @@ finally ran</code></pre></div>
 
 <section class="sec" id="s13-7">
 <h3>13.7 多文件：include 与共享全局</h3>
-<div class="code" data-lang="Inimerse"><pre><code>// lib/math.im
+<div class="code" data-lang="Inimerse"><pre><code># lib/math.im
 PI = 3.14159
 func square(x) { return x * x }
 func cube(x) { return x * x * x }</code></pre></div>
-<div class="code" data-lang="Inimerse"><pre><code>// module.im
+<div class="code" data-lang="Inimerse"><pre><code># module.im
 include "lib/math.im"
 say PI
 say square(5)
@@ -3146,7 +3145,7 @@ say time_ms() - t</code></pre></div>
 <div class="table-wrap"><table>
 <thead><tr><th>勾</th><th>特性/语法</th><th>状态</th><th>详见</th></tr></thead>
 <tbody>
-<tr><td>☐</td><td>行注释 <code>//</code> 与 <code>#</code></td><td><span class="badge b-ok">实测</span></td><td><a href="#s2-2">§2.2</a></td></tr>
+<tr><td>☐</td><td>行注释 <code>#</code>；<code>//</code> 为向下取整除法</td><td><span class="badge b-ok">实测</span></td><td><a href="#s2-2">§2.2</a></td></tr>
 <tr><td>☐</td><td>块注释 <code>#[ … ]#</code> 可嵌套；块注释会吞掉本行余下内容</td><td><span class="badge b-ok">实测</span></td><td><a href="#s2-2">§2.2</a></td></tr>
 <tr><td>☐</td><td>标识符 <code>[A-Za-z_][A-Za-z0-9_]*</code> 及 ≥0x80 的 UTF-8 字节；关键字优先</td><td><span class="badge b-ok">实测</span></td><td><a href="#s2-1">§2.1</a>、<a href="#s2-9">§2.9</a></td></tr>
 <tr><td>☐</td><td>数字：十进制整数/浮点、前导点小数 <code>.5</code>、十六进制 <code>0x1F</code>、科学计数 <code>1e6</code>；<code>1..5</code> 被切成 1 与 ..</td><td><span class="badge b-ok">实测</span></td><td><a href="#s2-3">§2.3</a></td></tr>

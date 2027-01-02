@@ -173,6 +173,7 @@ static void bf64(Buf *w, double d) {
 #define W_F64_SUB 0xA1
 #define W_F64_MUL 0xA2
 #define W_F64_DIV 0xA3
+#define W_F64_FLOOR 0x9C
 #define W_F64_NEG 0x9A
 #define W_I32_CONST 0x41
 #define W_I64_CONST 0x42
@@ -960,6 +961,77 @@ static void cg_arith(Cg *cg, FnEnv *env, Buf *w, Expr *x, int dst_kind, int dst_
         e(w, W_END);
         return;
     }
+    if (op == TOK_FLOOR_DIV) {
+        e_push_is_intlike(w, 0);
+        e_push_is_intlike(w, 1);
+        e(w, W_I32_AND);
+        e(w, W_IF); e_u(w, 0x40);                    /* intlike // intlike */
+        e(w, W_LOCAL_GET); e_u(w, LOC_IB);
+        e_i64c(w, 0);
+        e(w, W_I64_EQ);
+        e(w, W_IF); e_u(w, 0x40);
+        e_i32c(w, 1);                                /* division_by_zero */
+        e(w, W_CALL); e_u(w, IMP_ERROR);
+        e(w, W_UNREACHABLE);
+        e(w, W_END);
+        /* INT64_MIN // -1 overflows int64; interpreter promotes to float. */
+        e(w, W_LOCAL_GET); e_u(w, LOC_IB); e_i64c(w, -1); e(w, W_I64_EQ);
+        e(w, W_LOCAL_GET); e_u(w, LOC_IA);
+        e_i64c(w, -9223372036854775807LL - 1);
+        e(w, W_I64_EQ);
+        e(w, W_I32_AND);
+        e(w, W_IF); e_u(w, 0x40);
+        e(w, W_LOCAL_GET); e_u(w, LOC_IA); e(w, W_F64_CONVERT_I64_S);
+        e(w, W_LOCAL_GET); e_u(w, LOC_IB); e(w, W_F64_CONVERT_I64_S);
+        e(w, W_F64_DIV);
+        e_store_tag(w, dst_kind, dst_slot, TAG_FLOAT);
+        e_store_payload_f64_from_stack(w, dst_kind, dst_slot);
+        e(w, W_ELSE);
+        e(w, W_LOCAL_GET); e_u(w, LOC_IA);
+        e(w, W_LOCAL_GET); e_u(w, LOC_IB);
+        e(w, W_I64_DIV_S);
+        e(w, W_LOCAL_SET); e_u(w, LOC_IC);
+        /* If remainder != 0 and signs differ, truncation rounded toward 0;
+           Python floor division needs one less. */
+        e(w, W_LOCAL_GET); e_u(w, LOC_IA);
+        e(w, W_LOCAL_GET); e_u(w, LOC_IB);
+        e(w, W_I64_REM_S);
+        e_i64c(w, 0);
+        e(w, W_I64_NE);
+        e(w, W_LOCAL_GET); e_u(w, LOC_IA);
+        e(w, W_LOCAL_GET); e_u(w, LOC_IB);
+        e(w, W_I64_XOR);
+        e_i64c(w, 0);
+        e(w, W_I64_LT_S);
+        e(w, W_I32_AND);
+        e(w, W_IF); e_u(w, 0x40);
+        e(w, W_LOCAL_GET); e_u(w, LOC_IC);
+        e_i64c(w, 1);
+        e(w, W_I64_SUB);
+        e(w, W_LOCAL_SET); e_u(w, LOC_IC);
+        e(w, W_END);
+        e_store_tag(w, dst_kind, dst_slot, TAG_INT);
+        e(w, W_LOCAL_GET); e_u(w, LOC_IC);
+        e_store_payload_i64_from_stack(w, dst_kind, dst_slot);
+        e(w, W_END);
+        e(w, W_ELSE);                                /* float/mixed */
+        e_push_as_double(w, 0);
+        e_push_as_double(w, 1);
+        e_push_as_double(w, 1);
+        e_f64c(w, 0.0);
+        e(w, W_F64_EQ);
+        e(w, W_IF); e_u(w, 0x40);
+        e_i32c(w, 1);
+        e(w, W_CALL); e_u(w, IMP_ERROR);
+        e(w, W_UNREACHABLE);
+        e(w, W_END);
+        e(w, W_F64_DIV);
+        e(w, W_F64_FLOOR);
+        e_store_tag(w, dst_kind, dst_slot, TAG_FLOAT);
+        e_store_payload_f64_from_stack(w, dst_kind, dst_slot);
+        e(w, W_END);
+        return;
+    }
     if (op == TOK_SLASH) {
         e_push_is_intlike(w, 0);
         e_push_is_intlike(w, 1);
@@ -1323,7 +1395,7 @@ static void cg_expr(Cg *cg, FnEnv *env, Buf *w, Expr *x, int dst_kind, int dst_s
         }
         case EXPR_BINARY: {
             InimerseTokenType op = x->binary.op;
-            if (op == TOK_PLUS || op == TOK_MINUS || op == TOK_STAR || op == TOK_SLASH || op == TOK_PERCENT) {
+            if (op == TOK_PLUS || op == TOK_MINUS || op == TOK_STAR || op == TOK_SLASH || op == TOK_FLOOR_DIV || op == TOK_PERCENT) {
                 cg_arith(cg, env, w, x, dst_kind, dst_slot, depth, op);
                 return;
             }
@@ -2186,7 +2258,7 @@ static int mir_op_writes_result(int op) {
     case OP_LT: case OP_GT: case OP_LE: case OP_GE:
     case OP_AND: case OP_OR: case OP_IN:
     case OP_ADD: case OP_SUB: case OP_MUL:
-    case OP_DIV: case OP_MOD: case OP_CONCAT:
+    case OP_DIV: case OP_FLOOR_DIV: case OP_MOD: case OP_CONCAT:
     case OP_MIN: case OP_MAX:
     case OP_LOAD_GLOBAL: case OP_IS_NIL: case OP_INDEX_GET:
     case OP_NEW_ARRAY: case OP_NEW_DICT:
@@ -3165,6 +3237,39 @@ static int mir_emit_one(MirCtx *c, const IrInsn *in) {
             return 0;
         }
     }
+    case OP_FLOOR_DIV: {
+        if (r2 < 0 || r2 >= MIR_MAX_REGS || r3 < 0 || r3 >= MIR_MAX_REGS ||
+            c->slot[r2] < 0 || c->slot[r3] < 0)
+            return 1;
+        {
+            int fa = (c->kind[r2] == MIR_K_FLOAT);
+            int fb = (c->kind[r3] == MIR_K_FLOAT);
+            if (!(fa && fb)) {
+                if (fa != fb) {
+                    snprintf(g_err, sizeof(g_err),
+                             "wasm mir: OP_FLOOR_DIV mixes a float operand (register %d) "
+                             "with a non-float one (register %d); this path only "
+                             "lowers the double/double case",
+                             fa ? r2 : r3, fa ? r3 : r2);
+                } else {
+                    snprintf(g_err, sizeof(g_err),
+                             "wasm mir: OP_FLOOR_DIV of two non-float operands (registers "
+                             "%d and %d) is refused: the VM returns an integer and the "
+                             "wasm backend still refuses int/int division",
+                             r2, r3);
+                }
+                return 3;
+            }
+            if (claim_slot(c, in->dst, MIR_K_FLOAT, op)) return 3;
+            s1 = c->slot[in->dst];
+            bput(c->w, W_LOCAL_GET); bleb_u(c->w, (unsigned long)c->slot[r2]);
+            bput(c->w, W_LOCAL_GET); bleb_u(c->w, (unsigned long)c->slot[r3]);
+            bput(c->w, W_F64_DIV);
+            bput(c->w, W_F64_FLOOR);
+            bput(c->w, W_LOCAL_SET); bleb_u(c->w, (unsigned long)s1);
+            return 0;
+        }
+    }
     case OP_MOD: {
         /* The VM always yields an INT here.  For a non-float pair it is
            i64.rem_s after a zero-divisor check.  With a float operand both
@@ -3964,6 +4069,16 @@ int wasm_compile_mir(const IrModule *m, const char *output_path) {
                 break;
             }
             case OP_DIV: {
+                int a = (int)ir_insn_r2(in);
+                int b = (int)ir_insn_r3(in);
+                int both_float = a >= 0 && a < MIR_MAX_REGS &&
+                                 b >= 0 && b < MIR_MAX_REGS &&
+                                 c.kind[a] == MIR_K_FLOAT &&
+                                 c.kind[b] == MIR_K_FLOAT;
+                c.kind[d] = both_float ? MIR_K_FLOAT : MIR_K_INT; /* refused forms never emit */
+                break;
+            }
+            case OP_FLOOR_DIV: {
                 int a = (int)ir_insn_r2(in);
                 int b = (int)ir_insn_r3(in);
                 int both_float = a >= 0 && a < MIR_MAX_REGS &&

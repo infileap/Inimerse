@@ -62,6 +62,7 @@ OP_NEW_SET = 51
 OP_SET_INTERVAL = 52
 OP_MIN = 54
 OP_MAX = 55
+OP_FLOOR_DIV = 68
 # ---------- 编译状态 ----------
 g_globals = {"N": 0, "Z": 1, "Z+": 2, "Z-": 3, "Float1": 4, "float1": 5, "Float2": 6, "float2": 7, "Float3": 8, "float3": 9, "Float4": 10, "float4": 11, "Float5": 12, "float5": 13, "Float6": 14, "float6": 15, "Float7": 16, "float7": 17, "Float8": 18, "float8": 19, "Float9": 20, "float9": 21, "空": 22}
 g_funcs = []
@@ -792,7 +793,7 @@ func compile_expr(ctx, e) {
         if op == "+" { emit(ctx, OP_ADD, r, l, rv) }
         elif op == "-" { emit(ctx, OP_SUB, r, l, rv) }
         elif op == "*" { emit(ctx, OP_MUL, r, l, rv) }
-        elif op == "/" { emit(ctx, OP_DIV, r, l, rv) } elif op == "%" { emit(ctx, 50, r, l, rv) }
+        elif op == "/" { emit(ctx, OP_DIV, r, l, rv) } elif op == "//" { emit(ctx, OP_FLOOR_DIV, r, l, rv) } elif op == "%" { emit(ctx, 50, r, l, rv) }
         elif op == "==" { emit(ctx, OP_EQ, r, l, rv) }
         elif op == "!=" { emit(ctx, OP_NEQ, r, l, rv) }
         elif op == "<" { emit(ctx, OP_LT, r, l, rv) }

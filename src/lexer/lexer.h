@@ -38,6 +38,7 @@ typedef enum {
 ,
     TOK_CONTINUE, TOK_TO,
     TOK_PLUS_PLUS, TOK_MINUS_MINUS, TOK_CLASS, TOK_AMP /* appended: keeps all pre-existing token numbers stable */
+    , TOK_FLOOR_DIV /* appended: // floor division (comments use # only) */
 } InimerseTokenType;
 
 /* 线程操作枚举（供 parser/compiler 共享�?*/

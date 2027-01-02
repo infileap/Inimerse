@@ -924,6 +924,7 @@ static int compile_expr(Compiler *comp, Expr *expr) {
                 case TOK_MINUS: op = OP_SUB; break;
                 case TOK_STAR:  op = OP_MUL; break;
                 case TOK_SLASH: op = OP_DIV; break;
+                case TOK_FLOOR_DIV: op = OP_FLOOR_DIV; break;
                 case TOK_PERCENT: op = OP_MOD; break;
                 case TOK_EQEQ:  op = OP_EQ; break;
                 case TOK_NEQ:   op = OP_NEQ; break;
