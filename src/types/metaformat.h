@@ -112,4 +112,10 @@ typedef enum {
 ImMetaStorageClass im_metaformat_storage_class(const ImMetaFormat *format);
 const char *im_metaformat_storage_class_name(ImMetaStorageClass cls);
 
+/* Resolve named set field types and return a canonical source string whose
+   field types are uW/iW (caller frees).  Returns NULL with errbuf on failure. */
+char *im_metaformat_compile_source(const char *text,
+        const ImTypeSet *(*resolver)(const char *name),
+        char *errbuf, size_t errcap);
+
 #endif

@@ -2084,7 +2084,7 @@ static Stmt *parse_format_decl(Parser *p) {
     char err[256];
     ImMetaError e = im_metaformat_parse(slice, &parsed, err, sizeof(err));
     free(slice);
-    if (e != IM_META_OK) {
+    if (e != IM_META_OK && e != IM_META_ERR_DOMAIN_KIND) {
         im_metaformat_parse_free(&parsed);
         parse_format_error(p, start.span.line, start.span.col,
                            err[0] ? err : im_metaformat_error_name(e));

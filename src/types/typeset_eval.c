@@ -389,3 +389,16 @@ const char *im_compile_time_set_says(const Expr *e) {
     im_typeset_free(s);
     return buf;
 }
+
+
+/* Public lookup for compile-time consumers that resolve a field type name to
+   its set.  The table is populated by im_typeset_declare() in collect_decls()
+   and lives until the next compiler_compile() clears it. */
+const ImTypeSet *im_typeset_lookup_named(const char *name) {
+    if (!name || !*name) return NULL;
+    for (size_t i = 0; i < g_named_type_count; i++) {
+        if (g_named_types[i].name && strcmp(g_named_types[i].name, name) == 0)
+            return g_named_types[i].set;
+    }
+    return NULL;
+}

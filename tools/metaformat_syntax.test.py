@@ -52,6 +52,31 @@ runtime = c_run(RUNTIME)
 check(runtime.returncode == 0 and "runtime-ok" in runtime.stdout,
       f"C runtime layout failed: {runtime.returncode} {runtime.stdout[-200:]} {runtime.stderr[-300:]}")
 
+NAMED = """type Color = Z * [0~3]
+format ColorBox @size(8) @align(8) {
+  c: Color @bits(0..1)
+  p: reserved @bits(2..7)
+}
+if format_has("ColorBox") and format_field_width("ColorBox", "c") == 2 and format_field_signed("ColorBox", "c") == false {
+  say "named-ok"
+} else {
+  say "named-bad"
+}
+"""
+named = c_run(NAMED)
+check(named.returncode == 0 and "named-ok" in named.stdout,
+      f"C named-type format failed: {named.returncode} {named.stdout[-200:]} {named.stderr[-300:]}")
+NAMED_BAD = """type Big = Z * [0~7]
+format BadNamed @size(8) @align(8) {
+  c: Big @bits(0..1)
+  p: reserved @bits(2..7)
+}
+say "no"
+"""
+bad_named = c_run(NAMED_BAD)
+check(bad_named.returncode != 0 and "domain-width" in (bad_named.stdout + bad_named.stderr),
+      f"C named-type width reject missing domain-width: {bad_named.returncode} {bad_named.stdout[-200:]} {bad_named.stderr[-200:]}")
+
 valid_path = TMP / "valid.im"
 valid_path.write_text(VALID)
 sh_positive = run(["selfhost/main.im", str(valid_path)])

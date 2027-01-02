@@ -120,7 +120,7 @@ void im_typeset_named_types_clear(void);
 /* Resolve a `type Name = <set>` declaration's set and install it under Name.
    Takes the expression node so compiler.c needs no typeset.h include (its
    lines are cited).  Returns 1 when the set was static and installed. */
-int im_typeset_declare(const char *name, const struct Expr *e);
+int im_typeset_declare(const char *name, const struct Expr *e); char *im_metaformat_compile_source(const char *text, const struct ImTypeSet *(*resolver)(const char *name), char *errbuf, size_t errcap); const struct ImTypeSet *im_typeset_lookup_named(const char *name);
 
 /* Compiler-internal desugar stage (src/compiler/frontend.c).  The sugar
    rewrite is a front-end stage of the compiler pipeline: it yields the

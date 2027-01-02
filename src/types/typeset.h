@@ -84,4 +84,6 @@ ImTypeSet *im_typeset_union_owned(ImTypeSet *left, ImTypeSet *right);
 ImTypeSet *im_typeset_intersection_owned(ImTypeSet *left, ImTypeSet *right);
 ImTypeSet *im_typeset_difference_owned(ImTypeSet *left, ImTypeSet *right);
 
+const ImTypeSet *im_typeset_lookup_named(const char *name);
+
 #endif

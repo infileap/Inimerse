@@ -686,3 +686,179 @@ const char *im_metaformat_storage_class_name(ImMetaStorageClass cls) {
         default: return "bit";
     }
 }
+
+
+/* ---- D1b: named-set field resolution for the compiler frontend ---- */
+static bool mf_compile_builtin_type(const char *t) {
+    if (strcmp(t, "bool") == 0 || strcmp(t, "reserved") == 0) return true;
+    if ((t[0] == 'u' || t[0] == 'i') && t[1]) {
+        for (const char *q = t + 1; *q; q++) if (!isdigit((unsigned char)*q)) return false;
+        return true;
+    }
+    return false;
+}
+
+static bool mf_compile_capability(const char *t) {
+    static const char *const names[] = {
+        "bit_and", "bit_or", "bit_xor", "bit_not",
+        "shl", "shr", "bit_extract", "bit_insert"
+    };
+    for (size_t i = 0; i < sizeof(names) / sizeof(names[0]); i++)
+        if (strcmp(t, names[i]) == 0) return true;
+    return false;
+}
+
+static const char *mf_skip_space_comments(const char *p, const char *end) {
+    while (p < end) {
+        if (*p == '#') { while (p < end && *p != '\n') p++; continue; }
+        if (*p == ' ' || *p == '\t' || *p == '\r' || *p == '\n') { p++; continue; }
+        break;
+    }
+    return p;
+}
+
+static bool mf_set_minmax(const ImTypeSet *set, int64_t *lo_out, int64_t *hi_out) {
+    int64_t lo, hi;
+    bool li, hi_i;
+    if (im_typeset_interval_bounds(set, &lo, &hi, &li, &hi_i)) {
+        if (!li) { if (lo == INT64_MAX) return false; lo++; }
+        if (!hi_i) { if (hi == INT64_MIN) return false; hi--; }
+        *lo_out = lo; *hi_out = hi;
+        return true;
+    }
+    ImTypeSet *mat = im_typeset_materialize_enum(set);
+    if (!mat) return false;
+    size_t count = im_typeset_enum_count(mat);
+    bool found = false;
+    int64_t mn = 0, mx = 0;
+    for (size_t i = 0; i < count; i++) {
+        const ImTypeValue *v = im_typeset_enum_value(mat, i);
+        if (!v || v->kind != IM_TYPE_INT) { im_typeset_free(mat); return false; }
+        if (!found || v->integer < mn) mn = v->integer;
+        if (!found || v->integer > mx) mx = v->integer;
+        found = true;
+    }
+    im_typeset_free(mat);
+    *lo_out = found ? mn : 0;
+    *hi_out = found ? mx : 0;
+    return true;
+}
+
+static unsigned mf_min_width(int64_t lo, int64_t hi, bool *is_signed) {
+    bool sign = lo < 0;
+    *is_signed = sign;
+    if (!sign) {
+        if (hi < 0) return 0;
+        for (unsigned w = 1; w <= 62; w++) {
+            uint64_t max = ((uint64_t)1 << w) - 1;
+            if ((uint64_t)hi <= max) return w;
+        }
+        return 0;
+    }
+    for (unsigned w = 1; w <= 63; w++) {
+        int64_t low = -((int64_t)1 << (w - 1));
+        int64_t high = ((int64_t)1 << (w - 1)) - 1;
+        if (lo >= low && hi <= high) return w;
+    }
+    return 0;
+}
+
+static bool mf_append(char **buf, size_t *len, size_t *cap,
+                      const char *data, size_t n) {
+    if (*len + n + 1 > *cap) {
+        size_t next = (*cap) * 2 + n + 256;
+        char *grown = realloc(*buf, next);
+        if (!grown) return false;
+        *buf = grown; *cap = next;
+    }
+    memcpy(*buf + *len, data, n);
+    *len += n;
+    (*buf)[*len] = '\0';
+    return true;
+}
+
+char *im_metaformat_compile_source(const char *text,
+        const ImTypeSet *(*resolver)(const char *name),
+        char *errbuf, size_t errcap) {
+    if (errbuf && errcap) errbuf[0] = '\0';
+    if (!text) {
+        if (errbuf && errcap) snprintf(errbuf, errcap, "bad-argument: missing format text");
+        return NULL;
+    }
+    ImMetaParsedFormat parsed;
+    ImMetaError e = im_metaformat_parse(text, &parsed, errbuf, errcap);
+    if (e == IM_META_OK) { im_metaformat_parse_free(&parsed); return strdup(text); }
+    im_metaformat_parse_free(&parsed);
+
+    const char *open = strchr(text, '{');
+    const char *close = strrchr(text, '}');
+    if (!open || !close || close < open) {
+        char tmp[256]; tmp[0] = '\0';
+        (void)im_metaformat_parse(text, &parsed, tmp, sizeof tmp);
+        im_metaformat_parse_free(&parsed);
+        if (errbuf && errcap) snprintf(errbuf, errcap, "%s", tmp[0] ? tmp : "bad-field");
+        return NULL;
+    }
+    const char *body_end = close;
+    const char *copy = text;
+    char *out = NULL; size_t olen = 0, ocap = 0;
+    if (!mf_append(&out, &olen, &ocap, "", 0)) return NULL;
+    const char *p = open + 1;
+    while (p < body_end) {
+        if (*p == '#') { while (p < body_end && *p != '\n') p++; continue; }
+        if (!(isalpha((unsigned char)*p) || *p == '_')) { p++; continue; }
+        const char *ws = p;
+        while (p < body_end && (isalnum((unsigned char)*p) || *p == '_')) p++;
+        const char *we = p;
+        const char *q = mf_skip_space_comments(p, body_end);
+        if (q >= body_end || *q != ':') continue;
+        q++;
+        q = mf_skip_space_comments(q, body_end);
+        if (q >= body_end || !(isalpha((unsigned char)*q) || *q == '_')) continue;
+        const char *ts = q;
+        while (q < body_end && (isalnum((unsigned char)*q) || *q == '_')) q++;
+        const char *te = q;
+        char fname[128], tname[128];
+        size_t fn = (size_t)(we - ws), tn = (size_t)(te - ts);
+        if (fn >= sizeof fname) fn = sizeof fname - 1;
+        if (tn >= sizeof tname) tn = sizeof tname - 1;
+        memcpy(fname, ws, fn); fname[fn] = '\0';
+        memcpy(tname, ts, tn); tname[tn] = '\0';
+        if (strcmp(fname, "bits") == 0 && mf_compile_capability(tname)) { p = q; continue; }
+        if (!mf_compile_builtin_type(tname)) {
+            const ImTypeSet *set = resolver ? resolver(tname) : NULL;
+            if (!set) {
+                if (errbuf && errcap) snprintf(errbuf, errcap, "unsupported-domain-kind: unknown field type '%s'", tname);
+                free(out); return NULL;
+            }
+            if (im_typeset_value_kind(set) != IM_TYPE_INT) {
+                if (errbuf && errcap) snprintf(errbuf, errcap, "unsupported-domain-kind: named type '%s' is not an integer set", tname);
+                free(out); return NULL;
+            }
+            int64_t lo, hi;
+            if (!mf_set_minmax(set, &lo, &hi)) {
+                if (errbuf && errcap) snprintf(errbuf, errcap, "domain-width: named type '%s' is not a finite int64 set", tname);
+                free(out); return NULL;
+            }
+            bool sign = false;
+            unsigned width = mf_min_width(lo, hi, &sign);
+            if (width == 0) {
+                if (errbuf && errcap) snprintf(errbuf, errcap, "domain-width: named type '%s' is not a fixed-width integer set", tname);
+                free(out); return NULL;
+            }
+            char repl[16];
+            snprintf(repl, sizeof repl, "%c%u", sign ? 'i' : 'u', width);
+            if (!mf_append(&out, &olen, &ocap, copy, (size_t)(ts - copy)) ||
+                !mf_append(&out, &olen, &ocap, repl, strlen(repl))) { free(out); return NULL; }
+            copy = te;
+        }
+        p = q;
+    }
+    if (!mf_append(&out, &olen, &ocap, copy, (size_t)(text + strlen(text) - copy))) {
+        free(out); return NULL;
+    }
+    e = im_metaformat_parse(out, &parsed, errbuf, errcap);
+    if (e != IM_META_OK) { im_metaformat_parse_free(&parsed); free(out); return NULL; }
+    im_metaformat_parse_free(&parsed);
+    return out;
+}

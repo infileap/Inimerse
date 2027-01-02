@@ -5,7 +5,7 @@
 #include <string.h>
 #include "mir.h"   /* P1: IrInsn / IrModule -- the wiring helpers at the end of this file */
 static int next_register = 1; void class_shape_check(Program *prog);
-static int lambda_counter = 0; static void lower_lets(Program *);
+static int lambda_counter = 0; static void lower_lets(Program *); static const struct ImTypeSet *compiler_format_type_lookup(const char *);
 static int reg_peak = 0;
 static const char **lambda_outer_names = NULL;
 static int lambda_outer_count = 0;
@@ -1584,19 +1584,19 @@ static void compile_stmt(Compiler *comp, Stmt *stmt, int **break_list, int *brea
     if (stmt->line > 0) comp->curBC->cur_line = stmt->line;
     switch (stmt->type) { case STMT_CLASS: break; case STMT_FORMAT: {
             if (stmt->formatStmt.source.start && stmt->formatStmt.source.length > 0) {
-                size_t flen = stmt->formatStmt.source.length;
-                char *ftext = malloc(flen + 1);
-                if (ftext) {
-                    memcpy(ftext, stmt->formatStmt.source.start, flen);
-                    ftext[flen] = '\0';
-                    int base = next_register;
-                    int arg = alloc_reg();
-                    int idx = bytecode_add_string(comp->curBC, ftext);
-                    free(ftext);
-                    emit(comp->curBC, OP_LOADK_STRING, arg, idx, 0);
-                    (void)emit_builtin_call(comp, "__format_register", arg, 1);
-                    release_to(comp, base);
-                }
+                char ferr[256], *src = malloc(stmt->formatStmt.source.length + 1); if (!src) exit(1);
+                memcpy(src, stmt->formatStmt.source.start, stmt->formatStmt.source.length);
+                src[stmt->formatStmt.source.length] = '\0';
+                char *ftext = im_metaformat_compile_source(src, compiler_format_type_lookup, ferr, sizeof ferr);
+                free(src);
+                if (!ftext) { fprintf(stderr, "Error at line %d: %s\n", stmt->line, ferr[0] ? ferr : "invalid format"); exit(1); }
+                int base = next_register;
+                int arg = alloc_reg();
+                int idx = bytecode_add_string(comp->curBC, ftext);
+                free(ftext);
+                emit(comp->curBC, OP_LOADK_STRING, arg, idx, 0);
+                (void)emit_builtin_call(comp, "__format_register", arg, 1);
+                release_to(comp, base);
             }
             break;
         }
@@ -3934,4 +3934,8 @@ static void lower_lets(Program *prog) {
     let_list(&c, prog->stmts, prog->count);
     let_pop(&c);
     free(c.maps);
+}
+
+static const struct ImTypeSet *compiler_format_type_lookup(const char *name) {
+    return im_typeset_lookup_named(name);
 }

@@ -234,3 +234,16 @@ iasm 的安全设计原则进入元格式；裸内存与不安全逃逸不进入
   - `bit`：其余（紧凑位流，需要位移/掩码或两位宽度打包）。
 - 该分类只依赖 `@size` 与 `@align`，不改变字段的位寻址、集合域或错误诊断；C 的 `typeset_probe` 与 Inim OS 的 P1 selftest 覆盖四类代表格式。
 - B 轮允许的 `@align` 仍以 bit 为单位，必须是 2 的幂并整除总宽；非字节总宽继续由 `bit`/`nibble` 类承载。D1b（命名集合字段）、pack/unpack、`requires`/变长、selfhost/AOT/wasm/优化器接入仍未实现。
+
+
+## D1b named-set field types (C frontend slice)
+
+The C parser now accepts a named integer set type as a field type (for
+example `type Color = Z * [0~3]` and `c: Color @bits(0..1)`).  The compiler
+resolves the set against the collect_decls named-type table, computes the
+minimal signed/unsigned width of its values, and rewrites the type token to
+canonical `uW`/`iW` before the existing width/overlap/domain checks and the
+runtime `__format_register` string.  An unknown or non-integer named type is a
+compile error.  The selfhost frontend does not implement this slice yet; the C
+engine (and Inim OS) exercises it in `tools/metaformat_syntax.test.py` and
+`examples/inim_os/desktop.im`.
