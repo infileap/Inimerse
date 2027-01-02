@@ -281,6 +281,7 @@ def main() -> int:
             or "INIM_OS_P1_SELFTEST_VFS: entries=" not in out
             or "desktop=1" not in out
             or "INIM_OS_P1_SELFTEST_FLOOR: ok" not in out
+            or "INIM_OS_P1_SELFTEST_FORMAT: ok" not in out
             or "INIM_OS_P1_SELFTEST_PERSIST: write=1 text=persist-aB" not in out
             or "INIM_OS_P1_SELFTEST_PERSIST_ENTER: confirm=true saved=ab" not in out
             or "INIM_OS_P1_SELFTEST_NOTES_A: text=a" not in out

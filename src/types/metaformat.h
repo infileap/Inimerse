@@ -90,4 +90,10 @@ ImMetaError im_metaformat_parse(const char *text, ImMetaParsedFormat *out,
                                 char *errbuf, size_t errcap);
 void im_metaformat_parse_free(ImMetaParsedFormat *parsed);
 
+/* Runtime registry used by the language front end.  Registering parses and
+   validates the declaration text; a successful registration owns the parsed
+   layout for the process lifetime.  Re-registering a name replaces it. */
+bool im_metaformat_register_source(const char *text);
+const ImMetaFormat *im_metaformat_lookup(const char *name);
+
 #endif

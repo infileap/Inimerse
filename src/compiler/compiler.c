@@ -1582,7 +1582,24 @@ static void compile_case_pattern(Compiler *comp, int actual, Expr *pattern,
 static void compile_stmt(Compiler *comp, Stmt *stmt, int **break_list, int *break_count_ptr) {
     if (!stmt) return;
     if (stmt->line > 0) comp->curBC->cur_line = stmt->line;
-    switch (stmt->type) { case STMT_CLASS: break; case STMT_FORMAT: break;
+    switch (stmt->type) { case STMT_CLASS: break; case STMT_FORMAT: {
+            if (stmt->formatStmt.source.start && stmt->formatStmt.source.length > 0) {
+                size_t flen = stmt->formatStmt.source.length;
+                char *ftext = malloc(flen + 1);
+                if (ftext) {
+                    memcpy(ftext, stmt->formatStmt.source.start, flen);
+                    ftext[flen] = '\0';
+                    int base = next_register;
+                    int arg = alloc_reg();
+                    int idx = bytecode_add_string(comp->curBC, ftext);
+                    free(ftext);
+                    emit(comp->curBC, OP_LOADK_STRING, arg, idx, 0);
+                    (void)emit_builtin_call(comp, "__format_register", arg, 1);
+                    release_to(comp, base);
+                }
+            }
+            break;
+        }
         case STMT_DECLARE: {
             /* resource declaration -> OP_DECLARE instructions (r1=kind, r2=float_pool idx) */
             for (int i = 0; i < stmt->declareStmt.count; i++) {

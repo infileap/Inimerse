@@ -2094,6 +2094,8 @@ static Stmt *parse_format_decl(Parser *p) {
     Stmt *s = calloc(1, sizeof(*s));
     s->type = STMT_FORMAT;
     s->formatStmt.name = name.text;
+    s->formatStmt.source.start = p->lex.src + source_start;
+    s->formatStmt.source.length = (size_t)(source_end - source_start);
     return s;
 }
 

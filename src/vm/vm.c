@@ -6103,6 +6103,85 @@ static int extra_builtin_byte_char(VM *vm) {
     return 1;
 }
 
+
+#include "../types/metaformat.h"
+
+/* ---- metaformat runtime reflection ------------------------------------ */
+
+static int extra_builtin_format_register(VM *vm) {
+    int sp = vm_cur_sp(vm);
+    if (sp < 0) return 0;
+    Value v = vm_cur_stack(vm)[sp];
+    int ok = (v.type == VAL_STRING && v.sval) ? im_metaformat_register_source(v.sval) : 0;
+    pop(vm);
+    push_bool(vm, ok != 0);
+    return 1;
+}
+
+static int extra_builtin_format_has(VM *vm) {
+    int sp = vm_cur_sp(vm);
+    if (sp < 0) return 0;
+    Value v = vm_cur_stack(vm)[sp];
+    int ok = (v.type == VAL_STRING && v.sval && im_metaformat_lookup(v.sval)) ? 1 : 0;
+    pop(vm);
+    push_bool(vm, ok != 0);
+    return 1;
+}
+
+enum { FMT_PROP_BITS, FMT_PROP_ALIGN, FMT_PROP_VERSION, FMT_PROP_ENDIAN, FMT_PROP_COUNT };
+
+static int extra_builtin_format_prop(VM *vm, int prop) {
+    int sp = vm_cur_sp(vm);
+    if (sp < 0) return 0;
+    Value v = vm_cur_stack(vm)[sp];
+    const ImMetaFormat *fmt = (v.type == VAL_STRING && v.sval) ? im_metaformat_lookup(v.sval) : NULL;
+    if (!fmt) { pop(vm); push_nil(vm); return 1; }
+    unsigned long long iv = 0;
+    const char *sv = NULL;
+    switch (prop) {
+        case FMT_PROP_BITS: iv = fmt->total_bits; break;
+        case FMT_PROP_ALIGN: iv = fmt->align_bits; break;
+        case FMT_PROP_VERSION: iv = fmt->version; break;
+        case FMT_PROP_COUNT: iv = (unsigned long long)fmt->field_count; break;
+        case FMT_PROP_ENDIAN:
+            sv = fmt->endian == IM_META_ENDIAN_BIG ? "big" :
+                 fmt->endian == IM_META_ENDIAN_LITTLE ? "little" : "native";
+            break;
+    }
+    pop(vm);
+    if (sv) push_string(vm, sv); else push_int(vm, (long long)iv);
+    return 1;
+}
+
+static int extra_builtin_format_bits(VM *vm) { return extra_builtin_format_prop(vm, FMT_PROP_BITS); }
+static int extra_builtin_format_align(VM *vm) { return extra_builtin_format_prop(vm, FMT_PROP_ALIGN); }
+static int extra_builtin_format_version(VM *vm) { return extra_builtin_format_prop(vm, FMT_PROP_VERSION); }
+static int extra_builtin_format_endian(VM *vm) { return extra_builtin_format_prop(vm, FMT_PROP_ENDIAN); }
+static int extra_builtin_format_field_count(VM *vm) { return extra_builtin_format_prop(vm, FMT_PROP_COUNT); }
+
+static int extra_builtin_format_field(VM *vm, int prop) {
+    int sp = vm_cur_sp(vm);
+    if (sp < 1) return 0;
+    Value field = vm_cur_stack(vm)[sp];
+    Value fmtv = vm_cur_stack(vm)[sp - 1];
+    const ImMetaFormat *fmt = (fmtv.type == VAL_STRING && fmtv.sval) ? im_metaformat_lookup(fmtv.sval) : NULL;
+    const ImMetaField *f = (fmt && field.type == VAL_STRING && field.sval) ? im_metaformat_find_field(fmt, field.sval) : NULL;
+    pop(vm); pop(vm);
+    if (!f) { push_nil(vm); return 1; }
+    switch (prop) {
+        case 0: push_int(vm, (long long)f->bit_offset); break;
+        case 1: push_int(vm, (long long)f->bit_width); break;
+        case 2: push_bool(vm, f->is_signed); break;
+        case 3: push_bool(vm, f->is_padding); break;
+        default: push_nil(vm); break;
+    }
+    return 1;
+}
+static int extra_builtin_format_field_offset(VM *vm) { return extra_builtin_format_field(vm, 0); }
+static int extra_builtin_format_field_width(VM *vm) { return extra_builtin_format_field(vm, 1); }
+static int extra_builtin_format_field_signed(VM *vm) { return extra_builtin_format_field(vm, 2); }
+static int extra_builtin_format_field_padding(VM *vm) { return extra_builtin_format_field(vm, 3); }
+
 void vm_register_extra_builtins(VM *vm) {
     vm_register_builtin(vm, "set_items", extra_builtin_set_items);
     vm_register_builtin(vm, "set_repr", extra_builtin_set_repr);
@@ -6113,4 +6192,15 @@ void vm_register_extra_builtins(VM *vm) {
     vm_register_builtin(vm, "float_bits", extra_builtin_float_bits);
     vm_register_builtin(vm, "dict_delete", extra_builtin_dict_delete);
     vm_register_builtin(vm, "byte_char", extra_builtin_byte_char);
+    vm_register_builtin(vm, "__format_register", extra_builtin_format_register);
+    vm_register_builtin(vm, "format_has", extra_builtin_format_has);
+    vm_register_builtin(vm, "format_bits", extra_builtin_format_bits);
+    vm_register_builtin(vm, "format_align", extra_builtin_format_align);
+    vm_register_builtin(vm, "format_version", extra_builtin_format_version);
+    vm_register_builtin(vm, "format_endian", extra_builtin_format_endian);
+    vm_register_builtin(vm, "format_field_count", extra_builtin_format_field_count);
+    vm_register_builtin(vm, "format_field_offset", extra_builtin_format_field_offset);
+    vm_register_builtin(vm, "format_field_width", extra_builtin_format_field_width);
+    vm_register_builtin(vm, "format_field_signed", extra_builtin_format_field_signed);
+    vm_register_builtin(vm, "format_field_padding", extra_builtin_format_field_padding);
 }

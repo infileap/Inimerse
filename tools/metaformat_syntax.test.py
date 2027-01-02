@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """D1a metaformat surface syntax: positive C -> selfhost parity and rejects."""
-import subprocess, sys, tempfile
+import shutil, subprocess, sys, tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -21,14 +21,12 @@ def run(args):
     return subprocess.run([str(ENGINE)] + args, cwd=ROOT,
                           capture_output=True, text=True, timeout=120)
 
+TMP = Path(tempfile.mkdtemp(prefix="metaformat-syntax-"))
+
 def c_run(text):
-    with tempfile.NamedTemporaryFile("w", suffix=".im", dir="/tmp", delete=False) as f:
-        f.write(text)
-        p = f.name
-    try:
-        return run(["run", p])
-    finally:
-        Path(p).unlink(missing_ok=True)
+    p = TMP / "case.im"
+    p.write_text(text)
+    return run(["run", str(p)])
 
 def check(cond, msg):
     if not cond:
@@ -39,12 +37,24 @@ positive = c_run(VALID)
 check(positive.returncode == 0 and "format-ok" in positive.stdout,
       f"C positive failed: {positive.returncode} {positive.stderr[-300:]}")
 
-with tempfile.NamedTemporaryFile("w", suffix=".im", dir="/tmp", delete=False) as f:
-    f.write(VALID); valid_path = f.name
-try:
-    sh_positive = run(["selfhost/main.im", valid_path])
-finally:
-    Path(valid_path).unlink(missing_ok=True)
+RUNTIME = VALID + """
+format Pad @size(16) @align(8) @version(2) {
+  a: u4 @bits(0..3)
+  p: reserved @bits(4..15)
+}
+if format_has("Wire") and format_bits("Wire") == 32 and format_align("Wire") == 32 and format_endian("Wire") == "big" and format_version("Wire") == 1 and format_field_count("Wire") == 3 and format_field_offset("Wire", "b") == 8 and format_field_width("Wire", "c") == 8 and format_field_padding("Pad", "p") == true and format_field_width("Pad", "p") == 12 and format_field_signed("Wire", "a") == false {
+  say "runtime-ok"
+} else {
+  say "runtime-bad"
+}
+"""
+runtime = c_run(RUNTIME)
+check(runtime.returncode == 0 and "runtime-ok" in runtime.stdout,
+      f"C runtime layout failed: {runtime.returncode} {runtime.stdout[-200:]} {runtime.stderr[-300:]}")
+
+valid_path = TMP / "valid.im"
+valid_path.write_text(VALID)
+sh_positive = run(["selfhost/main.im", str(valid_path)])
 check(sh_positive.returncode == 0 and "format-ok" in sh_positive.stdout,
       f"selfhost positive failed: {sh_positive.returncode} {sh_positive.stderr[-300:]}")
 
@@ -59,11 +69,9 @@ cases = [
 for src, marker in cases:
     r = c_run(src)
     check(r.returncode != 0 and marker in (r.stdout + r.stderr), f"C reject missing {marker}: {r.returncode} {r.stdout[-200:]} {r.stderr[-200:]}")
-    with tempfile.NamedTemporaryFile("w", suffix=".im", dir="/tmp", delete=False) as f:
-        f.write(src); p = f.name
-    try:
-        sh = run(["selfhost/main.im", p])
-    finally:
-        Path(p).unlink(missing_ok=True)
+    p = TMP / "negative.im"
+    p.write_text(src)
+    sh = run(["selfhost/main.im", str(p)])
     check(sh.returncode != 0 and marker.lower() in (sh.stdout + sh.stderr).lower(), f"selfhost reject missing {marker}: {sh.returncode} {sh.stdout[-200:]} {sh.stderr[-200:]}")
+shutil.rmtree(TMP, ignore_errors=True)
 print("metaformat syntax tests: ok")

@@ -10,6 +10,18 @@
 
 import "../scripts/textbox.im"
 
+# D1 runtime layout reflection: this declaration is registered by the C
+# compiler and queried through format_bits/format_field_* below.
+format OSWindow @size(64) @align(8) @endian(big) @version(1) {
+    x: u12 @bits(0..11)
+    y: u12 @bits(12..23)
+    w: u12 @bits(24..35)
+    h: u12 @bits(36..47)
+    minimized: bool @bits(48..48)
+    maximized: bool @bits(49..49)
+    pad: reserved @bits(50..63)
+}
+
 window(1280, 800, "Inim OS - Scratch-style Desktop")
 gui_viewport(1280, 800)
 
@@ -321,6 +333,12 @@ if env("INIMERSE_OS_P1_SELFTEST") != "" {
         say "INIM_OS_P1_SELFTEST_FLOOR: ok"
     } else {
         say "INIM_OS_P1_SELFTEST_FLOOR: bad"
+    }
+    st_fmt_ok = format_has("OSWindow") and format_bits("OSWindow") == 64 and format_align("OSWindow") == 8 and format_version("OSWindow") == 1 and format_endian("OSWindow") == "big" and format_field_count("OSWindow") == 7 and format_field_offset("OSWindow", "h") == 36 and format_field_width("OSWindow", "minimized") == 1 and format_field_padding("OSWindow", "pad") and format_field_signed("OSWindow", "x") == false
+    if st_fmt_ok {
+        say "INIM_OS_P1_SELFTEST_FORMAT: ok"
+    } else {
+        say "INIM_OS_P1_SELFTEST_FORMAT: bad"
     }
     say "INIM_OS_P1_SELFTEST_VFS: entries=" + str(len(st_files)) + " desktop=" + str(st_found)
     st_w = write_file(notes_path, "persist-aB")

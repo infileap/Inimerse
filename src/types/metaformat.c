@@ -608,3 +608,60 @@ need_paren:
     im_metaformat_parse_free(out);
     return mf_fail(&p, IM_META_ERR_ARG, "expected '(' ... ')' after annotation");
 }
+
+
+/* ---- runtime registry -------------------------------------------------- */
+
+#define IM_METAFORMAT_REGISTRY_MAX 256
+
+static ImMetaParsedFormat *g_meta_formats[IM_METAFORMAT_REGISTRY_MAX];
+static size_t g_meta_format_count = 0;
+
+bool im_metaformat_register_source(const char *text) {
+    if (!text) return false;
+    ImMetaParsedFormat parsed;
+    char err[256];
+    ImMetaError e = im_metaformat_parse(text, &parsed, err, sizeof(err));
+    if (e != IM_META_OK) {
+        im_metaformat_parse_free(&parsed);
+        return false;
+    }
+    const char *name = parsed.format.name;
+    for (size_t i = 0; i < g_meta_format_count; i++) {
+        if (g_meta_formats[i] && g_meta_formats[i]->format.name &&
+            strcmp(g_meta_formats[i]->format.name, name) == 0) {
+            im_metaformat_parse_free(g_meta_formats[i]);
+            g_meta_formats[i] = NULL;
+            ImMetaParsedFormat *copy = malloc(sizeof(*copy));
+            if (!copy) {
+                im_metaformat_parse_free(&parsed);
+                return false;
+            }
+            *copy = parsed;
+            g_meta_formats[i] = copy;
+            return true;
+        }
+    }
+    if (g_meta_format_count >= IM_METAFORMAT_REGISTRY_MAX) {
+        im_metaformat_parse_free(&parsed);
+        return false;
+    }
+    ImMetaParsedFormat *copy = malloc(sizeof(*copy));
+    if (!copy) {
+        im_metaformat_parse_free(&parsed);
+        return false;
+    }
+    *copy = parsed;
+    g_meta_formats[g_meta_format_count++] = copy;
+    return true;
+}
+
+const ImMetaFormat *im_metaformat_lookup(const char *name) {
+    if (!name) return NULL;
+    for (size_t i = 0; i < g_meta_format_count; i++) {
+        if (g_meta_formats[i] && g_meta_formats[i]->format.name &&
+            strcmp(g_meta_formats[i]->format.name, name) == 0)
+            return &g_meta_formats[i]->format;
+    }
+    return NULL;
+}

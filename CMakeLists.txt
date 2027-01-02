@@ -1135,7 +1135,7 @@ endif()
 #
 # Registered last so no existing #N moves.
 add_executable(parser_member_safe_probe
-  src/parser/parser.c src/lexer/lexer.c src/common/common.c
+  src/parser/parser.c src/lexer/lexer.c src/common/common.c src/types/typeset.c src/types/metaformat.c
   src/parser/parser_member_safe_probe.c)
 target_include_directories(parser_member_safe_probe PRIVATE src/parser src/lexer src/common)
 if(NOT WIN32)
@@ -2866,7 +2866,7 @@ set_tests_properties(vm_record_persist_regression PROPERTIES WORKING_DIRECTORY $
 # (identifiers, binary expressions, calls, record/const statements).  Appended at
 # the end so no existing test registration moves.
 add_executable(parser_span_probe
-  src/parser/parser.c src/lexer/lexer.c src/common/common.c
+  src/parser/parser.c src/lexer/lexer.c src/common/common.c src/types/typeset.c src/types/metaformat.c
   src/parser/parser_span_probe.c)
 target_include_directories(parser_span_probe PRIVATE src/parser src/lexer src/common)
 if(NOT WIN32)
@@ -2919,7 +2919,7 @@ set_tests_properties(selfhost_class_shape_regression PROPERTIES WORKING_DIRECTOR
 # it with the probe path appended to desugar_runtime).
 add_executable(frontend_probe
   src/compiler/frontend.c src/compiler/frontend_probe.c
-  src/desugar_mod.c src/parser/parser.c src/lexer/lexer.c src/common/common.c)
+  src/desugar_mod.c src/parser/parser.c src/lexer/lexer.c src/common/common.c src/types/typeset.c src/types/metaformat.c)
 target_include_directories(frontend_probe PRIVATE src src/compiler src/parser src/lexer src/common src/vm)
 if(NOT WIN32)
   target_compile_definitions(frontend_probe PRIVATE _GNU_SOURCE _stricmp=strcasecmp)

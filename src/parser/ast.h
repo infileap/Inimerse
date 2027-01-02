@@ -180,7 +180,7 @@ struct Stmt {
         int count;
     } tagStmt;
     struct { StringView name; Expr *set; Expr *init; } bindStmt;
-    struct { StringView name; Expr *set; } typeStmt; struct { StringView name; ClassShapeExpr *shape; ClassMember *members; int memberCount; bool hasBody; } classStmt; struct { StringView name; } formatStmt;
+    struct { StringView name; Expr *set; } typeStmt; struct { StringView name; ClassShapeExpr *shape; ClassMember *members; int memberCount; bool hasBody; } classStmt; struct { StringView name; StringView source; } formatStmt;
     struct { Stmt **body; int bodyCount; StringView varName; Stmt **handler; int handlerCount; Stmt **finallyBody; int finallyCount; } tryStmt;
     struct { Expr *expr; } throwStmt;
     };
